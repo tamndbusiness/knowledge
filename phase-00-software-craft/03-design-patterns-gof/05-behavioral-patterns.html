@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 5: Behavioral Patterns — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Design Patterns (GoF)</a>
+        <span>/</span>
+        <strong>Ch 5 (Behavioral Patterns)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="03-design-patterns-gof.pdf#page=241" target="_blank" rel="noopener">Open PDF (p. 241)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-ch05">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 5 · 11 Patterns (2 Class, 9 Object)</span>
+      <h1>Behavioral Patterns</h1>
+      <p>Master how classes and objects interact, distribute responsibilities, encapsulate variation (algorithms, states, traversals, protocols), and decouple senders from receivers—translated from C++/Smalltalk into idiomatic Java and modern JDK equivalents.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Pattern</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to pattern">
+        <a href="#gof-chain-of-responsibility">Chain of Responsibility</a>
+        <a href="#gof-command">Command</a>
+        <a href="#gof-interpreter">Interpreter</a>
+        <a href="#gof-iterator">Iterator</a>
+        <a href="#gof-mediator">Mediator</a>
+        <a href="#gof-memento">Memento</a>
+        <a href="#gof-observer">Observer</a>
+        <a href="#gof-state">State</a>
+        <a href="#gof-strategy">Strategy</a>
+        <a href="#gof-template-method">Template Method</a>
+        <a href="#gof-visitor">Visitor</a>
+      </nav>
+    </div>
+
+    <!-- 1. CHAIN OF RESPONSIBILITY -->
+    <article id="gof-chain-of-responsibility" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Chain of Responsibility</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=243" target="_blank" rel="noopener">PDF p. 243</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral):</strong> Avoid coupling the sender of a request to its receiver by giving more than one object a chance to handle the request. Chain the receiving objects and pass the request along the chain until an object handles it. Without this pattern, a sender (like a UI button asking for context-sensitive help) must hard-code references to every potential handler or embed brittle conditional logic to decide which context owns the request.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of calling customer support or escalating an approval expense: you hand the ticket to the Level-1 desk; if they have the authority and knowledge to resolve it, they handle it and stop the escalation. If not, they forward the exact same ticket up to their supervisor, who either resolves it or passes it to the director. You—the caller—only ever talked to the first desk; the ultimate receiver stays completely implicit.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Handler</code> (declares request-handling interface and optional successor link), <code>ConcreteHandler</code> (handles requests it owns or forwards to successor), and <code>Client</code> (initiates the request on any node in the chain).</li>
+            <li><strong>Linking the chain:</strong> Define an explicit <code>successor</code> reference in <code>Handler</code> whose default implementation forwards unconditionally, or reuse existing structural links (such as a parent pointer in a <strong>Composite</strong> tree).</li>
+            <li><strong>Representing requests:</strong> Pass a typed method call (e.g., <code>handleHelp()</code>) when the request set is fixed, or bundle parameters into a <code>Request</code> object when handlers need an open-ended set of requests.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> Classic single-handler termination appears in <code>java.util.logging.Logger</code> (delegating up the parent logger hierarchy). An intercepting pipeline variant—where handlers process and pass through via <code>chain.doFilter(req, res)</code>—appears in <code>jakarta.servlet.Filter</code> / <code>FilterChain</code> and Netty <code>ChannelPipeline</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Sender tightly coupled to every possible handler
+void onHelpClick(Widget source) {
+  if (source.hasHelp()) {
+    source.showHelp();
+  } else if (parentDialog != null &amp;&amp; parentDialog.hasHelp()) {
+    parentDialog.showHelp();
+  } else {
+    application.showGeneralHelp();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public abstract class HelpHandler {
+  private final HelpHandler successor;
+  private final String topic;
+
+  protected HelpHandler(HelpHandler successor, String topic) {
+    this.successor = successor;
+    this.topic = topic;
+  }
+
+  public void handleHelp() {
+    if (topic != null) {
+      display(topic);
+    } else if (successor != null) {
+      successor.handleHelp();
+    }
+  }
+  protected abstract void display(String topic);
+}
+
+// Button -&gt; PrintDialog -&gt; Application (last handler or null)
+HelpHandler chain = new HelpButton(
+    new PrintDialog(new ApplicationHandler("APP_INDEX"), "PRINT"), null);
+chain.handleHelp();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Reduced coupling &amp; dynamic routing:</strong> Each object keeps at most one successor link instead of references to all candidate receivers, and chain order can be reconfigured at run time.</li>
+            <li><strong>Liability — Receipt isn't guaranteed:</strong> Because there is no explicit receiver, a request can silently fall off the end of the chain unhandled if no terminal fallback handler exists.</li>
+            <li><strong>How it breaks:</strong> Cycles in successor links cause infinite recursion (<code>StackOverflowError</code>); also, using generic <code>Request</code> dispatch codes (<code>switch (req.getKind())</code>) sacrifices compile-time type safety for flexibility.</li>
+            <li><strong>Related Patterns:</strong> Frequently paired with <strong>Composite</strong> (parent acts as successor), <strong>Command</strong> (encapsulating the request being passed), and <strong>Template Method</strong> (structuring check-then-forward).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at the code above, design a Java <code>AuthHandler</code> chain for an HTTP request (<code>RateLimitHandler</code> &rarr; <code>JwtAuthHandler</code> &rarr; <code>RoleCheckHandler</code>) that guarantees unhandled requests fail loudly rather than falling off silently.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Define <code>abstract class AuthHandler</code> with <code>protected final AuthHandler next</code> and <code>public final boolean handle(Request req)</code> (a Template Method) or <code>protected boolean passToNext(Request req)</code>. If <code>next == null</code> at the end without an explicit handler claiming or approving the request, throw an <code>UnauthenticatedException</code> or install a terminal <code>RejectAllHandler</code> at the tail of the chain so receipt is guaranteed.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does GoF's original Chain of Responsibility differ from a Servlet <code>FilterChain</code>?</summary>
+            <div class="qa-answer">
+              In classic GoF Chain of Responsibility, <em>at most one</em> handler claims and handles the request, stopping propagation (like event bubbling or context help). In a Servlet <code>FilterChain</code> (intercepting filter pipeline), each filter performs pre/post work and explicitly delegates onward via <code>chain.doFilter(req, res)</code> until the target servlet runs.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A UI framework already maintains <code>parent</code> references between <code>Widget</code> nodes in a Composite tree. Should you add a separate <code>_successor</code> field to implement Chain of Responsibility?</summary>
+            <div class="qa-answer">
+              Not if the Composite hierarchy matches the desired handling order—GoF explicitly recommends reusing existing <code>parent</code> links to save memory and avoid redundant wiring, introducing separate successor links only when the forwarding path differs from the structural tree.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 2. COMMAND -->
+    <article id="gof-command" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Command</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=253" target="_blank" rel="noopener">PDF p. 253</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Action, Transaction):</strong> Encapsulate a request as an object, thereby letting you parameterize clients with different requests, queue or log requests, and support undoable operations. Without reifying a method call into a first-class object, an invoker (like a generic <code>MenuItem</code> or thread pool) cannot trigger arbitrary application actions without knowing the receiver's concrete type and method signature, nor can requests be stored in an undo history or transaction log.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a restaurant order ticket: a diner (Client) writes a dish order onto a paper slip (<code>Command</code>) and clips it to the kitchen rail (Invoker). The waiter doesn't need to know how to grill salmon, and the chef (Receiver) doesn't need to know which table or button generated the slip. Because the order is now a physical slip of paper, the kitchen can queue it, batch five slips into a combo (<code>MacroCommand</code>), replay slips after a power outage (crash logging), or reverse an order before it's plated (<code>undo()</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Command</code> (declares <code>execute()</code>, plus optional <code>undo()</code>), <code>ConcreteCommand</code> (binds a <code>Receiver</code> and action/arguments), <code>Client</code> (creates commands and sets receivers), <code>Invoker</code> (stores and triggers <code>execute()</code>), and <code>Receiver</code> (does the actual work).</li>
+            <li><strong>Undo/Redo &amp; History:</strong> Store executed commands in a stack/history list. If a command mutates receiver state differently per invocation, copy it before pushing to history (acting as a <strong>Prototype</strong>), and use a <strong>Memento</strong> if incremental reversal risks cumulative drift (hysteresis).</li>
+            <li><strong>MacroCommand:</strong> Compose subcommands as a <strong>Composite</strong>; when undoing a <code>MacroCommand</code>, invoke <code>undo()</code> in <em>reverse</em> execution order.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> For fire-and-forget commands without undo, Java replaces GoF's C++ <code>SimpleCommand</code> template with <code>Runnable</code> / <code>Callable&lt;V&gt;</code> and method references (<code>doc::paste</code>), while Swing's <code>javax.swing.Action</code> models full UI commands.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Invoker hard-coded to receivers and unable to undo
+public class MenuItem {
+  private final String actionName;
+  public void click(Document doc, App app) {
+    if ("PASTE".equals(actionName)) doc.paste();
+    else if ("OPEN".equals(actionName)) app.openPrompt();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface Command {
+  void execute();
+  default void undo() { throw new UnsupportedOperationException(); }
+}
+
+public final class PasteCommand implements Command {
+  private final Document doc;
+  private String previousSnapshot;
+
+  public PasteCommand(Document doc) { this.doc = doc; }
+
+  @Override public void execute() {
+    previousSnapshot = doc.getText();
+    doc.pasteFromClipboard();
+  }
+  @Override public void undo() {
+    doc.restoreText(previousSnapshot);
+  }
+}
+
+// Non-undoable simple commands in modern Java use Runnable/method refs:
+ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
+pool.submit(doc::save);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Class proliferation vs. lambdas:</strong> Every distinct undoable operation requires its own <code>ConcreteCommand</code> class (for simple fire-and-forget actions, prefer lambdas/<code>Runnable</code>).</li>
+            <li><strong>How undo breaks (hysteresis):</strong> Reversing arithmetic or layout operations by inverse deltas (e.g., <code>move(-delta)</code>) accumulates rounding or constraint-solver drift across repeated undo/redo cycles—store a <strong>Memento</strong> instead.</li>
+            <li><strong>Mutable shared command trap:</strong> Reusing one mutable <code>ConcreteCommand</code> instance on a toolbar button across multiple clicks corrupts the undo stack unless a fresh instance (or <strong>Prototype</strong> clone) is pushed per execution.</li>
+            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (<code>MacroCommand</code>), <strong>Memento</strong> (undo state), <strong>Prototype</strong> (cloning commands for history).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Implement a Java <code>MacroCommand</code> that executes a list of <code>Command</code> objects in order and undoes them safely if <code>undo()</code> is called.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public final class MacroCommand implements Command {
+  private final List&lt;Command&gt; commands;
+  public MacroCommand(List&lt;Command&gt; commands) {
+    this.commands = List.copyOf(commands);
+  }
+  @Override public void execute() {
+    for (Command c : commands) c.execute();
+  }
+  @Override public void undo() {
+    for (int i = commands.size() - 1; i &gt;= 0; i--) {
+      commands.get(i).undo();
+    }
+  }
+}</code></pre>
+              Notice the reverse loop during <code>undo()</code> so later dependencies unwind before earlier ones.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You build an undoable <code>DeleteSelectionCommand</code> attached to a reusable <code>MenuItem</code>. Pressing Delete twice and then pressing Undo twice restores the second deletion twice instead of the first. Why?</summary>
+            <div class="qa-answer">
+              The <code>MenuItem</code> held a single <code>DeleteSelectionCommand</code> instance whose internal <code>_deletedItems</code> field was overwritten on the second click, and the history stack stored two references to that same mutated object. Fix this by creating a new command per invocation or cloning the command (Prototype) before pushing it onto the history stack.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When should you use a <code>Runnable</code>/method reference instead of a full <code>Command</code> class hierarchy?</summary>
+            <div class="qa-answer">
+              When commands are non-undoable, stateless (or capture final local variables cleanly), and don't need extra metadata or persistence/crash-logging hooks. As soon as you need <code>undo()</code>, serialization, or inspection, reify an explicit <code>Command</code> implementation.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 3. INTERPRETER -->
+    <article id="gof-interpreter" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Interpreter</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=263" target="_blank" rel="noopener">PDF p. 263</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Class Behavioral):</strong> Given a language, define a representation for its grammar along with an interpreter that uses the representation to interpret sentences in the language. When a recurring problem (like boolean rule matching, filter queries, or simple expressions) is naturally expressed as sentences in a small domain-specific language (DSL), hard-coding ad-hoc combinations in Java forces constant code changes—whereas modeling each grammar rule as a class turns sentences into composable Abstract Syntax Trees (ASTs).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an arithmetic expression like <code>(X and true) or (not Y)</code> as a set of LEGO snap-together blocks: each grammar rule has its own brick shape—<code>VariableExp</code> and <code>Constant</code> are end-caps (terminals), while <code>AndExp</code>, <code>OrExp</code>, and <code>NotExp</code> have sockets that hold smaller bricks (nonterminals). Once you snap the bricks into a tree, calling <code>evaluate(context)</code> at the top brick triggers a recursive wave down the tree, with each brick asking its children for answers and combining them using a shared lookup sheet (<code>Context</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>AbstractExpression</code> (declares <code>interpret(Context)</code>), <code>TerminalExpression</code> (base-case leaf rules like literals/variables), <code>NonterminalExpression</code> (composite rules holding child <code>AbstractExpression</code>s), <code>Context</code> (global lookup/state), and <code>Client</code> (builds or receives the AST and invokes <code>interpret</code>).</li>
+            <li><strong>What Interpreter omits:</strong> GoF explicitly notes that Interpreter does <em>not</em> specify how to parse text into the AST—parsing is separate (hand-written recursive descent, parser generator, or fluent builder API).</li>
+            <li><strong>Optimization &amp; extensibility:</strong> Share repeated terminal nodes (such as variable names) via <strong>Flyweight</strong>, and move operations into a <strong>Visitor</strong> if you frequently add new ways to interpret the AST (e.g., evaluate, pretty-print, optimize, type-check).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.util.regex.Pattern</code> compiles expressions into an internal state machine for speed rather than interpreting an AST directly, while Spring SpEL (<code>Expression</code>) and rule-engine criteria ASTs follow the Interpreter structure.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Parsing and evaluating inline with fragile string splitting
+boolean eval(String expr, Map&lt;String, Boolean&gt; vars) {
+  if (expr.contains(" AND ")) { /* breaks on nested parens! */ }
+  ...
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface BooleanExp {
+  boolean evaluate(Map&lt;String, Boolean&gt; context);
+}
+
+public record Constant(boolean value) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) { return value; }
+}
+
+public record VariableExp(String name) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) {
+    return Boolean.TRUE.equals(ctx.get(name));
+  }
+}
+
+public record AndExp(BooleanExp left, BooleanExp right) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) {
+    return left.evaluate(ctx) &amp;&amp; right.evaluate(ctx);
+  }
+}
+
+public record NotExp(BooleanExp operand) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) {
+    return !operand.evaluate(ctx);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Simple vs. complex grammars:</strong> Works cleanly for small grammars with a handful of rules; for complex grammars (dozens of rules, operator precedence, error recovery), the class hierarchy explodes—use a parser generator (ANTLR, JavaCC) instead.</li>
+            <li><strong>Performance cost:</strong> Interpreting AST nodes via virtual calls is slower than compiling to bytecode or finite-state automata.</li>
+            <li><strong>Operation bloat:</strong> Adding <code>evaluate</code>, <code>replace</code>, <code>prettyPrint</code>, and <code>typeCheck</code> directly onto every grammar node scatters each algorithm across all classes—extract them into a <strong>Visitor</strong> instead.</li>
+            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (AST structure), <strong>Flyweight</strong> (shared terminals), <strong>Iterator</strong> (traversing nodes), <strong>Visitor</strong> (separating interpretations from grammar classes).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Using the GoF Boolean expression AST above, show how to construct and evaluate <code>(true AND x) OR (y AND (NOT x))</code> in Java for <code>x = false, y = true</code> (assuming an <code>OrExp</code> record exists).</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>var x = new VariableExp("X");
+var y = new VariableExp("Y");
+BooleanExp expr = new OrExp(
+    new AndExp(new Constant(true), x),
+    new AndExp(y, new NotExp(x)));
+boolean result = expr.evaluate(Map.of("X", false, "Y", true)); // true</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You need to support a full SQL-like query language with 40+ grammar rules, joins, and subqueries. Should you hand-roll GoF's Interpreter pattern?</summary>
+            <div class="qa-answer">
+              No. GoF explicitly warns that Interpreter works best when the <strong>grammar is simple</strong> and efficiency is not critical. Complex grammars create unmanageable class hierarchies; use a parser generator (e.g., ANTLR) or compiler frontend and, if needed, separate AST operations with Visitor.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A tree of automotive parts has <code>weight()</code> and <code>copy()</code> distributed across a Composite hierarchy. Why does GoF distinguish this from Interpreter?</summary>
+            <div class="qa-answer">
+              Structurally both use Composite with a recursive operation, but Interpreter applies specifically when the class hierarchy models a <strong>language grammar</strong> and operations interpret sentences in that language within a <code>Context</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 4. ITERATOR -->
+    <article id="gof-iterator" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Iterator</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=277" target="_blank" rel="noopener">PDF p. 277</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Cursor):</strong> Provide a way to access the elements of an aggregate object sequentially without exposing its underlying representation. Putting traversal state inside the collection itself bloats its API, prevents multiple simultaneous traversals on the same collection, and couples clients to concrete storage details (array vs. linked list vs. skip list).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine a bookshelf (Aggregate) and a bookmark (<code>Iterator</code>). If the bookshelf itself tried to remember "what book am I currently reading?", two readers couldn't read from the same shelf at different paces, and every shelf design (rotating rack vs. flat stack) would require a different reading technique. Giving each reader their own bookmark—obtained via a standard "hand me a bookmark" slot (<code>iterator()</code>)—lets multiple readers traverse the shelf independently at their own pace without knowing how the shelf stores books internally.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Iterator</code> (access/traversal interface), <code>ConcreteIterator</code> (tracks current position), <code>Aggregate</code> (declares factory method <code>createIterator()</code>), and <code>ConcreteAggregate</code> (returns its matching iterator).</li>
+            <li><strong>External vs. Internal iterators:</strong> An <em>external</em> (active) iterator lets the client drive stepping (<code>hasNext()</code> / <code>next()</code>), making parallel comparisons of two collections easy. An <em>internal</em> (passive) iterator lets the aggregate control the loop and apply a callback (<code>forEach</code> / <code>Stream</code>).</li>
+            <li><strong>Robust iteration under mutation:</strong> Modifying a collection mid-traversal risks skipping or duplicating elements. Options: snapshot-copy (expensive, e.g., <code>CopyOnWriteArrayList</code>), registered observer adjustment (robust iterator), or fail-fast detection (<code>modCount</code> throwing <code>ConcurrentModificationException</code>).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.lang.Iterable&lt;E&gt;</code> is GoF's <code>Aggregate</code> (<code>iterator()</code> is the <strong>Factory Method</strong>), <code>java.util.Iterator&lt;E&gt;</code> is the external iterator powering Java's <code>for (E item : collection)</code> loop, <code>ListIterator&lt;E&gt;</code> adds bidirectional stepping, and <code>Iterable.forEach</code> / <code>Stream</code> provide internal iteration.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Exposes internal array/index representation &amp; breaks on LinkedList/Set
+void printAll(CustomArrayBag bag) {
+  for (int i = 0; i &lt; bag.internalCount(); i++) {
+    System.out.println(bag.rawArray()[i]);
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class RingBuffer&lt;T&gt; implements Iterable&lt;T&gt; {
+  private final Object[] items;
+  private int size, head, modCount;
+  // ... constructor, add(), etc.
+
+  @Override public Iterator&lt;T&gt; iterator() {
+    return new Iterator&lt;&gt;() {
+      private int visited = 0;
+      private final int expectedModCount = modCount;
+
+      @Override public boolean hasNext() { return visited &lt; size; }
+
+      @Override @SuppressWarnings("unchecked")
+      public T next() {
+        if (modCount != expectedModCount) throw new ConcurrentModificationException();
+        if (!hasNext()) throw new NoSuchElementException();
+        T val = (T) items[(head + visited) % items.length];
+        visited++;
+        return val;
+      }
+    };
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Polymorphic allocation cost:</strong> Creating a heap-allocated iterator per loop adds a small allocation (mitigated by JVM escape analysis, though still noticeable in ultra-hot primitive loops).</li>
+            <li><strong>Structural modification bug:</strong> Removing an element directly from a <code>List</code> inside a <code>for-each</code> loop triggers <code>ConcurrentModificationException</code> (fail-fast) or silently skips elements in naive custom iterators—use <code>iterator.remove()</code> or <code>removeIf(...)</code>.</li>
+            <li><strong>Tree / Composite complexity:</strong> External iterators over deep recursive Composites must maintain an explicit stack of child iterators (or use a <code>NullIterator</code> whose <code>hasNext()</code> is always <code>false</code> for leaves); internal recursion is far simpler when parallel stepping isn't needed.</li>
+            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (<code>iterator()</code>), <strong>Composite</strong> (tree traversal), <strong>Memento</strong> (cursor storing opaque iteration state).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why is comparing two arbitrary collections for element-by-element equality easy with an external <code>Iterator</code> but awkward with an internal <code>forEach(Consumer)</code> iterator?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              With external iterators, the client controls both loops simultaneously: fetch <code>itA = a.iterator()</code> and <code>itB = b.iterator()</code>, and inside a single <code>while (itA.hasNext() &amp;&amp; itB.hasNext())</code> compare <code>Objects.equals(itA.next(), itB.next())</code>, returning early on mismatch. Internal iterators invert control and trap each collection inside its own callback, making lockstep advancement impossible without threads or buffering.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What is a GoF <code>NullIterator</code>, and where does it simplify code?</summary>
+            <div class="qa-answer">
+              A degenerate iterator whose <code>hasNext()</code> / <code>isDone()</code> always indicates completion (empty). Returning <code>Collections.emptyIterator()</code> from leaf nodes in a <strong>Composite</strong> lets traversal algorithms ask every node for its child iterator uniformly without null checks or <code>instanceof</code> leaf branches.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Compare GoF's "robust iterator" with Java's standard <code>ArrayList</code> iterator when an item is removed mid-iteration.</summary>
+            <div class="qa-answer">
+              GoF's robust iterator registers with the aggregate so insertions/deletions adjust active cursors without copying. Java's <code>ArrayList</code> uses a cheaper <em>fail-fast</em> cursor (checking <code>modCount</code> and throwing <code>ConcurrentModificationException</code> on external mutation, while permitting mutation solely through <code>it.remove()</code>); for lock-free robust snapshots, Java offers <code>CopyOnWriteArrayList</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 5. MEDIATOR -->
+    <article id="gof-mediator" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Mediator</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=293" target="_blank" rel="noopener">PDF p. 293</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral):</strong> Define an object that encapsulates how a set of objects interact. Mediator promotes loose coupling by keeping objects from referring to each other explicitly, and it lets you vary their interaction independently. When collaborating components (widgets in a dialog, services in a workflow) wire directly to one another, dependencies explode into an <code>N &times; (N-1)</code> spaghetti mesh—making individual components impossible to reuse without dragging the whole web along.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an airport control tower: if 12 airplanes tried to coordinate landings by radioing each other directly, every pilot would need to track 11 other planes and know everyone's rules—one schedule change would confuse the whole sky. Instead, every plane (Colleague) talks <em>only</em> to the control tower (<code>Mediator</code>). Planes stay simple and reusable across any airport, while all coordination logic lives in one centralized tower.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Mediator</code> (defines communication interface for colleagues), <code>ConcreteMediator</code> (knows all colleagues and coordinates their interactions), and <code>Colleague</code> classes (each knows only its <code>Mediator</code> and notifies it instead of talking to peers).</li>
+            <li><strong>Communication channel:</strong> Colleagues either call a dedicated method on <code>Mediator</code> passing <code>this</code> (e.g., <code>director.widgetChanged(this)</code>) or emit events observed by the mediator.</li>
+            <li><strong>Omitting abstract Mediator:</strong> If colleagues only ever work with one coordination protocol, GoF notes you can skip the abstract <code>Mediator</code> interface and talk directly to the concrete mediator.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>javax.swing.ButtonGroup</code> (mediating mutually exclusive radio buttons), <code>java.util.concurrent.ExecutorService</code> (mediating task producers and worker threads), and Spring's <code>DispatcherServlet</code> / in-process command buses act as mediators.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Colleagues tightly coupled in an N-to-N web
+class FontListBox {
+  private EntryField fontNameField;
+  private Button okButton;
+  void onSelect(String font) {
+    fontNameField.setText(font);
+    okButton.setEnabled(!font.isBlank());
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface DialogDirector {
+  void widgetChanged(Widget changed);
+}
+
+public abstract class Widget {
+  private final DialogDirector director;
+  protected Widget(DialogDirector director) { this.director = director; }
+  protected void changed() { director.widgetChanged(this); }
+}
+
+public final class FontDialogDirector implements DialogDirector {
+  private ListBox fontList;
+  private EntryField fontName;
+  private Button okButton;
+
+  @Override public void widgetChanged(Widget changed) {
+    if (changed == fontList) {
+      fontName.setText(fontList.getSelection());
+      okButton.setEnabled(!fontName.getText().isBlank());
+    } else if (changed == fontName) {
+      okButton.setEnabled(!fontName.getText().isBlank());
+    } else if (changed == okButton) {
+      applyFontAndClose(fontName.getText());
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Centralized "God Object" risk:</strong> Mediator trades distributed <em>interaction complexity</em> for centralized <em>mediator complexity</em>—as rules grow, <code>ConcreteMediator</code> can turn into an unmaintainable monolith.</li>
+            <li><strong>When NOT to use:</strong> Simple 2-object communication, or unidirectional subsystem simplification where <strong>Facade</strong> fits better.</li>
+            <li><strong>How it breaks:</strong> Endless ping-pong update loops if <code>widgetChanged</code> calls <code>fontName.setText(...)</code> and <code>setText(...)</code> fires <code>changed()</code> back to the mediator without guarding programmatic vs. user changes.</li>
+            <li><strong>Related Patterns:</strong> <strong>Facade</strong> (unidirectional wrapper over a subsystem vs. Mediator's multidirectional peer coordination), <strong>Observer</strong> (colleagues notifying the mediator; GoF's <code>ChangeManager</code> is a Mediator for Observer).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Contrast <strong>Facade</strong> and <strong>Mediator</strong> in two sentences: direction of communication and awareness among participants.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Facade</strong> provides a simplified <em>unidirectional</em> interface to a subsystem: clients call the facade, the facade calls subsystem classes, and subsystem classes do not know the facade exists. <strong>Mediator</strong> enables <em>multidirectional</em> cooperative behavior among peer colleagues that explicitly know and notify the mediator instead of referring to each other.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Compare GoF's trade-off between Mediator and Observer when designing UI synchronization across 5 widgets.</summary>
+            <div class="qa-answer">
+              <strong>Observer</strong> distributes communication across subjects and observers, making individual subjects/observers easier to reuse independently, but makes the global flow of control harder to trace. <strong>Mediator</strong> centralizes the interaction protocol in one class, making the coordination rules obvious in one place at the cost of a heavier mediator class.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>FontDialogDirector</code>, selecting an item in <code>fontList</code> updates <code>fontName</code>, and typing in <code>fontName</code> filters <code>fontList</code>. Both widgets call <code>changed()</code> inside <code>setText()</code>/<code>setSelection()</code>. What happens at runtime?</summary>
+            <div class="qa-answer">
+              Infinite recursion (<code>StackOverflowError</code>): <code>fontList</code> notifies mediator &rarr; mediator calls <code>fontName.setText()</code> &rarr; <code>fontName</code> fires <code>changed()</code> &rarr; mediator updates <code>fontList</code> &rarr; loop. Fix by either separating programmatic updates from user-input events or tracking an active/guard flag inside the mediator.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 6. MEMENTO -->
+    <article id="gof-memento" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Memento</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=303" target="_blank" rel="noopener">PDF p. 303</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Token):</strong> Without violating encapsulation, capture and externalize an object's internal state so that the object can be restored to this state later. Checkpoints and undo mechanisms need to store snapshots outside the target object, yet exposing private fields via public getters/setters breaks encapsulation and couples the undo history to internal data structures.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a sealed tamper-evident envelope handed to a coat-check clerk: you (<code>Originator</code>) pack your private belongings into a locked box, seal it, and hand the box (<code>Memento</code>) to the clerk (<code>Caretaker</code>). The clerk can hold ten boxes on a shelf and hand one back to you later, but the clerk has no key to open or inspect what's inside—only you have the key to unpack the box and restore yourself to that exact moment.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Originator</code> (creates a memento snapshot and restores from it), <code>Memento</code> (stores internal state passively), and <code>Caretaker</code> (holds mementos for safekeeping without inspecting or mutating their contents).</li>
+            <li><strong>Dual interfaces (Narrow vs. Wide):</strong> GoF emphasizes that a Memento has two logical interfaces: a <strong>narrow interface</strong> for the <code>Caretaker</code> (opaque token—can only pass/store it) and a <strong>wide interface</strong> for the <code>Originator</code> (full access to stored fields).</li>
+            <li><strong>Idiomatic Java encapsulation (no C++ <code>friend</code>):</strong> Expose a <code>public</code> opaque marker interface (or <code>public static final class Snapshot</code>) whose fields and constructor are <code>private</code> inside the enclosing <code>Originator</code> class—the outer <code>Originator</code> can read/write private members of its nested class while external <code>Caretaker</code> code sees zero state fields!</li>
+            <li><strong>Incremental mementos:</strong> When checkpoints are restored in strict LIFO order (like an undo stack), store only incremental deltas rather than copying the entire object graph.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Breaks encapsulation: exposes internal solver equations to Caretaker
+public class ConstraintSolver {
+  public Map&lt;Id, Equation&gt; getInternalEquations() { return equations; }
+  public void setInternalEquations(Map&lt;Id, Equation&gt; eq) { this.equations = eq; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class EditorBuffer {
+  private String text = "";
+  private int cursor = 0;
+
+  // Narrow public token; wide access stays private to EditorBuffer
+  public static final class Memento {
+    private final String text;
+    private final int cursor;
+    private Memento(String text, int cursor) {
+      this.text = text;
+      this.cursor = cursor;
+    }
+  }
+
+  public Memento save() { return new Memento(text, cursor); }
+
+  public void restore(Memento m) {
+    this.text = m.text;
+    this.cursor = m.cursor;
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Memory &amp; copy cost:</strong> Taking full snapshots of large mutable structures on every edit consumes heavy RAM and CPU; mitigate with incremental diffs or persistent/immutable data structures.</li>
+            <li><strong>Hidden Caretaker bloat:</strong> Because the memento is opaque, the <code>Caretaker</code> cannot tell how many megabytes each token holds—unbounded undo stacks easily cause <code>OutOfMemoryError</code> unless bounded.</li>
+            <li><strong>Shallow copy bug:</strong> Storing a mutable list or array reference inside the <code>Memento</code> without defensive copying lets subsequent edits silently mutate the saved snapshot!</li>
+            <li><strong>Related Patterns:</strong> <strong>Command</strong> (commands hold mementos for exact undo), <strong>Iterator</strong> (cursor/iteration-state mementos).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose your <code>Originator</code> holds a mutable <code>List&lt;Node&gt; nodes</code> and you pass <code>Memento</code> through a public <code>History</code> caretaker. How do you enforce both encapsulation (narrow vs. wide interface) and snapshot immutability in Java?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Define <code>public static final class Memento</code> nested inside <code>Originator</code> with a <code>private</code> constructor and <code>private final List&lt;Node&gt; snapshot</code>. Inside the constructor, make a defensive deep copy (or copy immutable <code>Node</code> records via <code>List.copyOf(nodes)</code>). External callers only see the opaque <code>Memento</code> type with no getters, while <code>Originator.restore(Memento m)</code> reads <code>m.snapshot</code> directly and copies/restores it.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What are the "narrow" and "wide" interfaces in GoF's Memento pattern, and why can't a Caretaker inspect the Memento?</summary>
+            <div class="qa-answer">
+              The <strong>narrow interface</strong> is exposed to the <code>Caretaker</code>—it allows only holding and passing the memento back to the <code>Originator</code>. The <strong>wide interface</strong> is restricted to the <code>Originator</code> so only it can read/write internal state, preventing clients from coupling to private representations.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer stores a <code>ConstraintSolver</code>'s full equation table in a Memento on every 1-pixel mouse drag, exhausting heap memory. What GoF optimization applies?</summary>
+            <div class="qa-answer">
+              When mementos are created and restored in a predictable sequence (such as an undo/redo history list), store <strong>incremental changes</strong> (only the equations/variables modified since the previous step) instead of full-state snapshots.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 7. OBSERVER -->
+    <article id="gof-observer" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Observer</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=313" target="_blank" rel="noopener">PDF p. 313</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Dependents, Publish-Subscribe):</strong> Define a one-to-many dependency between objects so that when one object changes state, all its dependents are notified and updated automatically. Hard-coding spreadsheet, bar-chart, and pie-chart updates inside the data model tightly couples domain data to presentation layers and makes adding new views require editing the model.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a newspaper subscription list: the publisher (<code>Subject</code>) maintains a mailing list of subscribers (<code>Observers</code>) without knowing whether a subscriber is a coffee shop, a library, or a mobile app. Whenever a new edition prints, the publisher notifies everyone on the list. Under the <em>push</em> model, the publisher mails the entire article directly; under the <em>pull</em> model, the publisher sends a short alert ("New issue out!") and interested readers fetch only the sections they care about.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Subject</code> (<code>attach</code>, <code>detach</code>, <code>notifyObservers</code>), <code>Observer</code> (<code>update(...)</code>), <code>ConcreteSubject</code> (holds state and notifies on change), and <code>ConcreteObserver</code> (keeps consistent with subject).</li>
+            <li><strong>Push vs. Pull protocol:</strong> <em>Push</em> passes change details in <code>update(event)</code> (efficient, but couples subject to what observers want). <em>Pull</em> passes only the <code>Subject</code> reference (or nothing), letting observers query getters (more reusable, but observers must deduce what changed).</li>
+            <li><strong>Self-consistent notification:</strong> Never call <code>notifyObservers()</code> in a base method before a subclass finishes updating its own fields—use a <strong>Template Method</strong> so notification happens at the very end.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.util.Observer</code> / <code>Observable</code> were deprecated in Java 9 (<code>Observable</code> was a concrete class forcing inheritance, lacked type safety, and had unpredictable notification order). Modern Java uses typed listener interfaces + <code>CopyOnWriteArrayList</code>, <code>PropertyChangeSupport</code>, <code>java.util.concurrent.Flow</code>, or Spring's <code>ApplicationEventPublisher</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Deprecated java.util.Observable + inconsistent subclass notify order
+class BaseTimer extends Observable {
+  void tick() {
+    setChanged();
+    notifyObservers(); // fires BEFORE subclass updates its own fields!
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@FunctionalInterface
+public interface ClockListener {
+  void onTick(LocalTime now); // typed push event
+}
+
+public final class ClockTimer {
+  private final List&lt;ClockListener&gt; listeners = new CopyOnWriteArrayList&lt;&gt;();
+  private LocalTime time = LocalTime.MIDNIGHT;
+
+  public AutoCloseable subscribe(ClockListener l) {
+    listeners.add(l);
+    return () -&gt; listeners.remove(l); // clean unsubscribe handle
+  }
+
+  public void tick(LocalTime nextTime) {
+    this.time = nextTime; // 1. Fully update state first
+    for (ClockListener l : listeners) { // 2. Safe snapshot iteration
+      l.onTick(this.time);
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Lapsed listener memory leak:</strong> If short-lived observers attach to a long-lived subject and never detach (or use strong references instead of weak/scoped subscriptions), the subject keeps them alive forever.</li>
+            <li><strong>Unexpected cascading / redundant updates:</strong> A single change can trigger chains of updates across observers, or update a diamond-dependent observer twice—GoF solves complex dependency graphs with a <code>DAGChangeManager</code> (a <strong>Mediator</strong> + <strong>Singleton</strong>).</li>
+            <li><strong>Self-inconsistency &amp; ConcurrentModification:</strong> Notifying mid-mutation exposes half-updated state; iterating a plain <code>ArrayList</code> while a listener unsubscribes inside <code>onTick()</code> throws <code>ConcurrentModificationException</code> (use <code>CopyOnWriteArrayList</code>).</li>
+            <li><strong>Related Patterns:</strong> <strong>Mediator</strong> (<code>ChangeManager</code>), <strong>Singleton</strong> (global <code>ChangeManager</code>), <strong>Template Method</strong> (ensuring self-consistency before notifying).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why did Java 9 deprecate <code>java.util.Observable</code> and <code>java.util.Observer</code>, and how do you avoid the "dangling / lapsed listener" leak in a modern Java Observer?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Observable</code> was a class (eating single inheritance), lacked generics (<code>update(Observable, Object)</code> required casts), and locked an internal <code>Vector</code> without clear event richness. Prevent lapsed listeners by returning an <code>AutoCloseable</code> subscription token for deterministic <code>detach()</code>, or holding <code>WeakReference</code>s when lifecycle management is external.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An observer queries <code>subject.getTotal()</code> during <code>update()</code> and reads stale data because a subclass overrides <code>doWork()</code>, calls <code>super.doWork()</code> (which calls <code>notifyObservers()</code>), and updates <code>_subclassField</code> afterward. How do you fix this structurally?</summary>
+            <div class="qa-answer">
+              Convert the subject's mutating operation into a <strong>Template Method</strong>: the base class executes a <code>protected abstract void doMutate()</code> hook first and calls <code>notifyObservers()</code> as the final step, guaranteeing the subject is self-consistent before any observer runs.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Observer <code>C</code> observes both Subject <code>A</code> and Subject <code>B</code>, and updating <code>A</code> also updates <code>B</code>—causing <code>C</code> to repaint twice with an inconsistent intermediate frame. What GoF mechanism prevents this?</summary>
+            <div class="qa-answer">
+              Introduce a <code>DAGChangeManager</code> (a Mediator between subjects and observers) that tracks the directed acyclic dependency graph and notifies <code>C</code> only once after both <code>A</code> and <code>B</code> finish updating.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 8. STATE -->
+    <article id="gof-state" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: State</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=325" target="_blank" rel="noopener">PDF p. 325</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Objects for States):</strong> Allow an object to alter its behavior when its internal state changes. The object will appear to change its class. Without State, an entity with a complex lifecycle (like a TCP connection or order workflow) duplicates the same giant <code>switch (stateEnum)</code> block across every method, scattering state-specific rules and making new states error-prone to add.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a smartphone's current profile—Locked, Unlocked, or Low-Power Mode: pressing the exact same physical Volume button behaves completely differently depending on which mode object is currently plugged into the phone's brain. Instead of the phone checking <code>if (locked) ... else if (lowPower) ...</code> inside every single button handler, the phone (<code>Context</code>) delegates every button press to its active mode object (<code>State</code>), and mode objects swap themselves out on transitions.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Context</code> (maintains a reference to current <code>ConcreteState</code> and delegates state-dependent requests to it), <code>State</code> (common interface for state behavior), and <code>ConcreteState</code> subclasses (implement behavior for one state).</li>
+            <li><strong>Who defines transitions?</strong> If transition criteria are fixed, <code>Context</code> can transition itself; more flexibly, <code>ConcreteState</code> subclasses call <code>context.changeState(nextState)</code> after state-specific work.</li>
+            <li><strong>Sharing stateless states:</strong> If <code>ConcreteState</code> classes hold no per-context fields, share single instances across all contexts as <strong>Flyweights</strong> / <strong>Singletons</strong> (or Java <code>enum</code> constants).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> Modern Java often models closed finite state machines using <code>enum</code> constants overriding state methods, or a <code>sealed interface</code> hierarchy when states carry per-state payload (e.g., <code>Pending</code>, <code>Established(Socket)</code>, <code>Closed</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Duplicated switch statements scattered across every method
+public class TcpConnection {
+  enum Kind { CLOSED, LISTEN, ESTABLISHED }
+  private Kind state = Kind.CLOSED;
+
+  public void activeOpen() {
+    switch (state) {
+      case CLOSED -&gt; { /* send SYN */ state = Kind.ESTABLISHED; }
+      case LISTEN, ESTABLISHED -&gt; throw new IllegalStateException();
+    }
+  }
+  public void transmit(byte[] data) {
+    switch (state) { /* another giant switch! */ }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class TcpConnection {
+  private TcpState state = TcpState.CLOSED;
+
+  void changeState(TcpState next) { this.state = next; } // package-private
+  public void activeOpen() { state.activeOpen(this); }
+  public void transmit(byte[] data) { state.transmit(this, data); }
+  public void close() { state.close(this); }
+}
+
+sealed interface TcpState permits ClosedState, EstablishedState {
+  TcpState CLOSED = new ClosedState();
+  TcpState ESTABLISHED = new EstablishedState();
+
+  default void activeOpen(TcpConnection c) { throw new IllegalStateException(); }
+  default void transmit(TcpConnection c, byte[] d) { throw new IllegalStateException(); }
+  default void close(TcpConnection c) { throw new IllegalStateException(); }
+}
+
+final class ClosedState implements TcpState {
+  @Override public void activeOpen(TcpConnection c) {
+    // handshake...
+    c.changeState(TcpState.ESTABLISHED);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Class count &amp; coupling between states:</strong> Decentralizing transitions into <code>ConcreteState</code> subclasses eliminates monolithic switches, but each state subclass now depends on its successor state classes.</li>
+            <li><strong>State vs. Table-Driven FSM:</strong> GoF notes that lookup tables excel when you mainly need to edit transition rules as data, whereas State excels when each state has rich, distinct <em>behavior</em>.</li>
+            <li><strong>When NOT to use:</strong> Simple 2-state flags or objects whose behavior rarely varies by state.</li>
+            <li><strong>Related Patterns:</strong> <strong>Flyweight</strong> &amp; <strong>Singleton</strong> (sharing stateless ConcreteStates), <strong>Strategy</strong> (structurally identical, but Strategy swaps algorithms externally rather than transitioning internally).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>How do you guarantee atomic state consistency in <code>Context</code> and decide whether to instantiate <code>ConcreteState</code> objects lazily on each transition vs. eagerly as shared Singletons/enums?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Because transitions happen by rebinding a single <code>state</code> reference (<code>context.changeState(next)</code>), the context never ends up half-transitioned across multiple boolean flags. Instantiate states eagerly as shared Singletons/Flyweights (or <code>enum</code> constants) when state objects are stateless and transitions happen rapidly; instantiate lazily per transition only when states hold heavy state-specific data and transitions are rare.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: State and Strategy have almost identical UML class diagrams (<code>Context</code> delegates to an interface with subclasses). What is the core behavioral difference?</summary>
+            <div class="qa-answer">
+              In <strong>Strategy</strong>, the client chooses and injects the algorithm, and strategies normally do not know about each other or replace themselves. In <strong>State</strong>, behavior changes as internal state evolves, and either the <code>Context</code> or the <code>ConcreteState</code> objects themselves drive transitions to successor states.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer puts a <code>public setState(TcpState s)</code> method on <code>TcpConnection</code>. Why is making <code>changeState</code> package-private (or restricted) safer?</summary>
+            <div class="qa-answer">
+              External callers should trigger domain events (<code>activeOpen()</code>, <code>close()</code>), not arbitrarily force the connection into an invalid state from outside. Restricting <code>changeState</code> to package-private (Java's counterpart to C++ <code>friend class TCPState</code>) preserves valid state machine invariants.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 9. STRATEGY -->
+    <article id="gof-strategy" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Strategy</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=335" target="_blank" rel="noopener">PDF p. 335</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Policy):</strong> Define a family of algorithms, encapsulate each one, and make them interchangeable. Strategy lets the algorithm vary independently from clients that use it. Hard-wiring multiple algorithms (e.g., line-breaking, sorting, pricing, or retry policies) inside a <code>Context</code> via inheritance or conditional flags bloats the class, prevents runtime swapping, and exposes algorithm-specific data structures.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a GPS navigation app: the map screen and turn-by-turn speaker (<code>Context</code>) stay identical whether you select "Fastest Route," "Avoid Tolls," or "Scenic Bike Path." Instead of building three separate GPS devices (subclassing), the app plugs in one interchangeable routing chip (<code>Strategy</code>) and lets you swap chips on the fly without changing the rest of the app.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Strategy</code> (common algorithm interface), <code>ConcreteStrategy</code> (implements one variant), and <code>Context</code> (configured with a <code>Strategy</code> reference and delegates work to it).</li>
+            <li><strong>Passing data to Strategy:</strong> Either pass only the needed arguments ("take the data to the strategy"—loose coupling, though simple strategies may ignore unused parameters) or pass the <code>Context</code> itself so the strategy pulls what it needs (tighter coupling to <code>Context</code>'s interface).</li>
+            <li><strong>Optional default strategy:</strong> <code>Context</code> can hold a sensible default strategy (or check for null/default) so simple callers don't have to pick one.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.util.Comparator&lt;T&gt;</code> (<code>list.sort(Comparator.comparing(User::name))</code>), <code>java.util.concurrent.RejectedExecutionHandler</code>, and every <code>@FunctionalInterface</code> (<code>Function</code>, <code>Predicate</code>) eliminate boilerplate ConcreteStrategy subclasses via lambdas and method references.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Conditional algorithm selection wired into Context
+public class Composition {
+  enum Algo { SIMPLE, TEX, ARRAY }
+  public void repair(Algo algo) {
+    if (algo == Algo.SIMPLE) { /* greedy line break */ }
+    else if (algo == Algo.TEX) { /* Knuth-Plass DP */ }
+    else { /* fixed-interval break */ }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@FunctionalInterface
+public interface LineBreakStrategy {
+  int[] computeBreaks(List&lt;Component&gt; items, int lineWidth);
+}
+
+public final class Composition {
+  private LineBreakStrategy strategy;
+
+  public Composition(LineBreakStrategy strategy) {
+    this.strategy = Objects.requireNonNull(strategy);
+  }
+  public void setStrategy(LineBreakStrategy strategy) {
+    this.strategy = Objects.requireNonNull(strategy);
+  }
+  public int[] repair(List&lt;Component&gt; items, int lineWidth) {
+    return strategy.computeBreaks(items, lineWidth);
+  }
+}
+
+// Stateless strategies can be lambdas, method references, or shared Flyweights:
+var quick = new Composition((items, width) -&gt; greedyBreaks(items, width));
+list.sort(Comparator.comparingInt(Item::priority).reversed());</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Client awareness required:</strong> Clients must understand how strategies differ (e.g., latency vs. accuracy) in order to choose the right one—don't expose Strategy when variation isn't meaningful to callers.</li>
+            <li><strong>Interface communication overhead:</strong> A wide <code>Strategy</code> signature forces <code>Context</code> to prepare parameters that trivial strategies ignore.</li>
+            <li><strong>Object allocation overhead:</strong> Creating stateful strategy objects per call adds GC pressure; keep strategies stateless so they can be shared as <strong>Flyweights</strong> or static lambdas.</li>
+            <li><strong>Related Patterns:</strong> <strong>Flyweight</strong> (shared stateless strategies), <strong>Template Method</strong> (inheritance varying steps vs. Strategy's delegation of the whole algorithm), <strong>State</strong>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does GoF highlight "communication overhead between Strategy and Context" in <code>Compositor::Compose(natural[], stretch[], shrink[], ...)</code>, and what are the two ways to resolve it?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Because all <code>ConcreteStrategy</code> implementations share one interface, <code>Composition</code> passes arrays like <code>stretch[]</code> and <code>shrink[]</code> even to <code>SimpleCompositor</code> and <code>ArrayCompositor</code>, which ignore them. The two approaches are: (1) pass all data as parameters (maximizing decoupling at some parameter-prep cost) or (2) pass the <code>Context</code> reference itself so complex strategies pull only the fields they need (at the cost of exposing more of <code>Context</code>).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You have 4 discount calculation rules, each needing only <code>OrderTotal</code>. Should you create 4 <code>ConcreteStrategy</code> classes or use a Java <code>@FunctionalInterface</code> / <code>enum</code>?</summary>
+            <div class="qa-answer">
+              Prefer a <code>@FunctionalInterface</code> (like <code>UnaryOperator&lt;BigDecimal&gt;</code> or a domain interface) with lambdas/method references—or an <code>enum</code> implementing the Strategy interface when the set of policies is closed and needs serialization/lookup by name—avoiding unnecessary class boilerplate while keeping full GoF interchangeability.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When should you choose Strategy over Template Method for varying an algorithm?</summary>
+            <div class="qa-answer">
+              Choose <strong>Strategy</strong> when the <em>entire</em> algorithm needs to be swapped dynamically at runtime or reused across unrelated contexts via composition. Choose <strong>Template Method</strong> when the overall skeleton is invariant and subclasses only customize specific internal steps via inheritance.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 10. TEMPLATE METHOD -->
+    <article id="gof-template-method" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Template Method</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=345" target="_blank" rel="noopener">PDF p. 345</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Class Behavioral):</strong> Define the skeleton of an algorithm in an operation, deferring some steps to subclasses. Template Method lets subclasses redefine certain steps of an algorithm without changing the algorithm's structure. When multiple subclasses repeat the same outer workflow (check permissions &rarr; open resource &rarr; process &rarr; clean up) with small variations inside, copying the skeleton invites bugs when invariants (like cleanup or state setup) are forgotten.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a restaurant franchise recipe book: headquarters locks the exact sequence—preheat oven, prepare base, bake for 12 minutes, garnish, box—and refuses to let local branches reorder or skip the food-safety steps. Instead, the franchise leaves two blank slots on the recipe card ("choose filling," "optional regional spice"). Subclasses fill in those specific slots, and headquarters calls them at the right moment (the <em>Hollywood Principle</em>: "Don't call us, we'll call you").</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>AbstractClass</code> (implements the template method skeleton and declares primitive/hook operations) and <code>ConcreteClass</code> (implements subclass-specific steps).</li>
+            <li><strong>Five kinds of calls inside a template method (GoF):</strong> concrete helper operations, concrete <code>AbstractClass</code> operations, abstract <em>primitive operations</em> (must override), <strong>Factory Methods</strong> (to instantiate domain objects), and <em>hook operations</em> (default no-op or default behavior that subclasses <em>may</em> optionally override).</li>
+            <li><strong>Protect the invariant skeleton:</strong> Mark the template method <code>final</code> in Java so subclasses cannot accidentally override and break the algorithm order or setup/teardown invariants; mark primitive/hook methods <code>protected</code>.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.io.InputStream.read(byte[], int, int)</code> delegates to abstract <code>read()</code>; <code>java.util.AbstractList</code> builds traversal/search atop abstract <code>get(int)</code> and <code>size()</code>; <code>HttpServlet.service(...)</code> dispatches to <code>doGet</code>/<code>doPost</code>; <code>AbstractQueuedSynchronizer.acquire()</code> calls <code>tryAcquire()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Subclass overrides workflow and can forget super / cleanup invariant
+abstract class DataExporter {
+  public void export(Path out) throws IOException {
+    open(out);
+    writeHeader();
+    close(out);
+  }
+}
+class CsvExporter extends DataExporter {
+  @Override public void export(Path out) throws IOException {
+    // Forgot open() or close()! Duplicate skeleton everywhere
+    writeCsvRows();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public abstract class DataExporter {
+  // final locks the invariant skeleton &amp; resource cleanup
+  public final void export(Writer out) throws IOException {
+    if (!canExport()) return;
+    beforeExport(out);          // optional hook
+    writeBody(out);             // required primitive step
+    afterExport(out);           // optional hook
+    out.flush();
+  }
+
+  protected boolean canExport() { return true; }         // hook
+  protected void beforeExport(Writer out) throws IOException {} // hook
+  protected abstract void writeBody(Writer out) throws IOException; // primitive
+  protected void afterExport(Writer out) throws IOException {}  // hook
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Inheritance rigidity (white-box reuse):</strong> Subclasses are statically bound to <code>AbstractClass</code> at compile time, eating Java's single class inheritance slot.</li>
+            <li><strong>Too many primitive operations:</strong> Requiring subclasses to override 8 abstract methods makes the framework tedious—minimize required primitives and provide sensible defaults via hooks.</li>
+            <li><strong>Confusing override contract:</strong> Subclass authors must clearly see which methods are mandatory primitives (<code>abstract</code>), optional hooks (<code>protected</code> non-abstract), and non-overridable skeletons (<code>final</code>).</li>
+            <li><strong>Modern Java alternative:</strong> When only 1–2 steps vary, prefer <em>composition with functional hooks</em> (e.g., a <code>final</code> class accepting <code>Consumer&lt;Writer&gt;</code> or <code>Supplier</code>) over creating subclasses.</li>
+            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (frequently called inside template methods, e.g., <code>doCreateDocument()</code>), <strong>Strategy</strong> (delegation vs. inheritance).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In GoF's Template Method pattern, what is the difference between a <em>primitive operation</em> and a <em>hook operation</em>, and how do you enforce both in Java?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              A <strong>primitive operation</strong> is declared <code>protected abstract</code>—subclasses <em>must</em> implement it to fill in a required step of the algorithm. A <strong>hook operation</strong> is declared <code>protected</code> with an empty or default body—subclasses <em>may</em> override it at designated extension points without breaking callers if left alone. Meanwhile, mark the template method itself <code>public final</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What does "the Hollywood Principle" mean in Template Method, and what bug does it prevent compared to calling <code>super.operation()</code> inside an overridden method?</summary>
+            <div class="qa-answer">
+              "Don't call us, we'll call you": the parent class controls the execution flow and invokes subclass hooks at the exact right moments. When subclasses instead override a method and must remember to call <code>super.operation()</code>, forgetting <code>super</code> silently breaks parent invariants (like setup/cleanup or Observer notification).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A <code>ReportGenerator</code> base class has a <code>generate()</code> template method with just one varying step: <code>formatRow(Row r)</code>. How would you modernize this in Java 8+ to avoid mandatory subclassing?</summary>
+            <div class="qa-answer">
+              Replace inheritance with composition (Strategy): make <code>ReportGenerator</code> a concrete <code>final</code> class whose <code>generate(Function&lt;Row, String&gt; rowFormatter)</code> method executes the fixed skeleton and invokes the passed lambda at the extension point.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- 11. VISITOR -->
+    <article id="gof-visitor" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Visitor</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=351" target="_blank" rel="noopener">PDF p. 351</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral):</strong> Represent an operation to be performed on the elements of an object structure. Visitor lets you define a new operation without changing the classes of the elements on which it operates. In an AST or Composite structure (compiler nodes, equipment parts), putting type-checking, optimization, pretty-printing, and pricing directly into every node class pollutes domain models with unrelated concerns and forces recompiling every node whenever a new pass is added. Moreover, single-dispatch languages like Java only dispatch on one runtime type per method call—not both the node type and the operation type.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a home inspector, an electrician, and a plumber visiting every room in a house: rather than teaching the kitchen, bathroom, and garage how to perform plumbing, electrical, and structural audits themselves (polluting every room with unrelated rules), each room only needs one tiny universal doorway: "Accept a visitor, and tell them what kind of room I am" (<code>visitor.visitKitchen(this)</code>). That handshake—room reveals its concrete type to the visitor, and the visitor runs its room-specific rule—is <em>double dispatch</em>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Visitor</code> (declares <code>visitConcreteElement(ConcreteElement)</code> per element type), <code>ConcreteVisitor</code> (implements one complete operation across all elements and accumulates state), <code>Element</code> (declares <code>accept(Visitor)</code>), <code>ConcreteElement</code> (implements <code>accept(v) { v.visitMe(this); }</code>), and <code>ObjectStructure</code> (enumerates elements).</li>
+            <li><strong>Double dispatch in Java:</strong> Java resolves overloaded methods at <em>compile time</em> (static type) and overridden methods at <em>runtime</em> (single dynamic dispatch). Calling <code>element.accept(visitor)</code> dispatches dynamically on <code>element</code>'s runtime class; inside <code>ConcreteElement</code>, <code>this</code> has the exact concrete static type, so <code>visitor.visit(this)</code> (or <code>visitChassis(this)</code>) dispatches dynamically on <code>visitor</code>'s runtime class!</li>
+            <li><strong>Traversal responsibility:</strong> Traversal can live in the <code>ObjectStructure</code> / Composite's <code>accept</code>, in an external <strong>Iterator</strong>, or inside the <code>Visitor</code> itself when traversal order is irregular (e.g., repeating loops).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.nio.file.FileVisitor&lt;T&gt;</code> (<code>Files.walkFileTree</code>), <code>javax.lang.model.element.ElementVisitor</code>, and ASM <code>ClassVisitor</code>. In Java 21+, <code>sealed interface</code> + exhaustive pattern-matching <code>switch</code> replaces much classic Visitor boilerplate when you own the element hierarchy.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Fails in Java: static overload resolution picks visit(Equipment)!
+void inspect(Equipment item, PricingVisitor v) {
+  v.visit(item); // Compile-time type is Equipment, NOT FloppyDisk or Chassis!
+}
+
+// Or brittle instanceof cascade without exhaustiveness checking:
+if (item instanceof FloppyDisk f) { ... }
+else if (item instanceof Chassis c) { ... } // silent miss on new subclass</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface EquipmentVisitor {
+  void visitFloppyDisk(FloppyDisk disk);
+  void visitChassis(Chassis chassis);
+}
+
+public interface Equipment {
+  void accept(EquipmentVisitor visitor);
+}
+
+public final class Chassis implements Equipment {
+  private final List&lt;Equipment&gt; parts = new ArrayList&lt;&gt;();
+  public double discountPrice() { return 120.0; }
+
+  @Override public void accept(EquipmentVisitor visitor) {
+    for (Equipment part : parts) part.accept(visitor);
+    visitor.visitChassis(this); // Double dispatch: runtime Chassis + runtime Visitor
+  }
+}
+
+public final class PricingVisitor implements EquipmentVisitor {
+  private double total = 0;
+  @Override public void visitFloppyDisk(FloppyDisk d) { total += d.netPrice(); }
+  @Override public void visitChassis(Chassis c) { total += c.discountPrice(); }
+  public double totalPrice() { return total; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>The Expression Problem trade-off:</strong> Adding a new <em>operation</em> (a new <code>ConcreteVisitor</code>) is effortless; <strong>adding a new <code>ConcreteElement</code> class is hard</strong> because it forces updating the <code>Visitor</code> interface and every existing <code>ConcreteVisitor</code>! Use Visitor only when the element hierarchy is stable.</li>
+            <li><strong>Breaking encapsulation:</strong> Elements must expose public getters/state so visitors can compute results, weakening element encapsulation.</li>
+            <li><strong>Visiting unrelated hierarchies:</strong> Unlike <code>Iterator&lt;T&gt;</code> (which expects a common supertype), Visitor can declare <code>visitTypeA(TypeA)</code> and <code>visitTypeB(TypeB)</code> for completely unrelated classes.</li>
+            <li><strong>Modern Java 21+ alternative:</strong> With a closed <code>sealed interface Equipment permits FloppyDisk, Chassis</code>, an exhaustive pattern-matching <code>switch (item) { case FloppyDisk d -&gt; ...; case Chassis c -&gt; ...; }</code> gives compile-time exhaustiveness without <code>accept()</code> boilerplate.</li>
+            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (tree structures operated on by visitors), <strong>Interpreter</strong> (separating AST operations like type-checking from grammar classes), <strong>Iterator</strong>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Trace the exact two runtime dispatches that happen when a client calls <code>equipment.accept(visitor)</code> where <code>equipment</code> has static type <code>Equipment</code> (runtime <code>FloppyDisk</code>) and <code>visitor</code> has static type <code>EquipmentVisitor</code> (runtime <code>InventoryVisitor</code>).</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Dispatch 1:</strong> Calling <code>equipment.accept(visitor)</code> dynamically dispatches on the runtime type of <code>equipment</code>, entering <code>FloppyDisk.accept(EquipmentVisitor)</code>.<br>
+              <strong>Dispatch 2:</strong> Inside <code>FloppyDisk.accept</code>, <code>this</code> has compile-time type <code>FloppyDisk</code>, so <code>visitor.visitFloppyDisk(this)</code> dynamically dispatches on the runtime type of <code>visitor</code>, entering <code>InventoryVisitor.visitFloppyDisk(FloppyDisk)</code>. Both runtime types are now resolved!
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your AST has 6 node classes that never change, and your compiler team adds 10 new analysis/optimization passes per year. Next door, a game engine adds 3 new <code>Entity</code> subclasses every sprint with only 2 operations (<code>update</code>, <code>render</code>). Which team should use Visitor, and why?</summary>
+            <div class="qa-answer">
+              The <strong>compiler team</strong> should use Visitor (stable element hierarchy, frequently changing operations). The <strong>game engine</strong> should <em>not</em> use Visitor: adding new <code>ConcreteElement</code> classes frequently forces modifying the <code>Visitor</code> interface and every existing visitor—defining <code>update()</code> and <code>render()</code> directly on <code>Entity</code> subclasses is far easier.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: How does Java 21+ <code>sealed interface</code> + pattern matching <code>switch</code> compare to GoF Visitor?</summary>
+            <div class="qa-answer">
+              Both solve the same quadrant (stable closed set of element types, open set of operations) with compile-time exhaustiveness checking when a new element type is added. Sealed pattern matching eliminates <code>accept()</code> / <code>visitX()</code> double-dispatch boilerplate when you control the sealed hierarchy, while classic Visitor remains essential when crossing unrelated hierarchies, working pre-Java 21, or needing framework callbacks like <code>FileVisitor</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="04-structural-patterns.html">&larr; Ch 4 (Structural Patterns)</a>
+      <a class="btn btn-primary" href="06-conclusion-and-comparisons.html">Next: Ch 6 (Conclusion &amp; Comparisons) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

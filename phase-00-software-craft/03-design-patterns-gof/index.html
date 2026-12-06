@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Design Patterns: Elements of Reusable Object-Oriented Software (GoF) — Learning Hub</title>
+  <title>Design Patterns (GoF) — Learning Hub</title>
   <link rel="stylesheet" href="../../assets/learn.css">
 </head>
 <body>
@@ -12,7 +12,9 @@
       <nav class="breadcrumb" aria-label="Breadcrumb">
         <a href="../../index.html">Roadmap</a>
         <span>/</span>
-        <span>Phase 0: Software Craft &amp; Java Foundations</span>
+        <span>Phase 0: Software Craft</span>
+        <span>/</span>
+        <strong>Design Patterns (GoF)</strong>
       </nav>
       <div class="topbar-actions">
         <a class="btn btn-primary" href="03-design-patterns-gof.pdf" target="_blank" rel="noopener">Open Original PDF</a>
@@ -21,25 +23,82 @@
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Phase 0: Software Craft &amp; Java Foundations</span>
-      <h1>Design Patterns: Elements of Reusable Object-Oriented Software (GoF)</h1>
-      <p>Topic folder ready. Interactive Feynman &amp; Active Recall lessons for this topic will be added next; meanwhile, the original PDF is linked above.</p>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Phase 0 · Book 03 · 6 Chapters · 23 Patterns · 39 Deep Concepts</span>
+      <h1>Design Patterns: Elements of Reusable Object-Oriented Software</h1>
+      <p>Master all 23 classic Gang of Four patterns—plus OOP design principles, the Lexi editor case study, and pattern-vs-pattern disambiguation—translated into idiomatic Java with the 6-step deep learning workflow.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text">0 / 6 chapters completed (0%)</div>
+      </div>
+    </section>
+
+    <section class="feynman-box">
+      <h2>6-Step Deep Learning Workflow (Per Pattern / Concept)</h2>
+      <p>1. <strong>First Principles:</strong> Pinpoint the exact coupling, rigidity, or duplication pain that forced this pattern to exist.</p>
+      <p>2. <strong>Feynman &amp; Mental Model:</strong> Grasp the structure via a plain-English real-world analogy.</p>
+      <p>3. <strong>Core Mechanism:</strong> Trace the participants + Avoid vs. Prefer <strong>idiomatic Java</strong> code (plus JDK examples).</p>
+      <p>4. <strong>Trade-offs &amp; Failure Modes:</strong> Spot indirection costs, over-engineering traps, and modern Java alternatives.</p>
+      <p>5. <strong>Active Recall &amp; Micro-PoC:</strong> Close references and refactor or design from a blank page.</p>
+      <p>6. <strong>Spaced Repetition (Day 1 &rarr; 3 &rarr; 7 &rarr; 21):</strong> Drill scenario flashcards testing pattern selection and misuse.</p>
     </section>
 
     <section class="section-card">
-      <h2>How to Study This Topic (Feynman + Active Recall)</h2>
-      <ol>
-        <li><strong>Skim &amp; Build a Mental Model:</strong> Read the core concepts in <a href="03-design-patterns-gof.pdf" target="_blank" rel="noopener">03-design-patterns-gof.pdf</a> and summarize the main idea in plain English.</li>
-        <li><strong>Explain It Simply:</strong> Teach the architecture, trade-offs, or rules out loud without looking at the PDF—note any gaps and re-read only those sections.</li>
-        <li><strong>Active Recall Test:</strong> Close the PDF and sketch the key diagram, edge cases, or failure modes from memory.</li>
-      </ol>
+      <h2>Part I: Principles &amp; Case Study</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="gof-ch01">
+          <span class="hub-num">Ch 01</span>
+          <a href="01-introduction.html">Introduction &amp; Core OOP Design Principles</a>
+          <span class="hub-meta">5 Concepts · PDF p. 21</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-ch02">
+          <span class="hub-num">Ch 02</span>
+          <a href="02-case-study-lexi.html">Case Study: Designing a Document Editor (Lexi)</a>
+          <span class="hub-meta">7 Problems · 8 Patterns · PDF p. 53</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section-card">
+      <h2>Part II: The Design Pattern Catalog &amp; Synthesis</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="gof-ch03">
+          <span class="hub-num">Ch 03</span>
+          <a href="03-creational-patterns.html">Creational Patterns</a>
+          <span class="hub-meta">5 Patterns (Abstract Factory, Builder, Factory Method, Prototype, Singleton) · PDF p. 101</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-ch04">
+          <span class="hub-num">Ch 04</span>
+          <a href="04-structural-patterns.html">Structural Patterns</a>
+          <span class="hub-meta">7 Patterns (Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy) · PDF p. 157</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-ch05">
+          <span class="hub-num">Ch 05</span>
+          <a href="05-behavioral-patterns.html">Behavioral Patterns</a>
+          <span class="hub-meta">11 Patterns (Chain, Command, Interpreter, Iterator, Mediator, Memento, Observer, State, Strategy, Template Method, Visitor) · PDF p. 241</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-ch06">
+          <span class="hub-num">Ch 06</span>
+          <a href="06-conclusion-and-comparisons.html">Conclusion &amp; Pattern-vs-Pattern Comparisons</a>
+          <span class="hub-meta">4 Synthesis Guides · PDF p. 371</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
     </section>
 
     <div class="footer-nav">
       <a class="btn" href="../../index.html">&larr; Back to Roadmap</a>
-      <a class="btn btn-primary" href="03-design-patterns-gof.pdf" target="_blank" rel="noopener">Open 03-design-patterns-gof.pdf</a>
+      <a class="btn btn-primary" href="01-introduction.html">Start Chapter 1 &rarr;</a>
     </div>
   </main>
+
+  <script src="../../assets/learn.js"></script>
 </body>
 </html>

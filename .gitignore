@@ -1,3 +1,4 @@
-# Keep copyrighted PDFs and legacy archive local-only (not pushed to public GitHub)
+# Keep copyrighted PDFs, legacy archive, and local agent skills out of public GitHub
 *.pdf
 archive/
+.agents/

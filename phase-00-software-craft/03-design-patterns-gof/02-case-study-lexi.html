@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 2: Case Study — Designing a Document Editor (Lexi) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Design Patterns (GoF)</a>
+        <span>/</span>
+        <strong>Ch 2 (Lexi Case Study)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="03-design-patterns-gof.pdf#page=53" target="_blank" rel="noopener">Open PDF (p. 53)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-ch02">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 2 &middot; 7 Design Problems &middot; 8 Patterns</span>
+      <h1>A Case Study: Designing a Document Editor (Lexi)</h1>
+      <p>How eight classic GoF patterns—<code>Composite</code>, <code>Strategy</code>, <code>Decorator</code>, <code>Abstract Factory</code>, <code>Bridge</code>, <code>Command</code>, <code>Iterator</code>, and <code>Visitor</code>—arise naturally from seven concrete engineering problems in a WYSIWYG document editor, translated into idiomatic Java.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Design Problem</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to concept">
+        <a href="#gof-2-1">2.1 Structure (Composite)</a>
+        <a href="#gof-2-2">2.2 Formatting (Strategy)</a>
+        <a href="#gof-2-3">2.3 Embellishing (Decorator)</a>
+        <a href="#gof-2-4">2.4 Look-and-Feel (Abstract Factory)</a>
+        <a href="#gof-2-5">2.5 Window Systems (Bridge)</a>
+        <a href="#gof-2-6">2.6 Operations &amp; Undo (Command)</a>
+        <a href="#gof-2-7">2.7 Analysis (Iterator + Visitor)</a>
+      </nav>
+    </div>
+
+    <!-- PROBLEM 2.1 -->
+    <article id="gof-2-1" class="item-card">
+      <div class="item-header">
+        <h3>2.1 Document Structure — Hierarchical Formatting (Composite)</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=55" target="_blank" rel="noopener">PDF p. 55</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>A WYSIWYG document mixes primitive elements (characters, polygons, images) with nested physical substructures (lines/rows, columns, tables, pages) and lets users embed text inside graphics and vice versa. If Lexi treats text differently from graphics, or single elements differently from containers, every rendering, layout, and hit-testing loop turns into tangled special-case branches. Lexi needs <strong>recursive composition</strong> behind one uniform abstraction so layout and drawing code don't care whether an element is a single letter or an entire embedded diagram.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an organizational chart or shipping boxes: whether you ask an individual item or a packed crate containing smaller crates "how big are you?" and "draw yourself here," you ask the exact same question. In Lexi, every element—from a single <code>Character</code> up to a <code>Row</code>, <code>Column</code>, or <code>Page</code>—implements the <code>Glyph</code> contract. A <code>Row</code> doesn't need to know if its 10th child is a letter <code>'a'</code> or a nested 50-shape diagram: it just asks that child for its <code>bounds</code> and tells it to <code>draw(window)</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Define <code>Glyph</code> Abstract Class:</strong> Every document object inherits from <code>Glyph</code>, which unifies three responsibilities: (1) <em>appearance</em> (<code>draw(Window)</code>), (2) <em>space &amp; hit detection</em> (<code>bounds(Rect)</code>, <code>intersects(Point)</code>), and (3) <em>tree structure</em> (<code>insert(Glyph, int)</code>, <code>remove(Glyph)</code>, <code>child(int)</code>, <code>parent()</code>).</li>
+            <li><strong>Leaf vs. Composite Subclasses:</strong> Leaf subclasses like <code>Character</code>, <code>Rectangle</code>, and <code>Polygon</code> implement drawing and bounds directly (for example, <code>Rectangle.draw(w)</code> calls <code>w.drawRect(x0, y0, x1, y1)</code>). Structural subclasses like <code>Row</code> and <code>Column</code> maintain a collection of child <code>Glyph</code>s, compute combined bounding boxes, and delegate <code>draw(w)</code> across children using <code>child(...)</code> rather than raw collection internals.</li>
+            <li><strong>Uniform Client Code:</strong> Formatting, hit-testing, and rendering operate strictly on <code>Glyph</code> references—applying the <strong>Composite</strong> pattern.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Separate hierarchies and type checks duplicate layout &amp; rendering
+public class LineLayout {
+  private final List&lt;Object&gt; items = new ArrayList&lt;&gt;();
+  public void drawAll(Window w) {
+    for (Object item : items) {
+      if (item instanceof CharElement c) c.renderChar(w);
+      else if (item instanceof ShapeElement s) s.paintShape(w);
+      else if (item instanceof GroupElement g) g.drawGroup(w);
+    }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Composite pattern: unified Glyph abstraction for leaves &amp; containers
+public abstract class Glyph {
+  private Glyph parent;
+  public abstract void draw(Window w);
+  public abstract Rect bounds();
+  public abstract boolean intersects(Point p);
+  public void insert(Glyph g, int index) { throw new UnsupportedOperationException(); }
+  public void remove(Glyph g) { throw new UnsupportedOperationException(); }
+  public Glyph child(int index) { throw new IndexOutOfBoundsException(); }
+  public Glyph parent() { return parent; }
+  protected void setParent(Glyph parent) { this.parent = parent; }
+}
+public class Row extends Glyph {
+  private final List&lt;Glyph&gt; children = new ArrayList&lt;&gt;();
+  @Override public void draw(Window w) {
+    for (int i = 0; i &lt; children.size(); i++) {
+      child(i).draw(w); // uses child() abstraction, not raw storage
+    }
+  }
+  @Override public void insert(Glyph g, int index) {
+    children.add(index, g);
+    g.setParent(this);
+  }
+  @Override public Glyph child(int index) { return children.get(index); }
+  @Override public Rect bounds() { /* union of children bounds */ return Rect.EMPTY; }
+  @Override public boolean intersects(Point p) { return bounds().contains(p); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Safety vs. Transparency Trade-off:</strong> Putting <code>insert</code>/<code>remove</code>/<code>child</code> on <code>Glyph</code> lets clients treat leaves and composites identically (transparency), but requires leaf glyphs to reject child operations at runtime (<code>UnsupportedOperationException</code>) instead of failing at compile time.</li>
+            <li><strong>Memory Cost of Per-Character Objects:</strong> Creating one <code>Character</code> object per letter in a huge document can be expensive; GoF notes (footnote 3, citing Calder) that strict hierarchies can be relaxed into a shared DAG using the <strong>Flyweight</strong> pattern if memory becomes a bottleneck.</li>
+            <li><strong>Child Indexing Trap:</strong> Using an <code>int</code> index in <code>insert(Glyph, int)</code> and <code>child(int)</code> biases the interface toward arrays and performs poorly on linked lists—which Section 2.8 later fixes by replacing index-based access with <strong>Iterator</strong>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the <strong>three core responsibilities</strong> of GoF's <code>Glyph</code> interface, and explain why <code>Row.draw(Window)</code> calls <code>child(...)</code> instead of accessing its internal list field directly.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Three responsibilities:</strong> (1) Appearance (<code>draw</code>), (2) Space &amp; hit detection (<code>bounds</code>, <code>intersects</code>), and (3) Structure / child-parent management (<code>insert</code>, <code>remove</code>, <code>child</code>, <code>parent</code>).<br>
+              Calling <code>child(...)</code> insulates <code>draw</code> and other operations from the internal child storage structure—if you switch <code>Row</code> from an array to a linked list, <code>draw</code> doesn't have to change.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A reviewer points out that Lexi's strict <code>Glyph</code> tree prevents sharing identical character objects like <code>'e'</code> across 100 pages, ballooning RAM. Which GoF pattern solves this while keeping the Composite structure?</summary>
+            <div class="qa-answer">
+              <strong>Flyweight</strong>: share intrinsic glyph state (e.g., font/character code) across contexts so the structure becomes a directed acyclic graph (DAG) instead of allocating duplicate leaf instances, while passing extrinsic position/parent context during traversal or drawing.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In Lexi, an opposing constraint conflicts with treating all glyphs uniformly during layout. What is that opposing constraint, and why doesn't GoF solve it by abandoning <code>Glyph</code>?</summary>
+            <div class="qa-answer">
+              Textual analysis (spell-checking and hyphenation): it makes no sense to spell-check a <code>Polygon</code>, so analysis needs to distinguish glyph types. Rather than breaking uniform layout in <code>Glyph</code>, GoF preserves uniform composition and later solves type-specific analysis cleanly with <strong>Iterator</strong> + <strong>Visitor</strong>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- PROBLEM 2.2 -->
+    <article id="gof-2-2" class="item-card">
+      <div class="item-header">
+        <h3>2.2 Formatting — Swappable Line-Breaking Algorithms (Strategy)</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=60" target="_blank" rel="noopener">PDF p. 60</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Knowing how to store a tree of <code>Glyph</code>s does not decide <em>where</em> line breaks and column breaks should fall. Line-breaking algorithms involve hard speed-vs-quality trade-offs (fast greedy wrapping during interactive typing vs. TeX-style paragraph optimization for even "color"—balanced text and whitespace—before printing) plus memory-vs-speed caching choices. Hardcoding formatting inside <code>Glyph</code> or <code>Composition</code> couples document structure to one algorithm and blocks swapping policies at run-time.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a box of raw loose words (<code>Composition</code>) and a professional typesetter (<code>Compositor</code>). The box holds the content, and whenever text is edited, it hands itself to the typesetter and says "arrange my contents into neat rows and columns." Because the typesetter is a separate plug-in object, you can swap a fast-draft typesetter (<code>SimpleCompositor</code>) for a book-publishing typesetter (<code>TeXCompositor</code>) without rebuilding the box or changing any <code>Character</code> or <code>Polygon</code> glyphs.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>Compositor</code> (Strategy Interface):</strong> Declares <code>setComposition(Composition)</code> (what to format) and <code>compose()</code> (when to format).</li>
+            <li><strong><code>Composition</code> (Context &amp; <code>Glyph</code> Subclass):</strong> Initially holds only visible leaf glyphs (<code>Character</code>s, graphics). When edited or dirty, <code>Composition</code> calls <code>compositor.compose()</code>.</li>
+            <li><strong>Dynamic Restructuring:</strong> The concrete <code>Compositor</code> (e.g., <code>SimpleCompositor</code>, <code>TeXCompositor</code>, <code>ArrayCompositor</code>) traverses <code>Composition</code>'s glyphs and inserts structural <code>Row</code> and <code>Column</code> glyphs via the standard <code>Glyph</code> interface (<code>insert</code>, <code>remove</code>, <code>child</code>).</li>
+            <li><strong>Runtime Swappability:</strong> Adding <code>setCompositor(Compositor)</code> on <code>Composition</code> lets Lexi switch formatting quality/speed policies at run-time.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Hardcodes formatting policy inside document container
+public class Composition extends Glyph {
+  private FormattingMode mode = FormattingMode.SIMPLE;
+  public void insert(Glyph g, int idx) {
+    super.insert(g, idx);
+    if (mode == FormattingMode.SIMPLE) { /* greedy line break */ }
+    else if (mode == FormattingMode.TEX) { /* TeX DP line break */ }
+    // Adding a new algorithm forces editing Composition!
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Strategy pattern: Composition delegates line-breaking to Compositor
+public interface Compositor {
+  void setComposition(Composition composition);
+  void compose();
+}
+public class SimpleCompositor implements Compositor {
+  private Composition composition;
+  @Override public void setComposition(Composition c) { this.composition = c; }
+  @Override public void compose() { /* fast greedy line breaks into Rows */ }
+}
+public class TeXCompositor implements Compositor {
+  private Composition composition;
+  @Override public void setComposition(Composition c) { this.composition = c; }
+  @Override public void compose() { /* optimize paragraph "color" */ }
+}
+public class Composition extends Glyph {
+  private Compositor compositor;
+  public Composition(Compositor compositor) { setCompositor(compositor); }
+  public void setCompositor(Compositor next) {
+    this.compositor = next;
+    this.compositor.setComposition(this);
+  }
+  @Override public void insert(Glyph g, int index) {
+    /* add child */
+    compositor.compose();
+  }
+  // draw, bounds, intersects...
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Interface Generalization Cost:</strong> Both <code>Composition</code> and <code>Compositor</code> interfaces must be general enough to support future algorithms (e.g., passing enough glyph/child info) without needing changes when a new <code>Compositor</code> is added.</li>
+            <li><strong>Bidirectional Coupling Risk:</strong> Notice <code>Compositor</code> holds a reference back to <code>Composition</code> (via <code>setComposition</code>), and footnote 7 highlights that <code>TeXCompositor</code> needs character codes from <code>Character</code> glyphs—requiring care (solved via Visitor in §2.8) so <code>Glyph</code> stays clean.</li>
+            <li><strong>Overkill for One Fixed Algorithm:</strong> If a component only ever formats one way, injecting a <code>Compositor</code> object adds unnecessary indirection.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In Lexi's formatting design, which class is the <strong>Strategy</strong>, which is the <strong>Context</strong>, and what structural glyphs does <code>compose()</code> insert into the tree?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Compositor</code> (and subclasses <code>SimpleCompositor</code>, <code>TeXCompositor</code>) is the <strong>Strategy</strong>; <code>Composition</code> (a <code>Glyph</code> subclass) is the <strong>Context</strong>. Calling <code>compose()</code> causes the compositor to traverse the visible leaf glyphs and insert structural <code>Row</code> and <code>Column</code> glyphs into <code>Composition</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Users complain Lexi lags while typing in a 200-page document using <code>TeXCompositor</code>, yet they still want TeX-quality output on print preview. How does the <code>Composition</code>/<code>Compositor</code> split solve this cleanly?</summary>
+            <div class="qa-answer">
+              Call <code>composition.setCompositor(new SimpleCompositor())</code> during interactive editing for fast response, and swap to <code>composition.setCompositor(new TeXCompositor())</code> for print/export—with zero changes to <code>Glyph</code> subclasses or <code>Composition</code>'s core code.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did GoF use <code>Strategy</code> (composition) instead of subclassing <code>Composition</code> into <code>SimpleComposition</code> and <code>TeXComposition</code> (Template Method)?</summary>
+            <div class="qa-answer">
+              Subclassing <code>Composition</code> freezes the formatting algorithm at compile-time (cannot swap from Simple to TeX at run-time) and mixes formatting logic into the <code>Glyph</code> inheritance hierarchy instead of keeping algorithms independent and reusable.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- PROBLEM 2.3 -->
+    <article id="gof-2-3" class="item-card">
+      <div class="item-header">
+        <h3>2.3 Embellishing the User Interface — Transparent Borders &amp; Scrollbars (Decorator)</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=63" target="_blank" rel="noopener">PDF p. 63</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Lexi's document viewport needs optional visual embellishments—borders, scroll bars, drop shadows—that can be added, removed, or reordered easily as the UI evolves. Extending <code>Composition</code> via inheritance produces a combinatorial explosion of classes (<code>BorderedComposition</code>, <code>ScrollableComposition</code>, <code>BorderedScrollableComposition</code>) and prevents toggling embellishments at run-time. Meanwhile, embedding border/scroll logic inside <code>Composition</code> bloats the core document container.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of framing and laminating a photograph: the frame wraps <em>one</em> photo, and anyone holding the framed photo still hangs it on a nail the exact same way—it still behaves like a "picture" (<strong>transparent enclosure</strong>). In Lexi, <code>MonoGlyph</code> is that transparent wrapper: it implements <code>Glyph</code>, holds a single child <code>Glyph</code>, and forwards every call to it. A <code>Border</code> or <code>Scroller</code> subclasses <code>MonoGlyph</code>, lets the wrapped component draw itself first (or clips it), and adds its border or scrollbars around it without the wrapped component or client ever knowing.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Transparent Enclosure:</strong> Combines two properties: (1) <em>single-child composition</em> (wrapping one component, unlike multi-child <code>Row</code>/<code>Column</code>), and (2) <em>compatible interfaces</em> (the wrapper inherits from <code>Glyph</code>).</li>
+            <li><strong><code>MonoGlyph</code> (Abstract Decorator):</strong> Subclasses <code>Glyph</code>, stores <code>private final Glyph component;</code>, and forwards all <code>Glyph</code> operations (like <code>draw(w)</code> &rarr; <code>component.draw(w)</code>) transparently by default.</li>
+            <li><strong>Concrete Embellishments (<code>Border</code>, <code>Scroller</code>):</strong> <code>Border.draw(w)</code> calls <code>super.draw(w)</code> to let the component draw, then invokes <code>drawBorder(w)</code>. <code>Scroller</code> clips rendering to its bounds and shifts the component based on scrollbar positions.</li>
+            <li><strong>Composable Nesting Order:</strong> Wrapping <code>new Border(new Scroller(composition))</code> keeps a fixed border around a scrollable page, whereas <code>new Scroller(new Border(composition))</code> scrolls the border along with the text.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Subclass explosion: 2^N classes for N UI embellishments,
+// and impossible to toggle scrollbars or borders at runtime.
+public class BorderedComposition extends Composition { ... }
+public class ScrollableComposition extends Composition { ... }
+public class BorderedScrollableComposition extends Composition { ... }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Decorator pattern via MonoGlyph transparent enclosure
+public abstract class MonoGlyph extends Glyph {
+  private final Glyph component;
+  protected MonoGlyph(Glyph component) { this.component = component; }
+  @Override public void draw(Window w) { component.draw(w); }
+  @Override public Rect bounds() { return component.bounds(); }
+  @Override public boolean intersects(Point p) { return component.intersects(p); }
+}
+public class Border extends MonoGlyph {
+  private final int width;
+  public Border(Glyph component, int width) { super(component); this.width = width; }
+  @Override public void draw(Window w) {
+    super.draw(w);       // delegate to wrapped glyph
+    drawBorder(w);       // augment with border
+  }
+  private void drawBorder(Window w) { /* draw border lines */ }
+}
+// Usage: Glyph view = new Border(new Scroller(composition), 2);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Object Identity Pitfall:</strong> A decorated glyph is <em>not</em> the same object reference (<code>==</code>) as the inner <code>Composition</code>; code that checks object identity or downcasts to <code>Composition</code> breaks through the decorator wrapper.</li>
+            <li><strong>Order Sensitivity:</strong> Composing <code>Border(Scroller(x))</code> vs. <code>Scroller(Border(x))</code> produces visually different behavior; callers assembling decorators must understand wrapping order.</li>
+            <li><strong>Forwarding Completeness:</strong> In Java, if <code>MonoGlyph</code> forgets to forward a <code>Glyph</code> method (e.g., <code>bounds()</code> or <code>intersects()</code>), hit detection or layout silently breaks on embellished views.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>What two properties define <strong>transparent enclosure</strong>, why does <code>MonoGlyph</code> wrap only a <em>single</em> child rather than a list, and what happens if you reverse <code>Border(Scroller(comp))</code> to <code>Scroller(Border(comp))</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Two properties:</strong> (1) Single-child composition and (2) compatible interface (subclassing <code>Glyph</code>).<br>
+              <strong>Why single child:</strong> Multi-child composition is already handled by <code>Row</code>/<code>Column</code>; keeping embellishment single-child prevents mixing row/column layout logic into decorators.<br>
+              <strong>Reversed order:</strong> In <code>Scroller(Border(comp))</code>, the border is inside the scroller and scrolls along with the text instead of framing the viewport.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You implement <code>DropShadow extends MonoGlyph</code>, override <code>draw(Window w)</code>, and draw the shadow without calling <code>super.draw(w)</code>. What goes wrong?</summary>
+            <div class="qa-answer">
+              The underlying document/component never renders—replacing <code>super.draw(w)</code> instead of extending it breaks transparent enclosure and leaves an empty shadow box. Decorators must delegate to <code>super</code> (or <code>component</code>) before and/or after adding their own work.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Compare <code>Row</code> (Composite) and <code>MonoGlyph</code> (Decorator) in Lexi—their class diagrams look almost identical. How do their intents and child cardinalities differ?</summary>
+            <div class="qa-answer">
+              <code>Row</code> (Composite) aggregates <em>many</em> children to build part-whole document structure; <code>MonoGlyph</code> (Decorator) encloses <em>one</em> component to dynamically attach UI responsibilities (borders, scrolling) without subclassing.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- PROBLEM 2.4 -->
+    <article id="gof-2-4" class="item-card">
+      <div class="item-header">
+        <h3>2.4 Supporting Multiple Look-and-Feel Standards (Abstract Factory)</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=67" target="_blank" rel="noopener">PDF p. 67</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Lexi must conform to different UI style guides—such as Motif, Presentation Manager (PM), and Macintosh—where widgets (scroll bars, buttons, menus) belong together as a coherent family. If Lexi instantiates concrete classes directly (<code>new MotifScrollBar()</code>), look-and-feel dependencies scatter across the codebase: porting becomes a hunt-and-replace nightmare, runtime switching is impossible, and missing one call site plants a Motif menu inside a Mac app.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine furnishing an office with either an IKEA kit or a Herman Miller kit. Instead of calling specific factories at every desk and chair purchase, your procurement team orders through a single generic catalog contract (<code>GUIFactory</code>): "give me a chair" (<code>createButton()</code>), "give me a desk" (<code>createScrollBar()</code>). You plug in <code>MotifFactory</code> or <code>PMFactory</code> once at startup, and every widget created afterward automatically matches the same visual family—no mixed-and-matched styles.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Abstract Product Hierarchy:</strong> Define abstract <code>Glyph</code> widget classes (<code>ScrollBar</code>, <code>Button</code>, <code>Menu</code>) with concrete per-style subclasses (<code>MotifScrollBar</code>, <code>PMScrollBar</code>, <code>MotifButton</code>, <code>PMButton</code>).</li>
+            <li><strong><code>GUIFactory</code> (AbstractFactory):</strong> Declares creation methods (<code>createScrollBar()</code>, <code>createButton()</code>) returning abstract product types.</li>
+            <li><strong>Concrete Factories (<code>MotifFactory</code>, <code>PMFactory</code>):</strong> Instantiate widgets for one consistent look-and-feel standard.</li>
+            <li><strong>Single Initialization Point:</strong> Configure <code>guiFactory</code> once at startup (via config, environment variable, or registry + optional <strong>Singleton</strong>); client code never names Motif or PM classes.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Scatters concrete look-and-feel checks across UI builders;
+// easy to mix MotifButton with PMScrollBar by mistake.
+ScrollBar sb = style.equals("Motif") ? new MotifScrollBar() : new PMScrollBar();
+Button btn = style.equals("Motif") ? new MotifButton() : new PMButton();</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Abstract Factory: client depends only on GUIFactory &amp; abstract widgets
+public interface GUIFactory {
+  ScrollBar createScrollBar();
+  Button createButton();
+}
+public class MotifFactory implements GUIFactory {
+  @Override public ScrollBar createScrollBar() { return new MotifScrollBar(); }
+  @Override public Button createButton() { return new MotifButton(); }
+}
+public class PMFactory implements GUIFactory {
+  @Override public ScrollBar createScrollBar() { return new PMScrollBar(); }
+  @Override public Button createButton() { return new PMButton(); }
+}
+// Client code has zero look-and-feel imports:
+GUIFactory guiFactory = FactoryRegistry.resolve(System.getenv("LOOK_AND_FEEL"));
+ScrollBar sb = guiFactory.createScrollBar();
+Button ok = guiFactory.createButton();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Adding New Product Kinds Is Hard:</strong> Supporting a brand-new widget category (e.g., <code>createToolbar()</code>) forces modifying <code>GUIFactory</code> and <em>every</em> concrete factory subclass. (Adding a new look-and-feel <em>family</em>, however, is easy: just add one new factory class.)</li>
+            <li><strong>Requires Common Abstract Products:</strong> Abstract Factory only works when all look-and-feel widget hierarchies adhere to shared abstract interfaces (<code>ScrollBar</code>, <code>Button</code>)—which is why it cannot wrap incompatible vendor window APIs directly without another abstraction.</li>
+            <li><strong>Static Linking / Hardcoded Switch Pitfall:</strong> Selecting factories with an <code>if/else</code> chain forces linking all platform libraries; GoF suggests a dynamic registry mapping names to factories to decouple platform builds.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In Lexi's look-and-feel solution, name the <strong>AbstractFactory</strong>, two <strong>ConcreteFactories</strong>, and two <strong>AbstractProducts</strong>, and state what becomes <em>easy</em> vs. <em>hard</em> to extend.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>AbstractFactory:</strong> <code>GUIFactory</code>.<br>
+              <strong>ConcreteFactories:</strong> <code>MotifFactory</code>, <code>PMFactory</code> (or <code>MacFactory</code>).<br>
+              <strong>AbstractProducts:</strong> <code>ScrollBar</code>, <code>Button</code> (subclasses of <code>Glyph</code>).<br>
+              <strong>Easy:</strong> Swapping or adding an entire look-and-feel family (e.g., DarkModeFactory) and enforcing family consistency. <strong>Hard:</strong> Adding a new kind of widget product (requires updating <code>GUIFactory</code> and all subclasses).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You want users to switch Lexi from Motif to PM at run-time via a Preferences menu. Besides swapping <code>guiFactory</code>, what else must Lexi do?</summary>
+            <div class="qa-answer">
+              Swapping <code>guiFactory</code> only affects newly created widgets; Lexi must reconstruct the user interface using the new factory so existing widgets are replaced consistently.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can't you apply Abstract Factory directly to existing third-party Motif and Windows widget toolkits without writing wrapper classes?</summary>
+            <div class="qa-answer">
+              Vendor toolkits have incompatible class hierarchies and don't share common abstract product base classes like <code>ScrollBar</code> or <code>Button</code>. Without common abstract product interfaces, <code>GUIFactory</code> cannot declare uniform return types.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- PROBLEM 2.5 -->
+    <article id="gof-2-5" class="item-card">
+      <div class="item-header">
+        <h3>2.5 Supporting Multiple Window Systems (Bridge)</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=71" target="_blank" rel="noopener">PDF p. 71</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Lexi must run across incompatible window systems (Macintosh, Presentation Manager, Windows, X). Unlike widget glyphs, Lexi cannot reimplement an entire OS windowing system—it must delegate to vendor APIs. Meanwhile, Lexi also has multiple logical window types (<code>ApplicationWindow</code>, <code>IconWindow</code>, <code>DialogWindow</code>). Subclassing each window type per OS (<code>XApplicationWindow</code>, <code>PMApplicationWindow</code>, <code>XIconWindow</code>, ...) causes an M &times; N class explosion and binds the window to a platform at compile-time.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a universal TV remote (<code>Window</code>) and an infrared driver chip inside it (<code>WindowImp</code>). The remote's buttons (<code>iconify()</code>, <code>drawRect()</code>, <code>raise()</code>) are designed for the <em>human</em> (Lexi's application programmer), while the driver chip speaks the messy low-level pulse codes of Sony or Samsung (X11's <code>XDrawRectangle</code> vs. Presentation Manager's multi-step <code>GpiBeginPath</code>/<code>GpiStrokePath</code>). Splitting the logical window hierarchy from the platform driver hierarchy lets both evolve independently—and a <code>WindowSystemFactory</code> plugs in the right chip when a <code>Window</code> is constructed.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Two Independent Hierarchies:</strong> <code>Window</code> (Abstraction, tailored to application programmers with <code>redraw</code>, <code>raise</code>, <code>lower</code>, <code>iconify</code>, <code>deiconify</code>, <code>drawLine</code>, <code>drawRect</code>, <code>drawPolygon</code>, <code>drawText</code>) and its subclasses (<code>ApplicationWindow</code>, <code>IconWindow</code>, <code>DialogWindow</code>) vs. <code>WindowImp</code> (Implementor, tailored to OS window systems with <code>deviceRect(...)</code>, etc.).</li>
+            <li><strong>Delegation Across the Bridge:</strong> <code>Window</code> holds an instance field <code>imp</code> of type <code>WindowImp</code>. Calling <code>window.drawRect(x0, y0, x1, y1)</code> delegates to <code>imp.deviceRect(x0, y0, x1, y1)</code>.</li>
+            <li><strong>Platform Adaptation Inside <code>WindowImp</code>:</strong> <code>XWindowImp</code> converts corner pairs to lower-left <code>(x, y, w, h)</code> for <code>XDrawRectangle</code>; <code>PMWindowImp</code> builds a 4-vertex path with <code>GpiBeginPath</code>/<code>GpiPolyLine</code>/<code>GpiStrokePath</code> because PM lacks a dedicated rectangle call.</li>
+            <li><strong>Configuring via Abstract Factory:</strong> <code>Window</code>'s constructor obtains its <code>WindowImp</code> from <code>WindowSystemFactory.createWindowImp()</code> (<code>XWindowSystemFactory</code>, <code>PMWindowSystemFactory</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Mixes window role &times; OS platform into one inheritance matrix (M &times; N classes)
+public abstract class Window { public abstract void drawRect(int x0, int y0, int x1, int y1); }
+public class ApplicationWindow extends Window { /* ... */ }
+public class XApplicationWindow extends ApplicationWindow { /* X11 calls */ }
+public class PMApplicationWindow extends ApplicationWindow { /* PM calls */ }
+public class XDialogWindow extends DialogWindow { /* duplicated X11 calls */ }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Bridge pattern: Window (Abstraction) delegates to WindowImp (Implementor)
+public interface WindowImp {
+  void deviceRect(double x0, double y0, double x1, double y1);
+}
+public class XWindowImp implements WindowImp {
+  @Override public void deviceRect(double x0, double y0, double x1, double y1) {
+    // compute x, y, width, height and invoke XDrawRectangle(...)
+  }
+}
+public class PMWindowImp implements WindowImp {
+  @Override public void deviceRect(double x0, double y0, double x1, double y1) {
+    // build 4-point polygon path via GpiBeginPath / GpiPolyLine / GpiStrokePath
+  }
+}
+public abstract class Window {
+  private final WindowImp imp;
+  protected Window(WindowSystemFactory factory) {
+    this.imp = factory.createWindowImp(); // Abstract Factory wires the Bridge
+  }
+  public void drawRect(double x0, double y0, double x1, double y1) {
+    imp.deviceRect(x0, y0, x1, y1);
+  }
+}
+public class ApplicationWindow extends Window {
+  public ApplicationWindow(WindowSystemFactory f) { super(f); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Intersection vs. Union Interface Trap:</strong> Designing <code>Window</code> with only the <em>intersection</em> of all OS features limits Lexi to the least-capable OS; using the <em>union</em> creates a bloated, unstable interface. GoF places Lexi's sweet spot in between for <code>Window</code>, while <code>WindowImp</code> reflects real OS primitives ("warts and all").</li>
+            <li><strong>Bridge vs. Abstract Factory Confusion:</strong> Abstract Factory creates compatible families of objects (widgets, or the <code>WindowImp</code> itself via <code>WindowSystemFactory</code>); <strong>Bridge</strong> decouples two independently evolving class hierarchies (<code>Window</code> &harr; <code>WindowImp</code>) via composition.</li>
+            <li><strong>Extra Indirection:</strong> Every primitive draw call crosses <code>Window &rarr; WindowImp</code>; batching or caching is needed if individual glyph calls cross heavy native JNI boundaries.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why do <code>Window</code> and <code>WindowImp</code> have differently shaped interfaces, and how does Lexi initialize <code>Window</code>'s <code>imp</code> reference without hardcoding <code>new XWindowImp()</code> inside <code>Window</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Window</code> caters to the <em>application programmer</em> (logical window operations and glyph drawing), whereas <code>WindowImp</code> caters to <em>window systems</em> (low-level device primitives like X11 vs. PM paths). <code>Window</code> obtains its <code>WindowImp</code> through <code>WindowSystemFactory.createWindowImp()</code> (an <strong>Abstract Factory</strong>), keeping <code>Window</code> platform-independent.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You need to add a new window role (<code>FloatingPaletteWindow</code>) and support a new OS (<code>WaylandWindowImp</code>). Under Lexi's Bridge, how many classes change vs. an inheritance matrix?</summary>
+            <div class="qa-answer">
+              With Bridge, you add just <strong>two</strong> new classes (<code>FloatingPaletteWindow extends Window</code> and <code>WaylandWindowImp implements WindowImp</code>) plus a factory, and existing classes stay untouched. In an inheritance matrix with 3 roles &times; 3 OSes, you'd add 7 new classes (4 OS variants for the new role + 3 role variants for Wayland).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did GoF reject defining <code>Window</code> purely as the "intersection of functionality" across Mac, PM, Windows, and X?</summary>
+            <div class="qa-answer">
+              The intersection reduces <code>Window</code> to the lowest common denominator—the least-capable window system—preventing Lexi from using capabilities supported by most (even if not all) platforms.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- PROBLEM 2.6 -->
+    <article id="gof-2-6" class="item-card">
+      <div class="item-header">
+        <h3>2.6 User Operations &amp; Multi-Level Undo (Command)</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=78" target="_blank" rel="noopener">PDF p. 78</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Users trigger Lexi actions—opening files, cutting text, changing fonts, turning pages, quitting—from pull-down <code>MenuItem</code>s, toolbar buttons, and keyboard shortcuts, while the actual implementations live scattered across document and window classes. Subclassing <code>MenuItem</code> and <code>Button</code> for every operation explodes into <code>widgets &times; requests</code> classes and locks actions to specific UI controls. Even parameterizing widgets with plain functions/lambdas fails because functions cannot easily carry per-invocation undo state, support <code>unexecute()</code>, or be extended/reused across an unlimited undo/redo history.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a restaurant order ticket: the waiter (<code>MenuItem</code> or <code>Button</code>) doesn't cook the meal—they just fill out a standardized ticket (<code>Command</code>) and ring the bell (<code>execute()</code>). Better yet, each ticket can record what the table looked like beforehand so a kitchen mistake can be reversed (<code>unexecute()</code>), and a stack of past tickets with a sliding "present" bookmark acts like a time machine: stepping left undoes actions, stepping right redoes them, while non-reversible tickets like "Quit" or no-op font changes never enter the undo timeline.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>Command</code> Interface:</strong> Declares <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code> (returning <code>false</code> for non-undoable actions like <code>SaveCommand</code>/<code>QuitCommand</code> or spurious no-ops like setting text to the font it already has).</li>
+            <li><strong>UI Parameterization:</strong> Widgets such as <code>MenuItem</code> and <code>Button</code> store a <code>Command</code> object; on click, the widget simply invokes <code>command.execute()</code> without knowing what the command modifies.</li>
+            <li><strong>State Capture for Undo:</strong> Stateful commands like <code>FontCommand</code> record the target text range and original fonts during <code>execute()</code> so <code>unexecute()</code> can restore them accurately.</li>
+            <li><strong><code>CommandHistory</code> Timeline:</strong> Maintains an ordered list of executed commands with a <code>present</code> index. <strong>Undo</strong> calls <code>unexecute()</code> on the command left of <code>present</code> and shifts <code>present</code> left; <strong>Redo</strong> calls <code>execute()</code> on the command right of <code>present</code> and shifts <code>present</code> right.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Subclassing UI controls per action couples UI to domain logic
+// and provides no uniform way to track multi-level undo/redo.
+public class PasteMenuItem extends MenuItem {
+  @Override public void clicked() { document.paste(clipboard); }
+}
+public class PasteToolbarButton extends Button {
+  @Override public void clicked() { document.paste(clipboard); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Command pattern + CommandHistory with 'present' cursor
+public interface Command {
+  void execute();
+  default void unexecute() {}
+  default boolean isReversible() { return false; }
+}
+public class FontCommand implements Command {
+  private final TextRange range;
+  private final Font newFont;
+  private Map&lt;Glyph, Font&gt; previousFonts;
+  public FontCommand(TextRange range, Font newFont) {
+    this.range = range; this.newFont = newFont;
+  }
+  @Override public void execute() {
+    previousFonts = range.snapshotFonts();
+    range.applyFont(newFont);
+  }
+  @Override public void unexecute() { range.restoreFonts(previousFonts); }
+  @Override public boolean isReversible() {
+    return previousFonts != null &amp;&amp; !previousFonts.values().stream().allMatch(newFont::equals);
+  }
+}
+public class CommandHistory {
+  private final List&lt;Command&gt; history = new ArrayList&lt;&gt;();
+  private int present = 0; // points right after the most recent executed command
+  public void perform(Command cmd) {
+    cmd.execute();
+    if (cmd.isReversible()) {
+      history.subList(present, history.size()).clear(); // discard stale redo branch
+      history.add(cmd);
+      present++;
+    }
+  }
+  public void undo() { if (present &gt; 0) history.get(--present).unexecute(); }
+  public void redo() { if (present &lt; history.size()) history.get(present++).execute(); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Three Reasons Plain Functions/Lambdas Fall Short (GoF p. 80):</strong> A bare callback function (1) doesn't support undo/redo, (2) struggles to hold execution/undo state cleanly across invocations, and (3) cannot easily be subclassed or extended for reuse.</li>
+            <li><strong>Spurious Undo Noise:</strong> Without <code>isReversible()</code>, repeating a no-op command (changing bold text to bold again) forces the user to press Undo multiple times before anything visibly changes.</li>
+            <li><strong>Unbounded History &amp; Stale Redo Branch:</strong> Forgetting to truncate commands to the right of <code>present</code> when a new command executes after an Undo corrupts history; similarly, huge document edits may need a Memento or bounded history cap.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Name the <strong>three operations</strong> on Lexi's <code>Command</code> interface, and trace what happens to the <code>present</code> cursor in <code>CommandHistory</code> during Undo followed by Redo.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Operations:</strong> <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code>.<br>
+              <strong>Cursor trace:</strong> On <em>Undo</em>, call <code>unexecute()</code> on the command immediately to the left of <code>present</code> and move <code>present</code> one slot left. On <em>Redo</em>, call <code>execute()</code> on the command immediately to the right of <code>present</code> and advance <code>present</code> one slot right.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate suggests replacing Lexi's <code>Command</code> hierarchy with <code>Runnable</code> lambdas passed to <code>MenuItem</code>. What three GoF objections from Section 2.7 apply?</summary>
+            <div class="qa-answer">
+              (1) A <code>Runnable</code> doesn't address undo/redo (<code>unexecute()</code>), (2) it is awkward for associating mutable undo state (like affected range + prior fonts), and (3) functions/lambdas cannot be extended or reused via inheritance like command classes.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A user selects Arial text, clicks "Set Font: Arial" three times, and then hits Undo once. What happens if <code>FontCommand.isReversible()</code> always returns <code>true</code>?</summary>
+            <div class="qa-answer">
+              Three spurious no-op commands enter <code>CommandHistory</code>, forcing the user to hit Undo three extra times before undoing the last meaningful edit. <code>isReversible()</code> should evaluate runtime criteria and return <code>false</code> when the command had no net effect.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- PROBLEM 2.7 -->
+    <article id="gof-2-7" class="item-card">
+      <div class="item-header">
+        <h3>2.7 Spelling Checking &amp; Hyphenation (Iterator + Visitor)</h3>
+        <a class="page-link" href="03-design-patterns-gof.pdf#page=84" target="_blank" rel="noopener">PDF p. 84</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Lexi needs open-ended document analyses—spell-checking, hyphenation, word count, forward/reverse search—whose target data (characters) is scattered inside a mixed <code>Glyph</code> tree whose containers might use arrays, linked lists, or trees. Putting traversal methods directly on <code>Glyph</code> biases the interface toward a data structure and forbids multiple concurrent traversals; putting analysis methods on <code>Glyph</code> bloats every subclass whenever a new feature is added; and writing <code>instanceof</code> chains inside analyzers breaks OOP polymorphism.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Lexi splits the problem cleanly into two halves: a <strong>tour guide</strong> (<code>Iterator</code>) and a <strong>specialist inspector</strong> (<code>Visitor</code>). The tour guide knows how to walk through any room layout (arrays, linked lists, or preorder tree stacks) without revealing floorplans, while carrying an inspector along. At each stop, instead of the inspector squinting and guessing "are you a letter or a picture?" (<code>instanceof</code>), the glyph politely introduces itself by calling <code>visitor.visitCharacter(this)</code> or <code>visitor.visitImage(this)</code> (<strong>double dispatch</strong>)—so you can add dozens of new inspectors without ever touching the glyphs.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>Iterator&lt;T&gt;</code> (Access &amp; Traversal):</strong> Defines <code>first()</code>, <code>next()</code>, <code>isDone()</code>, <code>currentItem()</code>. Each <code>Glyph</code> overrides <code>createIterator()</code>: leaves return a degenerate <code>NullIterator</code> (<code>isDone()</code> is always <code>true</code>), while containers return <code>ListIterator</code> or <code>ArrayIterator</code> hiding their internal collection.</li>
+            <li><strong>Composite Traversals (<code>PreorderIterator</code>):</strong> Uses an explicit stack of child iterators obtained via <code>createIterator()</code>—supporting simultaneous independent traversals without altering <code>Glyph</code>.</li>
+            <li><strong><code>Visitor</code> &amp; Double Dispatch (<code>accept(Visitor)</code>):</strong> <code>Glyph</code> adds one method <code>accept(Visitor v)</code>; each subclass calls back to its typed method (e.g., <code>Character</code> calls <code>v.visitCharacter(this)</code>, giving access to <code>Character.getCharCode()</code> without downcasts).</li>
+            <li><strong><code>SpellingCheckingVisitor</code> &amp; <code>HyphenationVisitor</code>:</strong> <code>SpellingCheckingVisitor</code> accumulates alphabetic chars and flags misspellings on delimiters; <code>HyphenationVisitor</code> inserts <code>Discretionary</code> glyphs at hyphenation points, which render as a hyphen <code>'-'</code> only when they are the last child of their parent <code>Row</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Downcasting / instanceof cascade inside analyzer + index assumptions
+public void checkSpelling(Glyph root) {
+  for (int i = 0; i &lt; childCount(root); i++) {
+    Glyph g = root.child(i); // assumes array indexing &amp; single traversal
+    if (g instanceof Character c) {
+      accumulate(c.getCharCode());
+    } else if (g instanceof Row r) {
+      checkSpelling(r);
+    } else if (g instanceof Image) { /* ignore */ }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Iterator (traversal) + Visitor (double-dispatched analysis)
+public interface GlyphVisitor {
+  default void visitCharacter(CharacterGlyph c) {}
+  default void visitRow(Row r) {}
+  default void visitImage(ImageGlyph img) {}
+}
+// In CharacterGlyph extends Glyph:
+// @Override public void accept(GlyphVisitor v) { v.visitCharacter(this); }
+// @Override public Iterator&lt;Glyph&gt; createIterator() { return new NullIterator&lt;&gt;(); }
+
+public class SpellingCheckingVisitor implements GlyphVisitor {
+  private final StringBuilder currentWord = new StringBuilder();
+  private final List&lt;String&gt; misspellings = new ArrayList&lt;&gt;();
+  @Override public void visitCharacter(CharacterGlyph c) {
+    char ch = c.getCharCode();
+    if (java.lang.Character.isLetter(ch)) {
+      currentWord.append(ch);
+    } else {
+      if (!currentWord.isEmpty() &amp;&amp; isMisspelled(currentWord.toString())) {
+        misspellings.add(currentWord.toString());
+      }
+      currentWord.setLength(0);
+    }
+  }
+  private boolean isMisspelled(String word) { /* dictionary lookup */ return false; }
+}
+// Driver: PreorderIterator it = new PreorderIterator(composition);
+// for (it.first(); !it.isDone(); it.next()) it.currentItem().accept(visitor);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>The Visitor Axis Trade-off (GoF p. 96):</strong> Visitor makes adding new <em>operations</em> (analyses) trivial without editing <code>Glyph</code> classes, <strong>but</strong> adding a new <code>Glyph</code> subclass (say <code>FooGlyph</code>) forces updating <code>Visitor</code> and every concrete visitor subclass with <code>visitFoo</code>. Use Visitor only when the element hierarchy is far more stable than the set of operations.</li>
+            <li><strong>Java <code>Iterator</code> vs. GoF <code>Iterator</code>:</strong> Standard <code>java.util.Iterator</code> merges <code>isDone()</code> + <code>next()</code> + <code>currentItem()</code> into <code>hasNext()</code>/<code>next()</code> and lacks <code>first()</code> reset; when implementing GoF-style multi-pass or tree iterators, either expose <code>Iterable&lt;Glyph&gt;</code> or keep GoF's explicit cursor interface.</li>
+            <li><strong>Encapsulation Leakage in Visitor:</strong> Because <code>Visitor</code> operates through public element methods (like <code>Character.getCharCode()</code>), elements may need to expose extra getters that otherwise weren't public.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does Lexi separate <strong>Iterator</strong> from <strong>Visitor</strong> instead of putting spell-checking inside <code>PreorderIterator</code>, and what question must you ask before applying Visitor?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Why separate:</strong> Different analyses (spell-check, hyphenation, word count, forward search) reuse the exact same traversal (preorder), so decoupling traversal from per-element actions lets both vary and be reused independently.<br>
+              <strong>Key Visitor question (p. 96):</strong> <em>"Which class hierarchy changes most often?"</em> Apply Visitor only when element classes (<code>Glyph</code>) are stable and operations (analyses) change frequently.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does Lexi's <code>HyphenationVisitor</code> insert hyphen breaks without forcing every word to stay permanently split with visible hyphens when lines reflow?</summary>
+            <div class="qa-answer">
+              It inserts <code>Discretionary</code> glyphs at candidate hyphenation points. A <code>Discretionary</code> glyph checks whether it is the last child of its parent <code>Row</code> during layout/drawing: if it sits at the end of a line, it renders as a hyphen; otherwise, it has zero appearance, and the formatting <code>Compositor</code> treats it like whitespace as a valid line-break candidate.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A plugin developer wants to add a brand-new <code>MathFormulaGlyph</code> subclass to Lexi every sprint while keeping only two fixed analyses (render and export). Should they use Visitor?</summary>
+            <div class="qa-answer">
+              No—that reverses Visitor's sweet spot. When new element subclasses are added frequently and operations are few and stable, adding operations directly as methods on the <code>Glyph</code> hierarchy avoids modifying <code>Visitor</code> and all its subclasses on every new glyph type.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="01-introduction.html">&larr; Ch 1 (Introduction)</a>
+      <a class="btn btn-primary" href="03-creational-patterns.html">Next: Ch 3 (Creational Patterns) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>
