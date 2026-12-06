@@ -30,189 +30,805 @@
     <section class="hero">
       <span class="hero-tag">Chapter 2 · Items 1–9</span>
       <h1>Creating and Destroying Objects</h1>
-      <p>How to construct objects cleanly, share or inject dependencies without waste, and close resources reliably.</p>
+      <p>How to instantiate objects cleanly, control object lifecycles and dependencies, avoid hidden allocations, and close resources without masking root-cause failures.</p>
     </section>
 
-    <section class="feynman-box">
-      <h2>Feynman Mental Model: Think Like a Restaurant Kitchen</h2>
-      <p>Creating an object is like preparing a dish. Calling <code>new</code> directly everywhere is like letting customers walk into the kitchen and grab raw ingredients—you lose naming, caching, and flexibility.</p>
-      <p>Instead, give callers named order methods (<strong>static factories</strong>), a customizable order slip (<strong>Builder</strong>), pre-stocked ingredients passed in at startup (<strong>dependency injection</strong>), and an automatic dishwasher when they leave (<strong>try-with-resources</strong>).</p>
-    </section>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 1: Consider static factory methods instead of constructors</h3><a class="page-link" href="01-effective-java.pdf#page=26" target="_blank" rel="noopener">PDF p. 26</a></div>
-      <p>Constructors always share the class name and always return a brand-new instance of that exact class. A static factory method (like <code>Boolean.valueOf(true)</code>) can have a clear name, cache/reuse instances, and return any subtype.</p>
-      <div class="code-grid">
-        <div class="code-pane avoid">
-          <span class="code-label">Avoid</span>
-          <pre><code>// Ambiguous: is 5 minutes or seconds?
-Timeout t = new Timeout(5);</code></pre>
-        </div>
-        <div class="code-pane prefer">
-          <span class="code-label">Prefer</span>
-          <pre><code>Timeout t = Timeout.ofSeconds(5);
-// Clear name + can cache common values</code></pre>
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Item</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
         </div>
       </div>
-      <p><strong>Trade-off:</strong> Classes without public/protected constructors cannot be subclassed, and static factories blend in with other static methods unless you use standard names (<code>from</code>, <code>of</code>, <code>valueOf</code>, <code>getInstance</code>, <code>newInstance</code>).</p>
-    </article>
+      <nav class="item-toc" aria-label="Jump to item">
+        <a href="#item-1">Item 1</a>
+        <a href="#item-2">Item 2</a>
+        <a href="#item-3">Item 3</a>
+        <a href="#item-4">Item 4</a>
+        <a href="#item-5">Item 5</a>
+        <a href="#item-6">Item 6</a>
+        <a href="#item-7">Item 7</a>
+        <a href="#item-8">Item 8</a>
+        <a href="#item-9">Item 9</a>
+      </nav>
+    </div>
 
-    <article class="item-card">
-      <div class="item-header"><h3>Item 2: Consider a builder when faced with many constructor parameters</h3><a class="page-link" href="01-effective-java.pdf#page=31" target="_blank" rel="noopener">PDF p. 31</a></div>
-      <p>Telescoping constructors (<code>new User(a, b, null, 0, true)</code>) are unreadable. JavaBeans setters leave an object half-baked and mutable. A <strong>Builder</strong> lets you set optional fields by name and build one immutable object at the end.</p>
-      <div class="code-grid">
-        <div class="code-pane avoid">
-          <span class="code-label">Avoid</span>
-          <pre><code>NutritionFacts f = new NutritionFacts(
-  240, 8, 100, 0, 35, 27);</code></pre>
-        </div>
-        <div class="code-pane prefer">
-          <span class="code-label">Prefer</span>
-          <pre><code>NutritionFacts f = new NutritionFacts.Builder(240, 8)
-  .calories(100)
-  .sodium(35)
-  .build();</code></pre>
-        </div>
+    <!-- ITEM 1 -->
+    <article id="item-1" class="item-card">
+      <div class="item-header">
+        <h3>Item 1: Consider static factory methods instead of constructors</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=26" target="_blank" rel="noopener">PDF p. 26</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Public constructors force every call to share the exact class name, allocate a brand-new instance, and return that exact concrete type—even when parameters are ambiguous or a cached/subtype instance is better. Without static factory methods, APIs cannot express intent clearly, reuse immutable flyweights, or hide implementation classes behind interfaces.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a constructor like a vending machine with only one unlabeled button: every press drops a brand-new generic item of the exact model stamped on the machine. A static factory method is like ordering at a staffed service counter: you can ask by a descriptive name ("give me a probable prime"), the clerk can hand you a pre-made reusable token instead of forging a new one, and the clerk can quietly hand you a compact or heavy-duty model behind the scenes as long as it fits the contract you asked for. Better yet, the service counter can even fulfill requests for plugins that didn't exist when the counter was built.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Declare the constructor <code>private</code> (or package-private) if you want full instance control, and expose a <code>public static</code> method named with a standard convention (<code>from</code>, <code>of</code>, <code>valueOf</code>, <code>getInstance</code>, <code>newInstance</code>, <code>getType</code>, <code>newType</code>, or <code>type</code>).</li>
+            <li>Inside the factory, inspect arguments and either return a cached/preconstructed instance (flyweight, like <code>Boolean.valueOf</code>) or select an optimal subtype (like <code>EnumSet.of</code> choosing <code>RegularEnumSet</code> vs. <code>JumboEnumSet</code>).</li>
+            <li>Expose only the interface or abstract supertype as the return type so implementation classes remain nonpublic and swappable across releases.</li>
+            <li>For extensible service-provider frameworks, use a static factory as the service access API backed by registration or <code>java.util.ServiceLoader</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Ambiguous signature; always allocates a new object;
+// locks callers to concrete class
+public class BigIntHelper {
+  public BigIntHelper(int bitLen, int certainty, Random rnd) { ... }
+}
+BigInteger p = new BigInteger(256, 100, rnd);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Descriptive name; can cache or vary subtype
+BigInteger p = BigInteger.probablePrime(256, rnd);
+
+public static Boolean valueOf(boolean b) {
+  return b ? Boolean.TRUE : Boolean.FALSE;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Static factories do not stand out in Javadoc like constructors, so callers may struggle to discover how to instantiate the class unless you follow standard naming conventions and document them clearly.</li>
+            <li><strong>When NOT to use:</strong> When clients legitimately need to subclass your class via inheritance (classes without <code>public</code> or <code>protected</code> constructors cannot be subclassed), though this often usefully nudges toward composition.</li>
+            <li><strong>How it breaks:</strong> Overloading constructors with reordered parameter types (to bypass the one-signature-per-type-list rule) causes silent call-site bugs; conversely, inventing nonstandard factory names hides instantiation entry points.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, refactor a public <code>ConnectionConfig</code> class that currently has two confusing constructors <code>ConnectionConfig(int timeoutMillis)</code> and <code>ConnectionConfig(long timeoutSeconds)</code>, and return an unmodifiable singleton when timeout is zero.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Make the constructor <code>private</code>, declare a cached <code>private static final ConnectionConfig ZERO = new ConnectionConfig(0L);</code>, and provide two clearly named static factories: <code>public static ConnectionConfig ofMillis(long millis)</code> and <code>public static ConnectionConfig ofSeconds(long seconds)</code>, both returning <code>ZERO</code> when the normalized duration is <code>0</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You migrate an interface's static factory helpers from a companion class <code>Collections2</code> into the interface itself in Java 8, but one helper needs a large private lookup table. What breaks if you try to make that helper field private in Java 8/9?</summary>
+            <div class="qa-answer">
+              In Java 8, all static members of an interface must be <code>public</code>. Java 9 allows <code>private static</code> methods on interfaces, but <strong>static fields and static member classes on interfaces must still be public</strong>. Keep nonpublic static fields/implementation classes in a separate package-private companion class.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A library returns <code>RegularEnumSet</code> for enums with &le; 64 constants and <code>JumboEnumSet</code> for &ge; 65 constants from <code>EnumSet.noneOf()</code>. A caller writes <code>if (set instanceof RegularEnumSet)</code> or tries to subclass <code>EnumSet</code>. Why does this fail?</summary>
+            <div class="qa-answer">
+              Both concrete subclasses are package-private (nonpublic), and <code>EnumSet</code> exposes no public/protected constructors. Callers can neither reference the hidden implementation classes nor subclass <code>EnumSet</code>, allowing the JDK to replace or remove <code>RegularEnumSet</code> in a future release with zero binary/source breakage.
+            </div>
+          </details>
+        </section>
       </div>
     </article>
 
-    <article class="item-card">
-      <div class="item-header"><h3>Item 3: Enforce the singleton property with a private constructor or an enum type</h3><a class="page-link" href="01-effective-java.pdf#page=38" target="_blank" rel="noopener">PDF p. 38</a></div>
-      <p>If a class must have strictly one instance, a single-element <code>enum</code> is the safest approach: it prevents reflection attacks and handles serialization automatically for free.</p>
-      <pre><code>public enum Elvis {
+    <!-- ITEM 2 -->
+    <article id="item-2" class="item-card">
+      <div class="item-header">
+        <h3>Item 2: Consider a builder when faced with many constructor parameters</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=31" target="_blank" rel="noopener">PDF p. 31</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Telescoping constructors with many parameters of the same type are unreadable and invite silent argument-swapping bugs, while the JavaBeans setter pattern splits construction across multiple calls—leaving objects in inconsistent half-built states and forcing mutability. A Builder combines constructor-time invariant checking with readable named optional parameters and an immutable result.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Ordering a custom pizza via a telescoping constructor is like shouting six numbers in order across a noisy counter ("240, 8, 100, 0, 35, 27!")—swap two numbers and you get extra sodium instead of fat with no warning. Using JavaBeans setters is like receiving an empty crust on your table and adding toppings yourself while people are already trying to eat slices. A Builder is a printed paper order slip: you check off only the optional toppings you want by name, hand the slip to the kitchen (<code>build()</code>), and the kitchen validates the whole order before handing back one finished, immutable pizza.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Make the target class constructor <code>private</code> taking a <code>Builder</code>, and keep all target fields <code>private final</code>.</li>
+            <li>Define a <code>public static class Builder</code> whose constructor accepts only the <em>required</em> parameters, and initialize optional fields to defaults.</li>
+            <li>Provide fluent setter-like methods on <code>Builder</code> that set each optional parameter and return <code>this</code> (or <code>self()</code> via the simulated self-type idiom <code>Builder&lt;T extends Builder&lt;T&gt;&gt;</code> for class hierarchies with covariant <code>build()</code> return types).</li>
+            <li>In <code>build()</code>, invoke the private constructor, copy fields from the builder first, and validate multi-parameter invariants on the object's fields (throwing <code>IllegalStateException</code> or <code>IllegalArgumentException</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Telescoping or mutable JavaBean:
+NutritionFacts f = new NutritionFacts(240, 8, 100, 0, 35, 27);
+
+// Or JavaBean (half-constructed, non-final fields):
+NutritionFacts bean = new NutritionFacts();
+bean.setServingSize(240);
+bean.setServings(8); // easy to forget required fields!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class NutritionFacts {
+  private final int servingSize, servings, calories, sodium;
+  public static class Builder {
+    private final int servingSize, servings;
+    private int calories = 0, sodium = 0;
+    public Builder(int servingSize, int servings) {
+      this.servingSize = servingSize; this.servings = servings;
+    }
+    public Builder calories(int val) { calories = val; return this; }
+    public Builder sodium(int val)   { sodium = val;   return this; }
+    public NutritionFacts build()    { return new NutritionFacts(this); }
+  }
+  private NutritionFacts(Builder b) {
+    servingSize = b.servingSize; servings = b.servings;
+    calories = b.calories; sodium = b.sodium;
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Constructing an object requires first allocating its intermediate <code>Builder</code> object and writing more boilerplate code than a simple constructor.</li>
+            <li><strong>When NOT to use:</strong> Classes with fewer than four parameters (unless you expect more optional parameters later) or ultra-hot allocation loops where creating the builder instance measurably hurts performance.</li>
+            <li><strong>How it breaks:</strong> Validating invariants on the <em>builder's</em> fields before copying into the target object creates a TOCTOU race if another thread mutates the builder concurrently—always copy first, then validate the target object's own fields.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the abstract root builder signature and <code>self()</code> trick for an abstract <code>Pizza</code> hierarchy so <code>new NyPizza.Builder(SMALL).addTopping(ONION).build()</code> compiles with return type <code>NyPizza</code> and zero casts.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Declare <code>abstract static class Builder&lt;T extends Builder&lt;T&gt;&gt;</code> with <code>public T addTopping(Topping t) { toppings.add(Objects.requireNonNull(t)); return self(); }</code>, <code>abstract Pizza build();</code>, and <code>protected abstract T self();</code>. In <code>NyPizza.Builder extends Pizza.Builder&lt;Builder&gt;</code>, override <code>@Override public NyPizza build()</code> (covariant return type) and <code>@Override protected Builder self() { return this; }</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer starts with 3 constructors for a config class, then adds 5 optional parameters over a year and finally introduces a Builder—while keeping the old constructors for backward compatibility. Why did Bloch warn to start with a Builder early if growth is likely?</summary>
+            <div class="qa-answer">
+              If you add a Builder later while retaining legacy constructors/static factories, those obsolete constructors stick out like a sore thumb in the public API and perpetuate error-prone positional calls. Also, builders naturally support multiple varargs parameters (one per setter method) and repeated aggregation calls like <code>addTopping()</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>Pizza(Builder&lt;?&gt; builder)</code>, you write <code>this.toppings = builder.toppings;</code> instead of cloning, and validate <code>!toppings.isEmpty()</code> inside <code>Builder.build()</code> before calling <code>new Pizza(this)</code>. What two bugs can occur?</summary>
+            <div class="qa-answer">
+              First, the caller can keep calling <code>builder.addTopping(...)</code> after <code>build()</code> and mutate the supposedly immutable <code>Pizza</code>'s internal set. Second, another thread could clear <code>builder.toppings</code> between the check in <code>build()</code> and the assignment in the constructor. Always defensively copy (<code>builder.toppings.clone()</code>) into the target object and validate invariants on the target object's copied fields.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- ITEM 3 -->
+    <article id="item-3" class="item-card">
+      <div class="item-header">
+        <h3>Item 3: Enforce the singleton property with a private constructor or an enum type</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=38" target="_blank" rel="noopener">PDF p. 38</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>A class intended to have strictly one instance (a stateless function or intrinsically unique system component) can be accidentally duplicated via reflection (<code>setAccessible(true)</code>) or Java deserialization (<code>readObject</code> creating a fresh object each time). Without strict instance control, "singletons" silently multiply in memory.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a singleton as "the one and only King Elvis" in a software universe. Putting a private constructor with a lock on the front door stops normal callers from making a second Elvis, but a locksmith with reflection tools can pick the lock, and a 3D printer (deserialization) can print a brand-new clone from a saved blueprint unless you add a special security guard (<code>readResolve</code>). Declaring Elvis as a single-element <code>enum</code> instead makes the JVM's own constitution guarantee there is only one Elvis—reflection cannot construct enums, and deserialization automatically resolves back to the same constant.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Public final field</strong> or <strong>static factory</strong> approach: keep the constructor <code>private</code> (optionally throwing an exception if already initialized to block reflection) and expose <code>public static final INSTANCE</code> or <code>getInstance()</code>.</li>
+            <li>If serialized, mark all instance fields <code>transient</code> and implement <code>private Object readResolve() { return INSTANCE; }</code> to discard the deserialized impostor.</li>
+            <li><strong>Preferred enum approach:</strong> declare a <code>public enum</code> with a single constant <code>INSTANCE</code> and place methods directly on the enum.</li>
+            <li>To preserve testability, have the singleton implement an interface so test doubles can substitute for it in clients.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to reflection &amp; creates duplicates on deserialize!
+public class Elvis implements Serializable {
+  public static final Elvis INSTANCE = new Elvis();
+  private Elvis() {}
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Enum singleton - ironclad against reflection &amp; serialization
+public enum Elvis {
   INSTANCE;
   public void leaveTheBuilding() { /* ... */ }
 }</code></pre>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 4: Enforce noninstantiability with a private constructor</h3><a class="page-link" href="01-effective-java.pdf#page=40" target="_blank" rel="noopener">PDF p. 40</a></div>
-      <p>Utility classes (like <code>Math</code> or <code>Collections</code>) only hold static methods. Making a class <code>abstract</code> does not stop someone from subclassing and instantiating it—add a private constructor that throws <code>AssertionError</code>.</p>
-      <pre><code>public class UtilityClass {
-  private UtilityClass() { throw new AssertionError(); }
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Singletons make client code hard to unit-test unless the singleton implements an interface that can be mocked; furthermore, a public-field singleton cannot later become non-singleton without breaking the API.</li>
+            <li><strong>When NOT to use:</strong> When your singleton must extend a superclass other than <code>java.lang.Enum</code> (enums cannot extend another class, though they can implement interfaces), or when you need lazy/per-thread instances without changing the API (use a static factory instead).</li>
+            <li><strong>How it breaks:</strong> Using <code>AccessibleObject.setAccessible(true)</code> on a private constructor creates a second instance unless the constructor guards against it; omitting <code>readResolve()</code> or non-<code>transient</code> fields in a <code>Serializable</code> class-based singleton allows forged byte streams to mint duplicate instances.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose you cannot use an <code>enum</code> because your singleton <code>Elvis</code> must extend <code>BasePerformer</code> and implement <code>Serializable</code>. Write the defensive constructor check and serialization safeguard.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public class Elvis extends BasePerformer implements Serializable {
+  private static final Elvis INSTANCE = new Elvis();
+  private Elvis() {
+    if (INSTANCE != null) throw new IllegalStateException("Already instantiated");
+  }
+  public static Elvis getInstance() { return INSTANCE; }
+  private transient String stageName; // all instance fields transient
+  private Object readResolve() { return INSTANCE; }
 }</code></pre>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 5: Prefer dependency injection to hardwiring resources</h3><a class="page-link" href="01-effective-java.pdf#page=41" target="_blank" rel="noopener">PDF p. 41</a></div>
-      <p>Never hardcode a dependency (like <code>new EnglishDictionary()</code>) inside a class or singleton. Pass the resource (or a factory like <code>Supplier&lt;T&gt;</code>) into the constructor so the class is testable and reusable.</p>
-      <div class="code-grid">
-        <div class="code-pane avoid">
-          <span class="code-label">Avoid</span>
-          <pre><code>public class SpellChecker {
-  private static final Lexicon dict = new EnglishDict();
-}</code></pre>
-        </div>
-        <div class="code-pane prefer">
-          <span class="code-label">Prefer</span>
-          <pre><code>public class SpellChecker {
-  private final Lexicon dict;
-  public SpellChecker(Lexicon dict) { this.dict = Objects.requireNonNull(dict); }
-}</code></pre>
-        </div>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You need to pass a singleton supplier into a method expecting <code>Supplier&lt;Elvis&gt;</code>, and you might later change <code>Elvis</code> to return one instance per thread without changing callers. Which singleton pattern should you choose?</summary>
+            <div class="qa-answer">
+              Use the <strong>static factory</strong> approach (<code>Elvis.getInstance()</code>), not the public final field or enum approach. A method reference <code>Elvis::getInstance</code> serves directly as a <code>Supplier&lt;Elvis&gt;</code>, and the factory body can later return a <code>ThreadLocal</code> instance without breaking the public API.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: An attacker uses reflection (<code>Constructor.setAccessible(true)</code>) against an <code>enum</code> singleton vs. a private-constructor singleton. What happens in each?</summary>
+            <div class="qa-answer">
+              On a private-constructor class, reflection succeeds in creating a second instance unless the constructor explicitly throws when <code>INSTANCE != null</code>. On an <code>enum</code>, <code>Constructor.newInstance</code> is blocked at the JVM/reflection level with <code>IllegalArgumentException: Cannot reflectively create enum objects</code>.
+            </div>
+          </details>
+        </section>
       </div>
     </article>
 
-    <article class="item-card">
-      <div class="item-header"><h3>Item 6: Avoid creating unnecessary objects</h3><a class="page-link" href="01-effective-java.pdf#page=43" target="_blank" rel="noopener">PDF p. 43</a></div>
-      <p>Reuse immutable objects instead of recreating expensive ones inside loops or hot paths. Watch out for hidden allocations like <code>new String("x")</code>, <code>String.matches(regex)</code> (which recompiles a <code>Pattern</code> every call), and autoboxing (<code>Long sum</code> instead of <code>long sum</code>).</p>
+    <!-- ITEM 4 -->
+    <article id="item-4" class="item-card">
+      <div class="item-header">
+        <h3>Item 4: Enforce noninstantiability with a private constructor</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=40" target="_blank" rel="noopener">PDF p. 40</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a utility class groups static methods and constants with no explicit constructor, the Java compiler silently generates a public, parameterless default constructor—making a nonsensical class instantiable and subclassable. Marking the class <code>abstract</code> does not prevent instantiation either, because anyone can subclass it and instantiate the subclass.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a utility class like <code>java.lang.Math</code> as a public reference chart bolted to a library wall: you walk up and read formulas off it, you don't buy a copy of the wall to carry home. If you omit a constructor, Java assumes you forgot to put a doorknob on the chart and installs a free public door anyway. Putting a <code>private</code> constructor that throws <code>AssertionError</code> is like welding the door shut from the inside and leaving a note explaining why.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Omit any public or package-private constructors so the compiler never emits a default constructor.</li>
+            <li>Write a single explicit <code>private</code> parameterless constructor.</li>
+            <li>Throw <code>new AssertionError()</code> inside that constructor so even accidental calls from within the class itself fail immediately.</li>
+            <li>Add a short comment explaining the counterintuitive constructor so maintainers don't delete it.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Compiler generates a public default constructor,
+// or 'abstract' misleads users into subclassing!
+public abstract class UtilityClass {
+  public static int clamp(int v, int min, int max) { ... }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class UtilityClass {
+  // Suppress default constructor for noninstantiability
+  private UtilityClass() {
+    throw new AssertionError();
+  }
+  public static int clamp(int v, int min, int max) { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Adds a slightly counterintuitive private constructor that exists solely so it can never be invoked; as a side effect, it also prevents subclassing.</li>
+            <li><strong>When NOT to use:</strong> Do not overuse static utility classes when behavior depends on replaceable state or resources (use dependency injection, Item 5), and since Java 8, static factory methods for an interface you own can live directly on the interface rather than a companion <code>Types</code> utility class.</li>
+            <li><strong>How it breaks:</strong> Making the class <code>abstract</code> without a private constructor invites callers to extend and instantiate it; leaving the private constructor empty allows a method or inner class inside the same file to accidentally instantiate it.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Spot both flaws in <code>public abstract class StringUtils { public static boolean isBlank(String s) { ... } }</code> and fix them in 4 lines.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Flaw 1: <code>abstract</code> implies the class is designed for inheritance and lets callers create <code>new StringUtils() {}</code>. Flaw 2: No explicit constructor means Java generates a <code>protected</code>/<code>public</code> default constructor. Fix: make it a concrete <code>public class StringUtils</code> with <code>private StringUtils() { throw new AssertionError(); }</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate removes a private constructor that throws <code>AssertionError</code> because "nothing calls it, and coverage tools flag it as uncovered." Why was that constructor doing real work?</summary>
+            <div class="qa-answer">
+              Its presence suppresses the compiler's implicit public parameterless constructor, preventing external instantiation <em>and</em> preventing subclassing (since subclasses must invoke a superclass constructor). Throwing <code>AssertionError</code> also guards against accidental internal calls.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You want to create a subclass of <code>Math</code> to add a new static helper. Why does the Java compiler reject <code>class MyMath extends Math</code>?</summary>
+            <div class="qa-answer">
+              Even if <code>Math</code> were not <code>final</code>, every subclass constructor implicitly or explicitly invokes <code>super()</code>. Because a noninstantiable utility class has only a <code>private</code> constructor, no subclass has an accessible superclass constructor to call.
+            </div>
+          </details>
+        </section>
+      </div>
     </article>
 
-    <article class="item-card">
-      <div class="item-header"><h3>Item 7: Eliminate obsolete object references</h3><a class="page-link" href="01-effective-java.pdf#page=47" target="_blank" rel="noopener">PDF p. 47</a></div>
-      <p>Java has garbage collection, yet memory leaks still happen when an object keeps references it no longer needs—most famously in classes managing their own memory (like a stack array whose popped slots aren't nulled out), caches (use <code>WeakHashMap</code> or bounded eviction), and forgotten listeners/callbacks.</p>
-      <pre><code>public Object pop() {
+    <!-- ITEM 5 -->
+    <article id="item-5" class="item-card">
+      <div class="item-header">
+        <h3>Item 5: Prefer dependency injection to hardwiring resources</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=41" target="_blank" rel="noopener">PDF p. 41</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Classes implemented as static utility classes or singletons that hardwire an underlying resource (like <code>new EnglishDictionary()</code>) assume one fixed resource suffices forever, making them impossible to reuse across contexts or unit-test with mock dependencies. Adding a mutable setter to swap the resource breaks immutability and fails under concurrency.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A spell-checker that hardcodes an English dictionary inside itself is like a translator robot whose English-only chip is soldered permanently onto its motherboard: if you want French or a tiny test glossary, you have to build a whole new robot class. Dependency injection is simply giving the robot a cartridge slot: you hand it whichever dictionary cartridge (or cartridge factory) you want when you turn it on. The robot stays simple, immutable, and happy to work with real dictionaries in production or fake ones in unit tests.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Replace <code>static</code> utility methods or singleton fields with an instantiable class holding a <code>private final</code> dependency field.</li>
+            <li>Accept the dependency (e.g., <code>Lexicon</code>) in the constructor (or static factory / builder) and validate it with <code>Objects.requireNonNull(...)</code>.</li>
+            <li>When the class needs to create multiple instances of a resource on demand, inject a factory such as <code>Supplier&lt;? extends Tile&gt;</code> using a bounded wildcard (Item 31).</li>
+            <li>In large dependency graphs, wire constructor-injected classes manually or with DI frameworks like Dagger, Guice, or Spring.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Hardwired static utility or singleton: untestable &amp; rigid
+public class SpellChecker {
+  private static final Lexicon dict = new EnglishDictionary();
+  private SpellChecker() {}
+  public static boolean isValid(String word) { ... }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Constructor dependency injection (or Supplier&lt;? extends T&gt;)
+public class SpellChecker {
+  private final Lexicon dict;
+  public SpellChecker(Lexicon dict) {
+    this.dict = Objects.requireNonNull(dict);
+  }
+  public boolean isValid(String word) { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Manual dependency injection can clutter initialization code when an application has thousands of wired components (mitigated by DI frameworks like Dagger, Guice, or Spring).</li>
+            <li><strong>When NOT to use:</strong> Truly stateless pure functions whose behavior does not depend on any configurable resource (e.g., <code>Math.abs</code>).</li>
+            <li><strong>How it breaks:</strong> Using a mutable <code>setDictionary()</code> method instead of constructor injection destroys immutability and causes data races in multithreaded code; forgetting <code>? extends</code> on <code>Supplier&lt;Tile&gt;</code> blocks callers from passing a <code>Supplier&lt;MosaicTile&gt;</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the method signature for a <code>Mosaic create(...)</code> method that accepts a caller-supplied factory able to produce any subtype of <code>Tile</code>, and explain why <code>Supplier&lt;Tile&gt;</code> alone is too restrictive.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Mosaic create(Supplier&lt;? extends Tile&gt; tileFactory)</code>. Because Java generics are invariant, a <code>Supplier&lt;CeramicTile&gt;</code> is not a subtype of <code>Supplier&lt;Tile&gt;</code>; the bounded wildcard <code>? extends Tile</code> (Producer-Extends, Item 31) allows any subtype factory to be injected.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A team keeps <code>SpellChecker</code> as a singleton to "save memory" and adds <code>SpellChecker.INSTANCE.setDictionary(frenchDict)</code> for multi-language requests. What fails in production?</summary>
+            <div class="qa-answer">
+              Concurrent threads serving English and French requests overwrite the shared nonfinal <code>dictionary</code> field, causing race conditions, non-deterministic spell-check results, and broken immutability. Injecting <code>Lexicon</code> via the constructor lets each language share an immutable <code>SpellChecker</code> instance safely.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You want your <code>OrderService</code> to work cleanly both in plain unit tests without a framework and later inside Spring or Guice. How should you design its dependencies?</summary>
+            <div class="qa-answer">
+              Use constructor dependency injection for all required resources. APIs designed for manual constructor injection are trivially usable in plain unit tests with mocks/fakes and adapt directly to Guice, Dagger, or Spring without coupling your domain classes to framework annotations.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- ITEM 6 -->
+    <article id="item-6" class="item-card">
+      <div class="item-header">
+        <h3>Item 6: Avoid creating unnecessary objects</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=43" target="_blank" rel="noopener">PDF p. 43</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Repeatedly constructing functionally identical immutable objects—especially hidden expensive ones like compiled regex <code>Pattern</code>s or autoboxed primitives inside tight loops—wastes CPU cycles and floods garbage collection. Reusing a single immutable or stateless view instance eliminates both allocation overhead and redundant computation.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine checking 10,000 passports using a checklist rulebook: calling <code>String.matches(regex)</code> inside a loop is like hiring a print shop to typeset and bind a brand-new rulebook for every single traveler, reading it once, and throwing it in the shredder. Compiling the <code>Pattern</code> once into a <code>static final</code> field prints the rulebook once at startup and reuses it forever. Likewise, mixing <code>Long sum</code> with primitive <code>long i</code> in a loop quietly unboxes and re-wraps billions of gift boxes for every single addition.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Use string literals (<code>"bikini"</code>) and static factories (<code>Boolean.valueOf(s)</code>) instead of redundant constructors (<code>new String("bikini")</code>, deprecated <code>new Boolean(s)</code>).</li>
+            <li>Lift expensive immutable helper objects (such as <code>Pattern.compile(...)</code>) out of hot methods into <code>private static final</code> fields.</li>
+            <li>Avoid unnecessary adapter/view allocations (e.g., <code>Map.keySet()</code> can return the same backing view instance).</li>
+            <li>Prefer primitives (<code>long</code>) over boxed primitives (<code>Long</code>) in arithmetic and loops to prevent hidden autoboxing allocations.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Recompiles Pattern on every call!
+static boolean isRomanNumeral(String s) {
+  return s.matches("^(?=.)M*(C[MD]|D?C{0,3})...");
+}
+
+// Autoboxes ~2^31 Long objects!
+Long sum = 0L;
+for (long i = 0; i &lt;= Integer.MAX_VALUE; i++) sum += i;</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class RomanNumerals {
+  private static final Pattern ROMAN = Pattern.compile(
+      "^(?=.)M*(C[MD]|D?C{0,3})...");
+  static boolean isRomanNumeral(String s) {
+    return ROMAN.matcher(s).matches();
+  }
+}
+long sum = 0L; // Primitive avoids all heap allocation</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Eagerly initializing a <code>static final</code> field allocates it when the class loads even if the method is never called, though lazy initialization usually adds complexity with no measurable benefit.</li>
+            <li><strong>When NOT to use:</strong> Do <strong>not</strong> build custom object pools for lightweight objects (modern JVM GCs beat manual pooling), and do <strong>not</strong> reuse mutable objects when defensive copying is required (Item 50)—reusing where a copy is needed causes security holes and insidious bugs, far worse than extra objects.</li>
+            <li><strong>How it breaks:</strong> Over-optimizing by sharing mutable objects leaks state across callers; declaring a single boxed accumulator like <code>Long</code> or <code>Integer</code> inside a hot loop turns a 0.6 s loop into a 6+ s GC storm.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Spot three hidden object-creation mistakes in: <code>String tag = new String("prod"); Boolean ok = new Boolean(flag); return input.split(",");</code> inside a 1M-req/sec handler, and rewrite each cleanly.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              1) Replace <code>new String("prod")</code> with literal <code>"prod"</code>. 2) Replace deprecated <code>new Boolean(flag)</code> with <code>Boolean.valueOf(flag)</code> (or primitive <code>boolean</code>). 3) Replace <code>input.split(",")</code> (if multi-char regex or repeated hot call) with a precompiled <code>private static final Pattern COMMA = Pattern.compile(",");</code> using <code>COMMA.split(input)</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate builds a custom <code>ObjectPool&lt;OrderDto&gt;</code> to avoid calling <code>new OrderDto()</code> for incoming HTTP requests, citing Item 6. Why is this an anti-pattern?</summary>
+            <div class="qa-answer">
+              Item 6 explicitly warns against custom object pools unless the object is genuinely heavyweight (like a database connection). For lightweight objects, modern JVM garbage collectors outperform manual object pools, while pooling clutters code, risks stale state bugs, and increases live memory footprint.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can <code>Map.keySet()</code> return the exact same <code>Set</code> instance on repeated calls even though <code>Set</code> is mutable?</summary>
+            <div class="qa-answer">
+              <code>keySet()</code> returns an adapter (view) backed by the underlying <code>Map</code> with no independent mutable state of its own. All views returned for that map are functionally identical—mutating one mutates the backing map and is visible through all of them—so creating extra view objects has zero benefit.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- ITEM 7 -->
+    <article id="item-7" class="item-card">
+      <div class="item-header">
+        <h3>Item 7: Eliminate obsolete object references</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=47" target="_blank" rel="noopener">PDF p. 47</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Java's garbage collector reclaims only <em>unreachable</em> objects, so any class that manages its own memory pool (like a backing array) or holds unbounded caches/callbacks keeps "obsolete references" that will never be dereferenced again. Those dead references silently pin entire object graphs in memory until GC thrashing or <code>OutOfMemoryError</code> occurs.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Picture a coat-check rack with 100 numbered hooks and a whiteboard showing "active coats: 0 to 4." When guest #5 picks up their coat, you erase "5" from the whiteboard—but if you leave a photograph of their luggage (a pointer) taped to hook #5, the warehouse cleanup crew (the GC) still sees hook #5 as claimed and never throws away the giant trunk connected to it. Nulling out <code>elements[size] = null</code> is tearing off that leftover claim ticket the moment the slot leaves the active zone.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Identify the three primary leak sources: self-managed memory arrays/pools, unbounded caches, and registered listeners/callbacks.</li>
+            <li>For self-managed arrays (like <code>Stack.pop()</code>), null out the freed array slot immediately once it moves outside the active <code>size</code> boundary.</li>
+            <li>For caches whose entry lifetime is tied strictly to external references to the key, use <code>WeakHashMap</code>; for time/size-bounded caches, use <code>LinkedHashMap.removeEldestEntry</code> or periodic cleanup.</li>
+            <li>For listeners/callbacks, store weak references (e.g., as keys in a <code>WeakHashMap</code>) or enforce explicit deregistration.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Memory leak: popped slots &gt;= size retain object references!
+public Object pop() {
+  if (size == 0) throw new EmptyStackException();
+  return elements[--size];
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Null out obsolete reference once outside active portion
+public Object pop() {
   if (size == 0) throw new EmptyStackException();
   Object result = elements[--size];
   elements[size] = null; // Eliminate obsolete reference
   return result;
 }</code></pre>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 8: Avoid finalizers and cleaners</h3><a class="page-link" href="01-effective-java.pdf#page=50" target="_blank" rel="noopener">PDF p. 50</a></div>
-      <p><code>finalize()</code> and <code>Cleaner</code> are unpredictable, slow, and can run late or never—never use them to close files, sockets, or locks. Implement <code>AutoCloseable</code> instead. At most, a <code>Cleaner</code> can act as a last-resort safety net.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 9: Prefer try-with-resources to try-finally</h3><a class="page-link" href="01-effective-java.pdf#page=55" target="_blank" rel="noopener">PDF p. 55</a></div>
-      <p>Nested <code>try-finally</code> blocks are verbose and hide the original exception if <code>close()</code> also throws. <code>try-with-resources</code> is concise, closes every resource in reverse order, and preserves the primary exception while attaching closing errors as suppressed exceptions.</p>
-      <pre><code>try (InputStream in = new FileInputStream(src);
-     OutputStream out = new FileOutputStream(dst)) {
-  byte[] buf = new byte[BUFFER_SIZE];
-  int n;
-  while ((n = in.read(buf)) &gt;= 0)
-    out.write(buf, 0, n);
-}</code></pre>
-    </article>
-
-    <section class="checkpoint">
-      <h2>Feynman "Explain It Simply" Checkpoints</h2>
-      <details class="qa">
-        <summary>Explain to a junior teammate: why does <code>sum += i</code> with <code>Long sum</code> run much slower than <code>long sum</code>?</summary>
-        <div class="qa-answer">
-          Every loop iteration unboxes <code>sum</code> to a primitive <code>long</code>, adds <code>i</code>, and boxes the result into a brand-new <code>Long</code> object on the heap—creating millions of throwaway objects (Item 6).
-        </div>
-      </details>
-      <details class="qa">
-        <summary>In plain words, how can a garbage-collected language like Java still leak memory?</summary>
-        <div class="qa-answer">
-          The GC only frees objects that are unreachable. If your own array, cache, or listener registry still holds a pointer to an object you consider "logically deleted" (like <code>elements[size]</code> after a stack pop), the GC cannot touch it (Item 7).
-        </div>
-      </details>
-    </section>
-
-    <section class="section-card">
-      <div class="qa-header">
-        <h2>Active Recall Q&amp;A Drill</h2>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All</button>
-        </div>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> An extra assignment on element removal; nulling out ordinary local variables everywhere clutters code unnecessarily.</li>
+            <li><strong>When NOT to use:</strong> Do <strong>not</strong> manually null out normal local variables after use—let them fall out of scope naturally by declaring variables in the narrowest possible scope (Item 57).</li>
+            <li><strong>How it breaks:</strong> Using <code>WeakHashMap</code> when the cache lifetime depends on the <em>value</em> (or when keys are interned Strings/constants held strongly elsewhere) leaks anyway; forgetting to null out freed slots in custom buffers leaks slowly until discovered only via a heap profiler.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>elements[size] = null;</code> in <code>Stack.pop()</code> provide a debugging benefit in addition to fixing the memory leak, and what are the other two classic sources of unintentional object retention?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Debugging benefit: if a bug in <code>Stack</code> ever dereferences an inactive slot by mistake, it fails fast with a <code>NullPointerException</code> instead of silently operating on stale data. The other two classic sources are <strong>caches</strong> (forgotten entries) and <strong>listeners/callbacks</strong> that are registered without being deregistered.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You wrap a user-session cache in <code>new WeakHashMap&lt;String, Session&gt;()</code> keyed by user ID strings loaded from config/constants, expecting old sessions to vanish automatically. Why don't they get collected?</summary>
+            <div class="qa-answer">
+              <code>WeakHashMap</code> removes an entry only when there are no strong references to its <strong>key</strong> outside the map. If keys are string literals/interned strings or referenced elsewhere—or if the caller really meant to bound by time/capacity rather than key reachability—entries stay pinned. Use <code>LinkedHashMap.removeEldestEntry</code> or a scheduled eviction policy instead.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A junior developer adds <code>user = null; list = null;</code> at the end of every method "to help the GC." How should you coach them?</summary>
+            <div class="qa-answer">
+              Nulling out local references should be the exception, not the norm—it clutters code with zero benefit once the method returns or the block exits. Only classes that manage their own memory (arrays/pools), caches, or listener registries need explicit clearing or weak references; otherwise, simply keep variable scopes as narrow as possible.
+            </div>
+          </details>
+        </section>
       </div>
+    </article>
 
-      <details class="qa">
-        <summary>1. Name three advantages of static factory methods over constructors.</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> (1) They have descriptive names, (2) they don't have to create a new object every time (instance caching/flyweight), and (3) they can return any subtype of their return type (Item 1).
-        </div>
-      </details>
+    <!-- ITEM 8 -->
+    <article id="item-8" class="item-card">
+      <div class="item-header">
+        <h3>Item 8: Avoid finalizers and cleaners</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=50" target="_blank" rel="noopener">PDF p. 50</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Finalizers (deprecated in Java 9) and Java 9 cleaners are not deterministic C++ destructors: the JVM gives zero guarantee of when—or even whether—they will run, they impose ~5x to 50x overhead, and finalizers silently swallow uncaught exceptions and enable finalizer attacks on partially constructed objects. Relying on them to release critical resources like file descriptors or locks causes exhaustion and data corruption.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Thinking of a finalizer or cleaner as a C++ destructor is like assuming a hotel's lost-and-found department will immediately lock your safe and cancel your credit card the second you walk out the door. In reality, the cleaner only wanders through whenever they feel like it—maybe hours later, maybe never if the hotel closes for the night (<code>JVM exit</code>). If you actually care about returning keys and locking doors reliably, implement <code>AutoCloseable</code> and hand the key directly to the front desk via <code>try-with-resources</code>; at best, a <code>Cleaner</code> is a last-resort backup janitor.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Implement <code>AutoCloseable</code> on any class holding non-memory resources, track a <code>closed</code> state flag, and throw <code>IllegalStateException</code> if methods are called after <code>close()</code>.</li>
+            <li>Require clients to wrap instances in <code>try-with-resources</code> (Item 9) rather than waiting for GC.</li>
+            <li>Only if you genuinely need a safety net or noncritical native-peer cleanup, register a <code>java.lang.ref.Cleaner</code> using a <code>static</code> nested <code>State implements Runnable</code> class.</li>
+            <li>Ensure <code>State</code> holds <strong>no reference</strong> to the outer enclosing instance (no nonstatic inner class or capturing lambda) so GC is not prevented from collecting it.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Deprecated, slow (~50x), swallows exceptions,
+// and vulnerable to finalizer attacks!
+public class Resource {
+  @Override protected void finalize() throws Throwable {
+    releaseNativeHandle();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class Room implements AutoCloseable {
+  private static final Cleaner cleaner = Cleaner.create();
+  // MUST be static nested class (no ref to Room!)
+  private static class State implements Runnable {
+    int numJunkPiles;
+    State(int n) { this.numJunkPiles = n; }
+    @Override public void run() { numJunkPiles = 0; }
+  }
+  private final State state;
+  private final Cleaner.Cleanable cleanable;
+  public Room(int n) {
+    state = new State(n);
+    cleanable = cleaner.register(this, state);
+  }
+  @Override public void close() { cleanable.clean(); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Even using a <code>Cleaner</code> solely as a safety net adds ~5x object lifecycle overhead (and ~50x if used to clean every instance instead of <code>close()</code>).</li>
+            <li><strong>When NOT to use:</strong> Never use finalizers or cleaners to release time-critical resources (files, sockets), update persistent state (distributed DB locks), or run any action that must execute before program exit.</li>
+            <li><strong>How it breaks:</strong> Making <code>State</code> a nonstatic inner class or a lambda capturing <code>this</code> creates a reference cycle back to <code>Room</code>, so <code>Room</code> never becomes phantom-reachable and the cleaner never fires; throwing an exception inside a constructor of a nonfinal class without a <code>final</code> no-op <code>finalize()</code> lets a malicious subclass resurrect the half-baked object.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why must <code>Room.State</code> be a <code>static</code> nested class (and never a lambda capturing <code>Room</code>), and how do you defend a nonfinal class whose constructor throws validation errors against a finalizer attack?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              1) A nonstatic inner class (or a lambda referencing outer members) holds a hidden reference to the enclosing <code>Room</code> instance; that keeps <code>Room</code> reachable from the <code>Cleaner</code>'s <code>Cleanable</code>/<code>State</code>, preventing GC from ever triggering cleanup. 2) Defend a nonfinal class against finalizer attacks by declaring an empty <code>@Override protected final void finalize() {}</code> (or making the class <code>final</code>).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You run <code>new Room(99); System.out.println("Peace out");</code> in <code>main()</code> and exit without calling <code>close()</code> or <code>try-with-resources</code>. Why does <code>"Cleaning room"</code> often never print—even if you add <code>System.gc()</code> on another JVM?</summary>
+            <div class="qa-answer">
+              Cleaners run asynchronously in a background thread under GC control with zero guarantee of promptness or execution before JVM exit (nor during <code>System.exit</code>). <code>System.gc()</code> is only a hint and makes no portable guarantee across JVMs.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A GUI app mysteriously dies with <code>OutOfMemoryError</code> even though graphics objects go out of scope quickly. Heap inspection shows thousands of dead objects queued for finalization. Why did adding a finalizer cause OOM?</summary>
+            <div class="qa-answer">
+              The finalizer thread ran at lower priority than the UI/rendering threads, so objects were allocated and queued faster than the finalizer thread could drain them—arbitrarily delaying memory reclamation until the heap filled up.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
-      <details class="qa">
-        <summary>2. When should you pick a Builder over a constructor or JavaBeans setters?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> When a class has many parameters (especially optional ones). Builders give readable named arguments while keeping the final object immutable and validated before creation (Item 2).
-        </div>
-      </details>
-
-      <details class="qa">
-        <summary>3. Why is a single-element <code>enum</code> the best way to implement a singleton?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> It is concise, thread-safe, provides serialization out of the box, and guarantees against multiple instantiation even under reflection attacks (Item 3).
-        </div>
-      </details>
-
-      <details class="qa">
-        <summary>4. Why isn't making a utility class <code>abstract</code> enough to prevent instantiation?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> A caller can simply subclass it and instantiate the subclass. A <code>private</code> constructor prevents both direct instantiation and subclassing (Item 4).
-        </div>
-      </details>
-
-      <details class="qa">
-        <summary>5. Spot the hidden object creation bug: <code>boolean isRoman(String s) { return s.matches("^(?=.)M*..."); }</code></summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> <code>String.matches</code> compiles a new <code>Pattern</code> on every single call. Store <code>private static final Pattern ROMAN = Pattern.compile(...)</code> once and reuse it (Item 6).
-        </div>
-      </details>
-
-      <details class="qa">
-        <summary>6. What happens in <code>try-finally</code> vs. <code>try-with-resources</code> if both the body and <code>close()</code> throw an exception?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> In <code>try-finally</code>, the exception from <code>close()</code> overwrites and hides the original exception. In <code>try-with-resources</code>, the original exception is thrown and the <code>close()</code> exception is preserved as a suppressed exception (Item 9).
-        </div>
-      </details>
-    </section>
+    <!-- ITEM 9 -->
+    <article id="item-9" class="item-card">
+      <div class="item-header">
+        <h3>Item 9: Prefer try-with-resources to try-finally</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=55" target="_blank" rel="noopener">PDF p. 55</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Closing multiple resources with nested <code>try-finally</code> blocks is deeply nested, error-prone (historically most JDK uses were subtly wrong), and suffers from exception masking: if both the <code>try</code> body and <code>finally</code>'s <code>close()</code> throw, the second exception completely obliterates the root-cause first exception. Java 7's <code>try-with-resources</code> closes everything cleanly in reverse order while preserving the primary exception.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Using <code>try-finally</code> for two files is like locking two security doors manually on your way out during a fire alarm: you have to nest one checklist inside another, and if you trip on the stairs (first exception) and then the door handle breaks while you're shutting it (second exception), the incident report erases the fact that there was a fire and only mentions the broken handle. With <code>try-with-resources</code>, automatic door closers shut every door in reverse order when you leave, and the incident report keeps the fire on page one while attaching the broken handle as a suppressed side note.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Ensure your resource class implements <code>AutoCloseable</code> (whose sole method is <code>void close() throws Exception</code>).</li>
+            <li>Declare one or more resources inside the parentheses of <code>try (...)</code> separated by semicolons.</li>
+            <li>On normal exit or exception, Java automatically invokes <code>close()</code> in reverse declaration order; if both the body and <code>close()</code> throw, the <code>close()</code> exception is attached via <code>addSuppressed</code> and accessible via <code>Throwable.getSuppressed()</code>.</li>
+            <li>Attach optional <code>catch</code> or <code>finally</code> clauses directly to the <code>try-with-resources</code> block without extra nesting.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Verbose, nested, and close() masks primary exception!
+static void copy(String src, String dst) throws IOException {
+  InputStream in = new FileInputStream(src);
+  try {
+    OutputStream out = new FileOutputStream(dst);
+    try {
+      byte[] buf = new byte[BUFFER_SIZE];
+      int n;
+      while ((n = in.read(buf)) &gt;= 0)
+        out.write(buf, 0, n);
+    } finally {
+      out.close();
+    }
+  } finally {
+    in.close();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Concise, closes in reverse order, preserves primary exception
+static void copy(String src, String dst) throws IOException {
+  try (InputStream  in  = new FileInputStream(src);
+       OutputStream out = new FileOutputStream(dst)) {
+    byte[] buf = new byte[BUFFER_SIZE];
+    int n;
+    while ((n = in.read(buf)) &gt;= 0)
+      out.write(buf, 0, n);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Requires the resource type to implement <code>AutoCloseable</code> (or its subinterface <code>Closeable</code>).</li>
+            <li><strong>When NOT to use:</strong> Cleanup logic that is not tied to an <code>AutoCloseable</code> resource (for example, restoring a non-<code>AutoCloseable</code> flag or lock pattern without a wrapper—though wrapping locks in a small <code>AutoCloseable</code> helper is often cleaner).</li>
+            <li><strong>How it breaks:</strong> Opening a resource outside the <code>try (...)</code> header (e.g., <code>new BufferedReader(new FileReader(path))</code> is fine inside, but assigning <code>InputStream in = ...;</code> before <code>try</code> without Java 9 effectively-final resource syntax or forgetting to declare the inner stream separately) can leak if the second constructor throws before the <code>try</code> block begins.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a method <code>static String firstLineOfFile(String path, String defaultVal)</code> using <code>try-with-resources</code> with a <code>catch (IOException e)</code> clause that returns <code>defaultVal</code> if opening or reading fails.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>static String firstLineOfFile(String path, String defaultVal) {
+  try (BufferedReader br = new BufferedReader(new FileReader(path))) {
+    return br.readLine();
+  } catch (IOException e) {
+    return defaultVal;
+  }
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A disk fails mid-read so <code>br.readLine()</code> throws <code>IOException("read error")</code>, and then <code>br.close()</code> also throws <code>IOException("close error")</code>. Compare what your caller catches under <code>try-finally</code> vs. <code>try-with-resources</code>.</summary>
+            <div class="qa-answer">
+              Under <code>try-finally</code>, the <code>"close error"</code> completely overwrites and erases <code>"read error"</code> from the stack trace. Under <code>try-with-resources</code>, the caller catches the primary <code>"read error"</code>, and <code>"close error"</code> is preserved as a suppressed exception retrievable via <code>e.getSuppressed()</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Someone writes <code>InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst); try { ... } finally { in.close(); out.close(); }</code>. Identify two subtle bugs.</summary>
+            <div class="qa-answer">
+              Bug 1: If <code>new FileOutputStream(dst)</code> throws, <code>in</code> is never closed! Bug 2: Inside <code>finally</code>, if <code>in.close()</code> throws an exception, <code>out.close()</code> is skipped and leaks the output stream handle. Declaring both inside <code>try (InputStream in = ...; OutputStream out = ...)</code> eliminates both bugs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
     <div class="footer-nav">
       <a class="btn" href="index.html">&larr; Chapter Hub</a>

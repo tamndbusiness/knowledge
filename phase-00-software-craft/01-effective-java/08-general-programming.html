@@ -30,146 +30,996 @@
     <section class="hero">
       <span class="hero-tag">Chapter 9 · Items 57–68</span>
       <h1>General Programming</h1>
-      <p>Everyday Java hygiene: loops, exact math, primitive vs. boxed types, strings, interfaces, and disciplined optimization.</p>
+      <p>Everyday Java craft: variable scoping, loops, standard libraries, exact math, primitive vs. boxed types, strings, interfaces, reflection, JNI, optimization, and naming.</p>
     </section>
 
-    <section class="feynman-box">
-      <h2>Feynman Mental Model: Everyday Workshop Habits</h2>
-      <p>Great craftspeople keep tools within arm's reach (<strong>minimize local variable scope</strong>), use the right measuring tape for money instead of a rubber ruler (<strong><code>BigDecimal</code>/<code>long</code> cents instead of <code>double</code></strong>), and never guess where a machine is slow without a stopwatch (<strong>measure before optimizing</strong>).</p>
-    </section>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 57: Minimize the scope of local variables</h3><a class="page-link" href="01-effective-java.pdf#page=282" target="_blank" rel="noopener">PDF p. 282</a></div>
-      <p>Declare a local variable at the exact line where it is first used and initialize it right away. Prefer <code>for</code> loops over <code>while</code> loops so the loop counter dies when the loop ends—avoiding copy-paste bugs where a second <code>while</code> loop accidentally reuses an exhausted iterator.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 58: Prefer for-each loops to traditional for loops</h3><a class="page-link" href="01-effective-java.pdf#page=285" target="_blank" rel="noopener">PDF p. 285</a></div>
-      <p><code>for (Element e : elements)</code> eliminates off-by-one index bugs and works identically on collections and arrays. Only use traditional loops or explicit iterators when you need to <strong>filter/remove</strong> (<code>Collection.removeIf</code> or <code>Iterator.remove</code>), <strong>replace</strong> elements in place, or walk <strong>multiple lists in parallel</strong>.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 59: Know and use the libraries</h3><a class="page-link" href="01-effective-java.pdf#page=288" target="_blank" rel="noopener">PDF p. 288</a></div>
-      <p>Don't reinvent <code>Random.nextInt(n)</code> (naive <code>Math.abs(rnd.nextInt()) % n</code> is biased and can even return negative numbers for <code>Integer.MIN_VALUE</code>!). Use standard libraries: <code>ThreadLocalRandom</code>, <code>java.util.concurrent</code>, <code>java.time</code>, <code>Collections</code>, and <code>Stream</code>s—they are tested, faster, and improve every JDK release.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 60: Avoid float and double if exact answers are required</h3><a class="page-link" href="01-effective-java.pdf#page=291" target="_blank" rel="noopener">PDF p. 291</a></div>
-      <p>Binary floating-point cannot represent <code>0.1</code> accurately (<code>1.03 - 0.42 == 0.6100000000000001</code>). For money or exact decimal math, use <code>BigDecimal</code>, <code>int</code> (cents), or <code>long</code>.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 61: Prefer primitive types to boxed primitives</h3><a class="page-link" href="01-effective-java.pdf#page=294" target="_blank" rel="noopener">PDF p. 294</a></div>
-      <p>Primitives (<code>int</code>) only have values; boxed primitives (<code>Integer</code>) have <strong>object identity</strong>, can be <strong><code>null</code></strong> (causing <code>NullPointerException</code> on auto-unboxing!), and cost extra heap allocations. Watch out for <code>new Integer(42) == new Integer(42)</code> returning <code>false</code>!</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 62: Avoid strings where other types are more appropriate</h3><a class="page-link" href="01-effective-java.pdf#page=297" target="_blank" rel="noopener">PDF p. 297</a></div>
-      <p>Don't pass raw strings for structured keys (like <code>className + "#" + i</code>), numbers, enums, or capabilities (like <code>ThreadLocal</code> string keys—use an unforgeable object key or <code>ThreadLocal&lt;T&gt;</code> instead).</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 63: Beware the performance of string concatenation</h3><a class="page-link" href="01-effective-java.pdf#page=300" target="_blank" rel="noopener">PDF p. 300</a></div>
-      <p>Concatenating <code>n</code> strings with <code>+=</code> inside a loop copies the entire string repeatedly in <strong>O(n&sup2;)</strong> time. Use <code>StringBuilder</code> (pre-sized if known) for loop-built strings.</p>
-      <div class="code-grid">
-        <div class="code-pane avoid">
-          <span class="code-label">Avoid (O(n²))</span>
-          <pre><code>String s = "";
-for (int i = 0; i &lt; n; i++) s += item(i);</code></pre>
-        </div>
-        <div class="code-pane prefer">
-          <span class="code-label">Prefer (O(n))</span>
-          <pre><code>StringBuilder sb = new StringBuilder(n * 16);
-for (int i = 0; i &lt; n; i++) sb.append(item(i));</code></pre>
-        </div>
-      </div>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 64: Refer to objects by their interfaces</h3><a class="page-link" href="01-effective-java.pdf#page=301" target="_blank" rel="noopener">PDF p. 301</a></div>
-      <p>Declare variables, parameters, and return types using interfaces (<code>Set&lt;Son&gt; sons = new LinkedHashSet&lt;&gt;();</code>) rather than concrete classes (<code>LinkedHashSet&lt;Son&gt;</code>) so you can swap implementations in one line (e.g., to <code>HashSet</code> or <code>TreeSet</code>) unless you explicitly need class-specific methods.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 65: Prefer interfaces to reflection</h3><a class="page-link" href="01-effective-java.pdf#page=303" target="_blank" rel="noopener">PDF p. 303</a></div>
-      <p>Reflection loses compile-time type checking, is verbose, and runs slower. If you must load a class dynamically by name (e.g., plugin/driver loading), instantiate it reflectively <em>once</em> and immediately cast it to a known compile-time interface.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 66: Use native methods judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=306" target="_blank" rel="noopener">PDF p. 306</a></div>
-      <p>JNI native methods aren't portable, aren't memory-safe, are harder to debug, and add cross-boundary call overhead. Modern JVMs match or beat C on most logic—only use JNI for OS-specific APIs or existing high-value native libraries.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 67: Optimize judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=307" target="_blank" rel="noopener">PDF p. 307</a></div>
-      <p><em>"More computing sins are committed in the name of efficiency than for any other single reason."</em> Write clean, well-factored APIs first; avoid architecture traps that force extra copies or network round-trips; then <strong>profile before and after</strong> every optimization.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 68: Adhere to generally accepted naming conventions</h3><a class="page-link" href="01-effective-java.pdf#page=310" target="_blank" rel="noopener">PDF p. 310</a></div>
-      <p>Follow standard Java conventions: lowercase dot-separated packages, <code>PascalCase</code> classes/interfaces, <code>camelCase</code> methods/fields, <code>UPPER_SNAKE_CASE</code> constants, single-uppercase-letter type params (<code>T</code>, <code>E</code>, <code>K</code>, <code>V</code>, <code>R</code>), and standard method prefixes (<code>toX</code>, <code>asX</code>, <code>xValue</code>, <code>getInstance</code>).</p>
-    </article>
-
-    <section class="checkpoint">
-      <h2>Feynman "Explain It Simply" Checkpoints</h2>
-      <details class="qa">
-        <summary>Why do <code>new Integer(42) == new Integer(42)</code> and <code>Integer a = null; if (a == 42)</code> both surprise Java developers?</summary>
-        <div class="qa-answer">
-          <code>==</code> on two boxed <code>Integer</code> references compares memory identity (<code>false</code> for distinct objects!). Meanwhile, comparing a boxed <code>Integer</code> to a primitive <code>42</code> auto-unboxes the <code>Integer</code>—which throws <code>NullPointerException</code> if it was <code>null</code> (Item 61).
-        </div>
-      </details>
-      <details class="qa">
-        <summary>Why does <code>s += line</code> in a 10,000-line loop kill performance?</summary>
-        <div class="qa-answer">
-          Strings are immutable, so each <code>+=</code> allocates a new array and copies all characters accumulated so far—resulting in quadratic O(n&sup2;) copying instead of linear O(n) appending with <code>StringBuilder</code> (Item 63).
-        </div>
-      </details>
-    </section>
-
-    <section class="section-card">
-      <div class="qa-header">
-        <h2>Active Recall Q&amp;A Drill</h2>
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Item</span>
         <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
         </div>
       </div>
+      <nav class="item-toc" aria-label="Jump to item">
+        <a href="#item-57">Item 57</a>
+        <a href="#item-58">Item 58</a>
+        <a href="#item-59">Item 59</a>
+        <a href="#item-60">Item 60</a>
+        <a href="#item-61">Item 61</a>
+        <a href="#item-62">Item 62</a>
+        <a href="#item-63">Item 63</a>
+        <a href="#item-64">Item 64</a>
+        <a href="#item-65">Item 65</a>
+        <a href="#item-66">Item 66</a>
+        <a href="#item-67">Item 67</a>
+        <a href="#item-68">Item 68</a>
+      </nav>
+    </div>
 
-      <details class="qa">
-        <summary>1. What are the 3 situations where a traditional <code>for</code> loop or iterator is required instead of <code>for-each</code>?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> (1) Destructive filtering (removing elements via <code>Iterator.remove</code> or <code>removeIf</code>), (2) transforming/replacing elements in a list or array by index, and (3) iterating over multiple collections in lockstep (Item 58).
-        </div>
-      </details>
+    <article id="item-57" class="item-card">
+      <div class="item-header">
+        <h3>Item 57: Minimize the scope of local variables</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=282" target="_blank" rel="noopener">PDF p. 282</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Declaring local variables at the top of a method or outside the loop that uses them keeps them alive too early and too late—turning simple copy-paste edits into silent bugs that compile and run against exhausted state.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of surgical instruments on an operating tray: you only take out a scalpel at the exact moment you need it and put it away immediately after that step. Leaving yesterday's used syringe lying on the table next to a fresh patient makes it dangerously easy to grab the wrong one by mistake. In code, a <code>for</code> loop builds a sealed disposable room around its counter or iterator so the compiler physically stops the next loop from touching it.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Declare every local variable at the exact point where it is first used, and initialize it right there in the declaration.</li>
+            <li>Prefer <code>for</code> loops (or <code>for-each</code> loops) over <code>while</code> loops whenever the loop variable is not needed afterward, so the variable's scope ends at the closing brace.</li>
+            <li>Cache invariant loop bounds inside the <code>for</code> header using two loop variables: <code>for (int i = 0, n = expensiveComputation(); i &lt; n; i++)</code>.</li>
+            <li>Keep methods small and focused so variables belonging to one activity are never in scope during a second activity.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>Iterator&lt;Element&gt; i = c.iterator();
+while (i.hasNext()) { doSomething(i.next()); }
+...
+Iterator&lt;Element&gt; i2 = c2.iterator();
+while (i.hasNext()) { // BUG: i is still in scope &amp; exhausted!
+    doSomethingElse(i2.next());
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>for (Iterator&lt;Element&gt; i = c.iterator(); i.hasNext(); ) {
+    Element e = i.next();
+    doSomething(e, i);
+}
+for (Iterator&lt;Element&gt; i = c2.iterator(); i.hasNext(); ) {
+    Element e = i.next(); // Reuse name safely; i1 is out of scope
+    doSomethingElse(e, i);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> None at runtime—narrowing scope costs zero CPU cycles and boosts readability while catching copy-paste errors at compile time.</li>
+            <li><strong>When NOT to use:</strong> If a variable is initialized by an expression that throws a checked exception and its value is needed <em>outside</em> the <code>try</code> block, you must declare it before the <code>try</code> block without a full initializer (or let the method propagate the exception).</li>
+            <li><strong>How it breaks:</strong> Copy-pasting a <code>while</code> loop and forgetting to update <code>while (i.hasNext())</code> to <code>i2.hasNext()</code> compiles cleanly, terminates immediately because <code>i</code> is exhausted, and makes <code>c2</code> appear empty.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a <code>for</code> loop iterating from <code>0</code> up to <code>expensiveComputation()</code> that calls <code>expensiveComputation()</code> only once while keeping the limit variable scoped strictly to the loop.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>for (int i = 0, n = expensiveComputation(); i &lt; n; i++) {
+    // Do something with i
+}</code></pre>
+              <p>Both <code>i</code> and <code>n</code> live strictly inside the <code>for</code> header and body.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A developer splits a 200-line method's two phases by declaring <code>List&lt;Item&gt; batch;</code> at line 1 and reusing it in Phase 2. Why does Item 57 warn against this?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Leaving <code>batch</code> in scope across both phases invites accidental reuse of stale Phase 1 state and clutters reading. Better: declare it where first used, or extract Phase 1 and Phase 2 into two separate small methods.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Why does converting two consecutive <code>while (i.hasNext())</code> loops into traditional <code>for</code> loops turn a silent runtime bug into a compile error?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> In a <code>for</code> loop, the iterator variable is scoped strictly to that loop's header and body. Referencing the first loop's iterator inside a copy-pasted second loop fails to compile with "cannot find symbol" instead of silently iterating zero times.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
-      <details class="qa">
-        <summary>2. What is the right class/type for monetary calculations in Java?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> <code>BigDecimal</code> (when decimal rounding control is needed), or <code>int</code> / <code>long</code> representing the smallest currency unit (like cents) for maximum speed. Never <code>float</code> or <code>double</code> (Item 60).
-        </div>
-      </details>
+    <article id="item-58" class="item-card">
+      <div class="item-header">
+        <h3>Item 58: Prefer for-each loops to traditional for loops</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=285" target="_blank" rel="noopener">PDF p. 285</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Traditional <code>for</code> loops expose index and iterator variables multiple times per loop header, creating boilerplate clutter, tying code to array vs. collection syntax, and inviting subtle nested-iterator bugs that skip elements or throw <code>NoSuchElementException</code>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a conveyor belt that automatically hands you the next item one by one ("for each card in deck"), versus manually tracking two clipboards and advancing index pointers by hand. When you manage two nested manual clipboards, it is shockingly easy to advance the outer clipboard inside the inner loop—making a 6&times;6 dice table print only the 6 doubles (1-1 through 6-6) without even throwing an error!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Use <code>for (Element e : elements)</code> for collections, arrays, and any custom type implementing <code>Iterable&lt;E&gt;</code>; it generates code essentially identical in speed to a manual loop.</li>
+            <li>Read <code>:</code> as "in" ("for each element <code>e</code> in <code>elements</code>").</li>
+            <li>When designing a type representing a group of elements, consider implementing <code>Iterable&lt;E&gt;</code> even if it does not implement <code>Collection</code>.</li>
+            <li>Fall back to traditional loops/iterators only for the three cases <code>for-each</code> cannot express: destructive filtering, in-place element replacement, and parallel lockstep iteration.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// BUG: i.next() is called inside inner loop!
+for (Iterator&lt;Suit&gt; i = suits.iterator(); i.hasNext(); )
+    for (Iterator&lt;Rank&gt; j = ranks.iterator(); j.hasNext(); )
+        deck.add(new Card(i.next(), j.next()));</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Clean, zero-boilerplate nested iteration
+for (Suit suit : suits)
+    for (Rank rank : ranks)
+        deck.add(new Card(suit, rank));</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Zero performance penalty compared to hand-written index or iterator loops, even on arrays.</li>
+            <li><strong>When NOT to use:</strong> You cannot use <code>for-each</code> for (1) <strong>destructive filtering</strong> (removing items while iterating—use <code>Collection.removeIf</code> or explicit <code>Iterator.remove</code>), (2) <strong>transforming</strong> elements in a list or array in place (need <code>ListIterator</code> or index <code>a[i] = ...</code>), or (3) <strong>parallel iteration</strong> over multiple collections in lockstep.</li>
+            <li><strong>How it breaks:</strong> In nested manual iterator loops over two collections of the same size (like two 6-sided dice <code>faces</code>), calling <code>i.next()</code> inside the inner loop does <em>not</em> throw <code>NoSuchElementException</code>—it finishes silently and outputs only the 6 doubles instead of 36 pairs!</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the exact 3 situations where a <code>for-each</code> loop cannot be used, and show how Java 8 replaces explicit iterator removal for filtering a <code>Collection&lt;String&gt;</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>The 3 situations: (1) <strong>Destructive filtering</strong>, (2) <strong>Transforming/replacing</strong> list or array elements in place, (3) <strong>Parallel iteration</strong> across multiple collections in lockstep.</p>
+              <pre><code>// Java 8+ destructive filtering without explicit iterator:
+strings.removeIf(s -&gt; s.isEmpty());</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why does the buggy nested iterator loop over <code>suits</code> (4) and <code>ranks</code> (13) throw <code>NoSuchElementException</code>, whereas the same bug over two <code>faces</code> (6) collections does not?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> When <code>suits</code> is smaller than <code>ranks</code> (or not a multiple), <code>i.next()</code> runs out on the 5th rank of the first outer pass and throws. When both collections have size 6, <code>i.next()</code> and <code>j.next()</code> advance in lockstep and both exhaust after 6 steps, silently producing only 6 pairs instead of 36.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>You want to double every integer in an <code>int[] scores</code> array in place. Why does <code>for (int s : scores) s *= 2;</code> leave the array unchanged?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The <code>for-each</code> loop variable <code>s</code> holds a copy of each element value, not a reference to the array slot. Transforming elements in place requires a traditional index-based <code>for</code> loop (or <code>ListIterator.set</code> for a <code>List</code>).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
-      <details class="qa">
-        <summary>3. How should you combine reflection with interfaces if you need dynamic class loading?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> Use reflection only to instantiate the class by name, cast the new object to a compile-time interface immediately, and call all subsequent methods normally through that interface (Item 65).
-        </div>
-      </details>
+    <article id="item-59" class="item-card">
+      <div class="item-header">
+        <h3>Item 59: Know and use the libraries</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=288" target="_blank" rel="noopener">PDF p. 288</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Rolling ad-hoc solutions for common problems (like bounded random integers or stream copying) introduces subtle edge-case bugs that experts already solved in standard libraries—such as modulo bias and <code>Math.abs(Integer.MIN_VALUE)</code> remaining negative.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Why forge your own mechanical watch gears when Swiss-engineered movements sit in the toolbox? Standard library utilities were designed by specialists, peer-reviewed, and battle-tested by millions of programs, and every JDK upgrade makes them faster and richer for free—keeping your codebase in the mainstream any developer can read instantly.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Check <code>java.lang</code>, <code>java.util</code> (Collections, Streams, <code>java.util.concurrent</code>), and <code>java.io</code> (e.g., Java 9's <code>InputStream.transferTo</code>) before writing utility plumbing.</li>
+            <li>For random numbers since Java 7, use <code>ThreadLocalRandom.current().nextInt(n)</code> instead of <code>Random</code> (and use <code>SplittableRandom</code> for fork-join pools and parallel streams).</li>
+            <li>Keep up with major JDK release notes so you spot new built-in methods (like <code>transferTo</code>) instead of writing manual loops.</li>
+            <li>If the JDK lacks a feature, check trusted third-party libraries like Google Guava before writing your own.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 3 flaws: short period, modulo bias, negative on MIN_VALUE!
+static Random rnd = new Random();
+static int random(int n) {
+    return Math.abs(rnd.nextInt()) % n;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Fast, thread-safe, uniform distribution
+int value = ThreadLocalRandom.current().nextInt(n);
 
-      <details class="qa">
-        <summary>4. Why is <code>ThreadLocalRandom.current().nextInt(n)</code> better than <code>Math.abs(new Random().nextInt()) % n</code>?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> Modulo biases lower numbers if <code>n</code> isn't a power of 2, <code>Math.abs(Integer.MIN_VALUE)</code> stays negative, and <code>ThreadLocalRandom</code> avoids thread contention while producing uniform results (Item 59).
-        </div>
-      </details>
+// Java 9 URL-to-stdout without manual byte[] buffer loop:
+try (InputStream in = new URL(args[0]).openStream()) {
+    in.transferTo(System.out);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Relying on well-known standard libraries has zero runtime downside and improves maintainability, though adding heavy external dependencies for one tiny helper can bloat builds.</li>
+            <li><strong>When NOT to use:</strong> If you have specialized domain constraints that standard libraries genuinely do not satisfy (after checking JDK and Guava), write a focused custom implementation.</li>
+            <li><strong>How it breaks:</strong> Hand-rolled <code>Math.abs(rnd.nextInt()) % n</code> has three bugs: (1) short period if <code>n</code> is a small power of 2, (2) severe bias (~66.7% in lower half when <code>n = 2 * (Integer.MAX_VALUE / 3)</code>), and (3) returning a negative number when <code>nextInt()</code> yields <code>Integer.MIN_VALUE</code> (since <code>Math.abs(Integer.MIN_VALUE) == Integer.MIN_VALUE</code>).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>State all three bugs in <code>Math.abs(rnd.nextInt()) % n</code>, and name the right JDK class to use for random numbers in (a) normal/concurrent threads and (b) parallel streams.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Three bugs: (1) short repeating period when <code>n</code> is a small power of two; (2) modulo bias toward lower numbers when <code>n</code> is not a power of two; (3) returns a negative number if <code>rnd.nextInt()</code> returns <code>Integer.MIN_VALUE</code> (and <code>n</code> is not a power of two).</p>
+              <p>Use <code>ThreadLocalRandom</code> for general/concurrent code (3.6&times; faster than <code>Random</code> in the book's benchmark) and <code>SplittableRandom</code> for fork-join pools and parallel streams.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A service generates 1M random indices with <code>n = 2 * (Integer.MAX_VALUE / 3)</code> using <code>Math.abs(rnd.nextInt()) % n</code>. Roughly what fraction lands in <code>[0, n/2)</code>, and why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Roughly two-thirds (~666,666 out of 1,000,000), because the remaining non-negative integers above <code>n</code> wrap modulo <code>n</code> into the lower half of the range. <code>ThreadLocalRandom.current().nextInt(n)</code> avoids this bias via rejection sampling.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Why does <code>new Random()</code> shared across threads hurt throughput compared to <code>ThreadLocalRandom</code>, and what should parallel streams use instead?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>java.util.Random</code> uses atomic compare-and-set synchronization on every call, causing thread contention. <code>ThreadLocalRandom</code> keeps per-thread state (zero contention), while parallel streams and fork-join tasks should use <code>SplittableRandom</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
-      <details class="qa">
-        <summary>5. What does "design good APIs first, optimize second" mean in practice?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> Don't sacrifice clean abstractions for micro-optimizations; avoid API designs that lock in slowness (like forcing defensive copies or extra round-trips), and always measure with a profiler before tuning code (Item 67).
-        </div>
-      </details>
-    </section>
+    <article id="item-60" class="item-card">
+      <div class="item-header">
+        <h3>Item 60: Avoid float and double if exact answers are required</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=291" target="_blank" rel="noopener">PDF p. 291</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>float</code> and <code>double</code> perform binary floating-point arithmetic designed for fast scientific approximations; they cannot represent <code>0.1</code> (or any negative power of ten) exactly, causing silent rounding drift and wrong loop/comparison outcomes in monetary math.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of trying to measure out 10 cents using a ruler marked only in halves, quarters, and eighths of a dollar—no matter how finely you slice powers of two, 1/10 is an endless repeating binary fraction like 1/3 in decimal. Every time you add or subtract <code>0.10</code>, tiny invisible dust piles up until <code>$1.00</code> buys only 3 candies (10&cent; + 20&cent; + 30&cent;) instead of 4, leaving <code>$0.3999999999999999</code>! Use integer pennies (<code>int</code>/<code>long</code>) or a decimal-native ledger (<code>BigDecimal</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Never use <code>float</code> or <code>double</code> for monetary or exact decimal calculations (e.g., <code>1.03 - 0.42 == 0.6100000000000001</code>).</li>
+            <li>Use <code>BigDecimal</code> when you want automatic decimal tracking and legally mandated rounding control (eight rounding modes), always constructing it from a <code>String</code> (<code>new BigDecimal(".10")</code>), never a <code>double</code>.</li>
+            <li>For maximum speed when you can track the decimal point yourself, compute in the smallest unit (cents) using <code>int</code> (up to 9 decimal digits) or <code>long</code> (up to 18 decimal digits).</li>
+            <li>Use <code>BigDecimal</code> whenever quantities can exceed 18 digits.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>double funds = 1.00;
+int itemsBought = 0;
+for (double price = 0.10; funds &gt;= price; price += 0.10) {
+    funds -= price;
+    itemsBought++;
+} // Wrong: 3 items bought, $0.3999999999999999 left!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>final BigDecimal TEN_CENTS = new BigDecimal(".10");
+int itemsBought = 0;
+BigDecimal funds = new BigDecimal("1.00");
+for (BigDecimal price = TEN_CENTS;
+     funds.compareTo(price) &gt;= 0;
+     price = price.add(TEN_CENTS)) {
+    funds = funds.subtract(price);
+    itemsBought++;
+} // Correct: 4 items bought, $0.00 left!</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>BigDecimal</code> is much slower and less ergonomic than primitive arithmetic, whereas <code>int</code>/<code>long</code> cents are fast but require manual scaling and overflow awareness (9 digits for <code>int</code>, 18 for <code>long</code>).</li>
+            <li><strong>When NOT to use:</strong> Scientific, engineering, graphics, and statistical approximations where binary floating-point speed and dynamic range are actually intended.</li>
+            <li><strong>How it breaks:</strong> Writing <code>new BigDecimal(0.1)</code> passes an already-inaccurate <code>double</code> (<code>0.10000000000000000555...</code>) into <code>BigDecimal</code>; also, formatting/rounding <code>double</code> only at print time fails when intermediate comparisons (<code>funds &gt;= price</code>) drift across the boundary.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Rewrite the 10&cent;, 20&cent;, 30&cent;, ... candy-buying loop using integer cents so it runs at primitive speed and prints the exact count and remaining cents.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>int itemsBought = 0;
+int funds = 100;
+for (int price = 10; funds &gt;= price; price += 10) {
+    funds -= price;
+    itemsBought++;
+}
+System.out.println(itemsBought + " items bought.");
+System.out.println("Cash left over: " + funds + " cents");</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A billing developer switches from <code>double</code> to <code>new BigDecimal(0.10)</code>, yet still gets fractional rounding errors. Why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Calling the <code>BigDecimal(double)</code> constructor converts the exact binary value of the <code>double</code> literal <code>0.10</code> (which is slightly greater than 1/10). Always use <code>new BigDecimal(".10")</code> or <code>BigDecimal.valueOf(0.10)</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>When choosing between <code>int</code>, <code>long</code>, and <code>BigDecimal</code> for exact currency math, what are the digit thresholds?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Use <code>int</code> for quantities up to 9 decimal digits, <code>long</code> for up to 18 decimal digits (when performance is critical and you track the decimal point), and <code>BigDecimal</code> when quantities exceed 18 digits or when decimal tracking/rounding modes are required.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-61" class="item-card">
+      <div class="item-header">
+        <h3>Item 61: Prefer primitive types to boxed primitives</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=294" target="_blank" rel="noopener">PDF p. 294</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Primitives hold only values, whereas boxed primitives (<code>Integer</code>, <code>Long</code>, <code>Boolean</code>) have object identity distinct from value, allow <code>null</code>, and allocate heap objects—causing broken <code>==</code> comparisons, surprise <code>NullPointerException</code>s on auto-unboxing, and severe slowdowns.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A primitive <code>int</code> is a plain $20 bill: two $20 bills always equal each other. A boxed <code>Integer</code> is a locked briefcase containing either a bill or nothing at all (<code>null</code>). Asking if two briefcases are <code>==</code> asks whether they are the <em>exact same briefcase</em> in memory, not whether they hold the same $20—and opening an empty briefcase (auto-unboxing <code>null</code>) explodes with a <code>NullPointerException</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Default to primitive types (<code>int</code>, <code>long</code>, <code>double</code>, <code>boolean</code>) everywhere unless a language constraint forces boxing.</li>
+            <li>Never compare two boxed primitives with <code>==</code>; unbox into local primitive variables first or use <code>Comparator.naturalOrder()</code> / <code>Integer.compare</code>.</li>
+            <li>Watch for mixed primitive/boxed expressions (like <code>i == 42</code> where <code>i</code> is <code>Integer</code>): the boxed operand auto-unboxes and throws <code>NullPointerException</code> if <code>null</code>.</li>
+            <li>Use boxed primitives only where required: elements/keys/values in collections, type parameters (e.g., <code>ThreadLocal&lt;Integer&gt;</code>), and reflective method invocations.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 1) Broken == on boxed Integer (returns 1 for two new Integer(42)s!)
+Comparator&lt;Integer&gt; bad = (i, j) -&gt; (i &lt; j) ? -1 : (i == j ? 0 : 1);
+
+// 2) Unboxes &amp; reboxes 2^31 times:
+Long sum = 0L;
+for (long i = 0; i &lt; Integer.MAX_VALUE; i++) sum += i;</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// 1) Unbox to primitives (or use Comparator.naturalOrder())
+Comparator&lt;Integer&gt; good = (iBoxed, jBoxed) -&gt; {
+    int i = iBoxed, j = jBoxed;
+    return i &lt; j ? -1 : (i == j ? 0 : 1);
+};
+// 2) Primitive accumulator:
+long sum = 0L;
+for (long i = 0; i &lt; Integer.MAX_VALUE; i++) sum += i;</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Primitives are faster and take far less memory; boxed primitives require heap headers and pointer indirection, though generics and collections require them.</li>
+            <li><strong>When NOT to use:</strong> Primitives cannot be used as collection elements, generic type arguments (<code>ThreadLocal&lt;int&gt;</code> is illegal), or reflective arguments/returns—boxed primitives are mandatory there.</li>
+            <li><strong>How it breaks:</strong> In <code>(i &lt; j) ? -1 : (i == j ? 0 : 1)</code>, <code>i &lt; j</code> unboxes both operands, whereas <code>i == j</code> compares object identities and returns <code>false</code> for <code>new Integer(42)</code> vs. <code>new Integer(42)</code> (and <code>Integer</code> caching for <code>-128..127</code> hides this bug in small tests!). Meanwhile, an uninitialized <code>static Integer i; if (i == 42)</code> throws <code>NullPointerException</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>Unbelievable</code> below throw a <code>NullPointerException</code> instead of evaluating to <code>false</code>? <code>static Integer i; public static void main(String[] args) { if (i == 42) System.out.println("Unbelievable"); }</code></p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Because <code>i</code> is a reference field whose default value is <code>null</code>, and mixing a boxed <code>Integer</code> with primitive <code>42</code> in <code>i == 42</code> triggers auto-unboxing of <code>i</code>, throwing <code>NullPointerException</code>.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A unit test sorts a million random <code>Integer</code>s using <code>(i, j) -&gt; (i &lt; j) ? -1 : (i == j ? 0 : 1)</code> and passes, yet fails in production. Why did small tests hide the bug?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Values from <code>Integer.valueOf</code> in <code>[-128, 127]</code> are cached as identical instances, and <code>Collections.sort</code> only needs consistent ordering—when two distinct <code>Integer(42)</code> objects are compared directly, <code>i == j</code> performs reference comparison and returns <code>1</code> instead of <code>0</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>What are the only three legitimate situations in Java where you must use boxed primitives instead of primitives?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) As elements, keys, and values in collections; (2) as type parameters in parameterized types and methods (e.g., <code>ThreadLocal&lt;Integer&gt;</code>); and (3) when making reflective method invocations.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-62" class="item-card">
+      <div class="item-header">
+        <h3>Item 62: Avoid strings where other types are more appropriate</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=297" target="_blank" rel="noopener">PDF p. 297</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Using <code>String</code> to represent numbers, booleans, enums, composite aggregates, or capability keys discards compile-time type safety, forces fragile parsing around delimiter characters, and creates global namespace collisions and security holes.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Treating <code>String</code> as a universal container is like writing every field on a sticky note glued together with <code>#</code> signs and telling people "pick a unique password string to open your locker." If any value happens to contain <code>#</code>, your parser shatters; and if two coworkers accidentally pick the same string <code>"counter"</code>, they overwrite each other's locker—or worse, a malicious coworker guesses your string key and steals your data.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Parse textual input immediately into true value types (<code>int</code>, <code>float</code>, <code>BigInteger</code>, <code>boolean</code>, or an <code>enum</code>) unless the data is genuinely text.</li>
+            <li>Replace delimited aggregate strings (<code>className + "#" + i.next()</code>) with a dedicated class, often a <code>private static</code> member class with proper <code>equals</code>, <code>toString</code>, and <code>compareTo</code>.</li>
+            <li>Never use strings as capabilities/keys in a shared namespace (like a naive <code>ThreadLocal.set(String key, Object val)</code>); use an unforgeable object key or better yet, make the parameterized object itself the handle (<code>ThreadLocal&lt;T&gt;</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 1) Aggregate crammed into a delimited string:
+String compoundKey = className + "#" + i.next();
+
+// 2) String capability: collisions + no type safety + forgeable!
+public static void set(String key, Object value);
+public static Object get(String key);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// 1) Dedicated static member class for the aggregate:
+private static final class EntryKey {
+    final String className; final int index; ...
+}
+// 2) Parameterized, unforgeable ThreadLocal&lt;T&gt;:
+public final class ThreadLocal&lt;T&gt; {
+    public void set(T value);
+    public T get();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Defining a small value/aggregate class or enum takes a few extra lines, but eliminates string parsing overhead, gains compile-time type safety, and lets you customize <code>equals</code>/<code>compareTo</code>.</li>
+            <li><strong>When NOT to use:</strong> Keep <code>String</code> when the data is genuinely free-form human or textual data (names, titles, descriptions).</li>
+            <li><strong>How it breaks:</strong> If a field inside <code>className + "#" + id</code> ever contains <code>#</code>, splitting breaks; and string-keyed capabilities let any unrelated or malicious caller collide on or forge the same key name.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Trace the 3-step evolution from Item 62 that turns <code>ThreadLocal.set(String key, Object value)</code> into <code>java.lang.ThreadLocal&lt;T&gt;</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <ol>
+                <li>Replace <code>String key</code> with an unforgeable <code>Key</code> capability class (<code>static Key getKey()</code>).</li>
+                <li>Move static <code>set(key, val)</code>/<code>get(key)</code> onto instance methods of the key itself and delete the outer class, renaming <code>Key</code> to <code>ThreadLocal</code>.</li>
+                <li>Parameterize <code>ThreadLocal&lt;T&gt;</code> with generics so <code>get()</code> returns <code>T</code> without casts.</li>
+              </ol>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why is representing an aggregate key as <code>userId + "#" + regionCode</code> worse than a private static member class even if neither field currently contains <code>#</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Parsing fields back out is slow and fragile if formats change, you lose proper <code>equals</code>/<code>compareTo</code>/<code>toString</code> semantics (stuck with lexicographical <code>String</code> ordering), and you forfeit compile-time type checking.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>What two distinct failure modes happen when an API uses client-supplied strings as capability keys for per-thread storage?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Accidental namespace collisions—two independent modules pick the same string name and clobber each other's values; (2) poor security—a malicious caller can guess or reuse another caller's key to read or corrupt private data.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-63" class="item-card">
+      <div class="item-header">
+        <h3>Item 63: Beware the performance of string concatenation</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=300" target="_blank" rel="noopener">PDF p. 300</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Because <code>String</code> is immutable, concatenating two strings must copy the contents of both; repeating <code>+=</code> across <code>n</code> iterations in a loop copies the growing prefix every step and degrades to quadratic <strong>O(n&sup2;)</strong> time.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Concatenating immutable strings in a loop is like typing a 100-page book by retyping pages 1 through <code>k</code> onto a brand-new sheet of paper every single time you add page <code>k + 1</code>. Using <code>StringBuilder</code> is like writing into a single loose-leaf binder—and pre-sizing it (<code>new StringBuilder(numItems * LINE_WIDTH)</code>) means you do not even have to swap to a bigger binder halfway through.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Use <code>+</code> only for combining a few strings in one expression (e.g., a single log line or small fixed <code>toString</code>).</li>
+            <li>For building a string across a loop, allocate a <code>StringBuilder</code> once before the loop and call <code>append(...)</code> inside.</li>
+            <li>When you can estimate the final length, preallocate the capacity (<code>new StringBuilder(numItems() * LINE_WIDTH)</code>) to avoid internal array resizing.</li>
+            <li>Alternatively, process items one at a time (e.g., streaming to a <code>Writer</code>) or use a <code>char[]</code> instead of materializing one giant string.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Quadratic O(n^2) copying!
+public String statement() {
+    String result = "";
+    for (int i = 0; i &lt; numItems(); i++)
+        result += lineForItem(i);
+    return result;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Linear O(n), pre-sized to eliminate array growth
+public String statement() {
+    StringBuilder b = new StringBuilder(numItems() * LINE_WIDTH);
+    for (int i = 0; i &lt; numItems(); i++)
+        b.append(lineForItem(i));
+    return b.toString();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> In the book's 100-item benchmark (80 chars/line), pre-sized <code>StringBuilder</code> ran 6.5&times; faster than <code>+=</code> (and default-sized ran 5.5&times; faster), with the gap widening quadratically as <code>n</code> grows.</li>
+            <li><strong>When NOT to use:</strong> Do not replace simple single-statement concatenations like <code>"User " + name + " logged in"</code> with verbose <code>StringBuilder</code> chains—compilers and modern JDKs optimize single-expression <code>+</code> cleanly.</li>
+            <li><strong>How it breaks:</strong> Placing <code>+=</code> inside a loop (or across recursive calls) causes the compiler to allocate a fresh <code>StringBuilder</code> on every iteration, copying the entire accumulated string repeatedly and stalling production on large inputs.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why didn't Java 6+ compiler optimizations (`StringBuilder` desugaring / `invokedynamic`) fix <code>result += lineForItem(i)</code> inside a <code>for</code> loop?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Because each loop iteration executes a separate <code>+=</code> statement, creating a brand-new temporary builder (or concatenation call), copying all characters of <code>result</code> plus the new line into a new <code>String</code>, and discarding the previous one—still O(n&sup2;) work across iterations.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why is pre-sizing <code>new StringBuilder(numItems * LINE_WIDTH)</code> even faster than <code>new StringBuilder()</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> A default <code>StringBuilder</code> starts with a 16-character buffer and must repeatedly allocate and copy into larger backing arrays as it grows; pre-sizing avoids intermediate reallocations and array copies (though even default-sized <code>StringBuilder</code> is vastly faster than <code>+=</code>).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>You are formatting 500,000 log lines to send over an HTTP response. Beyond switching from <code>+=</code> to <code>StringBuilder</code>, what third option from Item 63 saves even more memory?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Process and stream the lines one at a time directly to the output writer instead of concatenating all 500,000 lines into one huge in-memory string.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-64" class="item-card">
+      <div class="item-header">
+        <h3>Item 64: Refer to objects by their interfaces</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=301" target="_blank" rel="noopener">PDF p. 301</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Declaring parameters, return types, fields, and variables with concrete implementation classes (like <code>LinkedHashSet</code>) couples surrounding code to implementation-specific methods and locks you out of swapping in faster or better implementations later.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of specifying "a vehicle with a standard steering wheel" (an interface like <code>Set</code> or <code>Map</code>) instead of "a 2019 red Honda Civic" (<code>LinkedHashSet</code>). Only the dealership (the constructor call <code>new LinkedHashSet&lt;&gt;()</code>) needs to know the exact model; everywhere else, using the interface keeps you honest so you never accidentally depend on a Civic-only cupholder—allowing a one-word swap to <code>HashSet</code> or <code>EnumSet</code> later.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Use interface types (<code>Set</code>, <code>List</code>, <code>Map</code>) for all parameters, return values, local variables, and fields; mention the concrete class only at construction time (<code>Set&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code>).</li>
+            <li>When no appropriate interface exists, use the least specific base class that provides the needed contract: value classes (<code>String</code>, <code>BigInteger</code>) or abstract framework base classes (<code>OutputStream</code>).</li>
+            <li>Use a concrete class that implements an interface (e.g., <code>PriorityQueue</code>) only in the rare case where the code relies on extra methods absent from the interface (such as <code>comparator()</code>).</li>
+            <li>When swapping implementations (e.g., <code>LinkedHashSet</code> &rarr; <code>HashSet</code>, or <code>HashMap</code> &rarr; <code>EnumMap</code>/<code>LinkedHashMap</code>), verify the new implementation preserves any non-contractual behavior (like iteration order) your code actually depends on.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Couples all surrounding code to LinkedHashSet
+LinkedHashSet&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Easy one-word swap to HashSet or TreeSet later
+Set&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Zero runtime cost; declaring by interface prevents accidentally calling class-specific methods that would break compilation if you later switch implementations.</li>
+            <li><strong>When NOT to use:</strong> Final value classes (<code>String</code>, <code>BigInteger</code>), class-based frameworks (<code>java.io.OutputStream</code>), or when you genuinely need an extra method not on the interface (<code>PriorityQueue.comparator()</code>).</li>
+            <li><strong>How it breaks:</strong> Switching <code>new LinkedHashSet&lt;&gt;()</code> to <code>new HashSet&lt;&gt;()</code> still compiles cleanly, but silently breaks code that relied on <code>LinkedHashSet</code>'s insertion-order iteration (not guaranteed by <code>Set</code>).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Name the 3 legitimate situations from Item 64 where you should refer to an object by a class instead of an interface, giving one concrete JDK example for each.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <ol>
+                <li><strong>Value classes</strong> with no interface (usually <code>final</code>): e.g., <code>String</code>, <code>BigInteger</code>.</li>
+                <li><strong>Class-based frameworks</strong> whose fundamental types are classes (often <code>abstract</code>): e.g., <code>OutputStream</code> in <code>java.io</code>.</li>
+                <li><strong>Classes adding extra methods</strong> not in the interface that the code actually relies on: e.g., <code>PriorityQueue</code> (which adds <code>comparator()</code> beyond <code>Queue</code>).</li>
+              </ol>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A developer writes <code>Set&lt;Order&gt; orders = new LinkedHashSet&lt;&gt;();</code> and later changes only the right-hand side to <code>new HashSet&lt;&gt;()</code>. Everything compiles, yet a UI table's rows scramble. What happened?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The surrounding code depended on <code>LinkedHashSet</code>'s insertion-order guarantee, which is not part of the general <code>Set</code> contract. You may only swap implementations when the replacement still provides every behavioral property the code relies on.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Why is "I'll just declare <code>HashMap</code> now and change both the type and constructor later if needed" unsafe?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Surrounding code may call <code>HashMap</code>-specific methods or pass the variable to methods expecting <code>HashMap</code>, so changing it later fails to compile. Declaring by interface (<code>Map</code>) "keeps you honest" from day one.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-65" class="item-card">
+      <div class="item-header">
+        <h3>Item 65: Prefer interfaces to reflection</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=303" target="_blank" rel="noopener">PDF p. 303</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>java.lang.reflect</code> trades compile-time type and exception checking for runtime string/method lookups, producing verbose, fragile code that fails only at runtime and invokes methods dramatically slower than normal calls.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Full reflection is like assembling and operating a car purely by shouting part names over the phone in the dark: you have no compiler checking if the part exists, every turn takes 25 lines of awkward instructions, and every command runs ~11&times; slower. Instead, use the phone call <em>only once</em> at the factory door to build the car, immediately park it in a standard driver's seat (a compile-time interface like <code>Set</code>), and drive normally from there.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Avoid reflection altogether in normal application code; reserve full reflection for specialized tools (code analyzers, DI frameworks) or optional runtime compatibility with newer library versions.</li>
+            <li>When you must load an unknown class by name at runtime (plugins, drivers, generic testers), use reflection <strong>only to instantiate it</strong> via <code>Class.forName(...)</code> and <code>getDeclaredConstructor().newInstance()</code>.</li>
+            <li>Cast the newly created instance immediately to a compile-time interface or superclass (<code>Set&lt;String&gt;</code>) and perform all subsequent calls normally through that interface.</li>
+            <li>Handle reflection failures cleanly (in Java 7+, <code>ReflectiveOperationException</code> groups the checked reflective exceptions, alongside <code>ClassCastException</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Invoking methods reflectively throughout the program:
+Method addMethod = setClass.getMethod("add", Object.class);
+addMethod.invoke(instance, "hello"); // Slow, verbose, unchecked!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Reflect only to instantiate, then access via Set interface:
+Class&lt;? extends Set&lt;String&gt;&gt; cl =
+    (Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName(className);
+Constructor&lt;? extends Set&lt;String&gt;&gt; cons = cl.getDeclaredConstructor();
+Set&lt;String&gt; s = cons.newInstance();
+s.addAll(Arrays.asList(args).subList(1, args.length));</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Reflective instantiation still needs ~25 lines (or fewer with <code>ReflectiveOperationException</code>) and emits an unchecked cast warning on <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName(...)</code>, but confines all ugliness to object creation while method calls stay full-speed and type-safe.</li>
+            <li><strong>When NOT to use:</strong> If the target class is known at compile time, never use reflection; conversely, if you must support older JDK/library runtimes while opportunistically calling newer APIs, compile against the oldest baseline and access newer classes/methods reflectively with fallback logic.</li>
+            <li><strong>How it breaks:</strong> The reflective instantiation snippet can throw six distinct runtime exceptions (<code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, <code>InvocationTargetException</code>, <code>ClassCastException</code>)—all of which would have been caught at compile time without reflection; note that the unchecked cast to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> succeeds at cast time and only throws <code>ClassCastException</code> at instantiation/assignment if the class is not a <code>Set</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the three major disadvantages of reflection highlighted in Item 65, and explain why the cast <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName("java.lang.String")</code> does not throw <code>ClassCastException</code> on that line.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Three disadvantages: (1) loss of compile-time type and exception checking; (2) clumsy, verbose code; (3) much slower performance (11&times; slower for a no-arg <code>int</code>-returning method in the book's test).</p>
+              <p>Because generics are erased at runtime, casting <code>Class&lt;?&gt;</code> to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> is an unchecked cast to <code>Class</code>, which succeeds immediately; <code>ClassCastException</code> only occurs later when <code>cons.newInstance()</code> is assigned to <code>Set&lt;String&gt; s</code>.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>What rare legitimate use of reflection requires reflective <em>method</em> access rather than just reflective instantiation?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Managing optional dependencies on classes, methods, or fields added in newer versions of a library/platform while compiling against the minimal supported version and falling back gracefully if absent at runtime (alongside specialized tools like DI frameworks and code analyzers).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>In Java 7+, how can you simplify catching <code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, and <code>InvocationTargetException</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Catch their common superclass <code>ReflectiveOperationException</code> (introduced in Java 7), though remember <code>ClassCastException</code> is an unchecked <code>RuntimeException</code> handled separately.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-66" class="item-card">
+      <div class="item-header">
+        <h3>Item 66: Use native methods judiciously</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=306" target="_blank" rel="noopener">PDF p. 306</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Calling C/C++ code via the Java Native Interface (JNI) forfeits Java's memory safety and portability, defeats garbage-collector tracking of native allocations, adds cross-boundary overhead, and lets a single C bug corrupt the entire JVM process.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of Java as a padded, climate-controlled cleanroom where the JVM watches every pointer and sweeps up memory automatically. Opening a JNI trapdoor into C/C++ removes all safety rails: if the C function scribbles past one buffer, the whole cleanroom crashes, your code stops working on other OSes, and every trip across the border wears heavy customs glue-code overhead.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Never reach for JNI merely for general-purpose speedups; modern JVMs match or beat C on most logic (e.g., <code>BigInteger</code> moved from C to pure Java in Java 3 and ran faster).</li>
+            <li>Before writing JNI for OS features, check modern JDK APIs (such as Java 9's process API) to see if Java already exposes them portably.</li>
+            <li>Reserve JNI strictly for true platform-specific facilities unavailable in Java or high-value existing native libraries with no Java equivalent (such as GMP for extreme multiprecision arithmetic).</li>
+            <li>When JNI is unavoidable, keep the native surface area minimal, write clean glue code, and test it exhaustively.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Custom C/JNI glue just to spawn/inspect OS processes
+// or speed up ordinary business arithmetic:
+private static native int getOsPidNative();</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Portable, memory-safe Java 9 Process API:
+long pid = ProcessHandle.current().pid();
+// Only use JNI when wrapping specialized native libs (e.g., GMP)</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> JNI adds call-boundary transition cost and tedious glue code, and native memory is invisible to the garbage collector (requiring careful manual cleanup).</li>
+            <li><strong>When NOT to use:</strong> Ordinary performance tuning, algorithms, or OS tasks already covered by modern JDK APIs.</li>
+            <li><strong>How it breaks:</strong> A single buffer overrun or wild pointer inside native C/C++ code silently corrupts JVM memory or segfaults the entire application, and binaries break across architectures/operating systems.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>What are the three historical uses of JNI native methods, and which one is rarely advisable today (along with the notable GMP exception)?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Three historical uses: (1) accessing platform-specific facilities (increasingly replaced by JDK APIs like Java 9's process API); (2) calling existing native/legacy libraries; (3) performance-critical code.</p>
+              <p>Using JNI for performance is rarely advisable because modern JVMs match or beat C on most tasks (as <code>BigInteger</code> did in Java 3)—except when specialized native libraries like GNU Multiple Precision (GMP) have seen decades of dedicated native tuning.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why can moving a hot loop to JNI actually <em>reduce</em> performance instead of improving it?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Crossing the Java-to-native JNI boundary incurs marshaling/transition overhead on every call, inhibits JVM JIT inlining/optimizations, and hides native allocations from the garbage collector.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>If your team must wrap a legacy C library via JNI, what two engineering rules from Item 66 limit the blast radius?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Keep the amount of native code as small as possible and test it thoroughly, because a single memory bug in native code can corrupt the entire JVM process.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-67" class="item-card">
+      <div class="item-header">
+        <h3>Item 67: Optimize judiciously</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=307" target="_blank" rel="noopener">PDF p. 307</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Optimizing blindly before writing clean code produces convoluted software that is neither fast nor correct, while ignoring architectural performance traps (mutable API types, leaky inheritance, wire protocols) locks in permanent overhead that low-level micro-tweaks can never fix.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of building a factory: you design clean, modular assembly lines first instead of welding awkward shortcuts everywhere, while still placing loading docks wide enough so trucks aren't forced to unpack boxes one by one at the gate (good API design). Only if output misses the target do you walk the floor with a stopwatch (a profiler) and benchmark before and after—because 90% of time is spent in 10% of the code, and guessing where without a metal detector wastes effort.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Write clear, modular, well-encapsulated code first (Jackson's rules: "Don't do it," and "for experts only: Don't do it yet").</li>
+            <li>During design, avoid irreversible performance traps in <strong>APIs, wire-level protocols, and persistent data formats</strong> (e.g., mutable return types like <code>java.awt.Component.getSize()</code> returning mutable <code>Dimension</code> forced an allocation per call).</li>
+            <li>Measure end-to-end performance; if it is already fast enough, stop.</li>
+            <li>If not, locate the bottleneck with a profiler (and validate micro-changes with <strong>JMH</strong>), check algorithmic complexity first (no tuning saves a quadratic algorithm), and measure before and after every change across target JVMs/hardware.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// API trap: returning mutable Dimension forces defensive copy every call
+public Dimension getSize() {
+    return new Dimension(width, height);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Return immutable value object OR zero-alloc primitive getters
+public int getWidth()  { return width; }
+public int getHeight() { return height; }
+// Then profile + JMH-benchmark before tuning internals!</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Clean information-hiding design makes future optimization localized and safe; warping an API for a temporary JVM quirk saddled you with an ugly API forever even after future JVMs fix the quirk.</li>
+            <li><strong>When NOT to use:</strong> Do not postpone thinking about <em>architectural</em> performance of public APIs, protocols, or storage formats—only postpone local micro-optimizations until after profiling.</li>
+            <li><strong>How it breaks:</strong> Java has a weak, shifting performance model across JVM releases and CPUs; unmeasured "optimizations" frequently have zero effect or make code slower, and micro-tuning an O(n&sup2;) loop cannot fix an algorithmic flaw.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Recall the 3 architectural artifacts hardest to change later for performance, and explain what went wrong with <code>java.awt.Component.getSize()</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>The 3 artifacts: <strong>APIs</strong>, <strong>wire-level protocols</strong>, and <strong>persistent data formats</strong>.</p>
+              <p><code>Component.getSize()</code> returned a mutable <code>Dimension</code> object, forcing every call to allocate a fresh <code>Dimension</code> copy to protect internal state—later requiring Java 2 to add primitive <code>getWidth()</code>/<code>getHeight()</code> (and <code>getX</code>/<code>getY</code>) workarounds while legacy callers stayed stuck.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why is measuring optimization effects before and after even more critical in Java than in C or C++?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Java has a weaker performance model with a large abstraction gap between source code and JIT-compiled machine code, and relative costs vary widely across JVM implementations, releases, and processors. Tools like profilers and JMH prevent optimizing on myths.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Give three API design choices from earlier items that silently limit future performance even before a single benchmark runs.</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Making a public type mutable (forces defensive copies); (2) using inheritance instead of composition in a public class (ties it to superclass forever); (3) exposing concrete implementation classes instead of interfaces in signatures (blocks swapping in faster implementations).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-68" class="item-card">
+      <div class="item-header">
+        <h3>Item 68: Adhere to generally accepted naming conventions</h3>
+        <a class="page-link" href="01-effective-java.pdf#page=310" target="_blank" rel="noopener">PDF p. 310</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Breaking Java's shared typographical and grammatical naming conventions confuses readers, forces constant documentation lookups, and triggers faulty assumptions—for example, mistaking a class for a variable or misreading what a conversion method allocates.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of road signs and musical notation: nobody invents a personal font for stop signs because predictability saves split-second comprehension. In Java, capitalization tells you at a glance whether an identifier is a type (<code>HttpUrl</code>), a method (<code>ensureCapacity</code>), or an immutable constant (<code>NEGATIVE_INFINITY</code>), while prefixes tell you whether you are getting a cheap view (<code>asList</code>), an independent copy (<code>toArray</code>), or a boolean check (<code>isEmpty</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Typographical:</strong> lowercase dot-separated packages (reversed domain prefix, short 8-char-or-less components, never <code>java</code>/<code>javax</code>); <code>PascalCase</code> classes/interfaces/enums (prefer <code>HttpUrl</code> over <code>HTTPURL</code>); <code>camelCase</code> methods/fields; <code>UPPER_SNAKE_CASE</code> <em>only</em> for constant fields (immutable <code>static final</code>); single-letter type params (<code>T</code>, <code>E</code>, <code>K</code>, <code>V</code>, <code>X</code>, <code>R</code>).</li>
+            <li><strong>Grammatical (types):</strong> singular nouns for classes/enums (<code>PriorityQueue</code>), plural nouns for utility classes (<code>Collections</code>), nouns or <code>-able</code>/<code>-ible</code> adjectives for interfaces (<code>Iterable</code>).</li>
+            <li><strong>Grammatical (methods):</strong> verbs/verb phrases for actions (<code>drawImage</code>); <code>is...</code>/<code>has...</code> for booleans; noun or <code>get...</code> for accessors (use <code>getX</code>/<code>setX</code> when both getter and setter exist or for Beans tools).</li>
+            <li><strong>Standard prefixes:</strong> <code>toType</code> (returns independent object), <code>asType</code> (returns view), <code>typeValue</code> (returns primitive), and static factories (<code>from</code>, <code>of</code>, <code>valueOf</code>, <code>instance</code>/<code>getInstance</code>, <code>create</code>/<code>newInstance</code>, <code>getType</code>, <code>newType</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class HTTPURL_Parser {
+    // Mutable array is NOT an immutable constant!
+    public static final String[] VALID_SCHEMES = {"http"};
+    public boolean checkEmpty() { ... }
+    public List&lt;String&gt; getAsIndependentCopy() { ... }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class HttpUrlParser {
+    public static final int DEFAULT_PORT = 80;
+    public boolean isEmpty() { ... }
+    public List&lt;String&gt; asView() { ... }
+    public String[] toArray() { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Typographical conventions are strict and unambiguous; grammatical conventions are looser and should yield to well-established domain precedent rather than being followed slavishly.</li>
+            <li><strong>When NOT to use:</strong> Do not force <code>get</code> onto every non-boolean accessor when a noun reads more cleanly (<code>if (car.speed() &gt; 2 * SPEED_LIMIT)</code> beats <code>car.getSpeed()</code>) unless Beans tooling or a matching <code>setX</code> exists.</li>
+            <li><strong>How it breaks:</strong> Using <code>UPPER_SNAKE_CASE</code> on a <code>static final</code> mutable array or list misleads callers into thinking it is an immutable constant; naming a view method <code>toList</code> (instead of <code>asList</code>) misleads callers into mutating it thinking it is an independent copy.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Distinguish the exact semantic contract implied by <code>toType</code>, <code>asType</code>, and <code>typeValue</code>, and explain what qualifies a field to use <code>UPPER_SNAKE_CASE</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <ul>
+                <li><code>toType</code> (e.g., <code>toArray</code>, <code>toString</code>): converts and returns an <strong>independent object</strong> of a different type.</li>
+                <li><code>asType</code> (e.g., <code>asList</code>): returns a <strong>view</strong> backed by the receiving object.</li>
+                <li><code>typeValue</code> (e.g., <code>intValue</code>): returns a <strong>primitive</strong> with the same value as the object.</li>
+              </ul>
+              <p><code>UPPER_SNAKE_CASE</code> is reserved exclusively for <em>constant fields</em>—<code>static final</code> fields of primitive or immutable reference types (or mutable types pointing to an immutable object)—and is the only recommended place for underscores.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why does Effective Java recommend <code>HttpUrl</code> over <code>HTTPURL</code> for multi-acronym class names, and how do acronyms behave at the start of a method name?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Capitalizing only the first letter of each acronym (<code>HttpUrl</code>) keeps word boundaries visible when acronyms sit back-to-back. When an acronym starts a method or field name, the entire acronym is lowercase (e.g., <code>httpUrl</code>).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>What is the naming difference between an instantiable class like <code>PriorityQueue</code>, a utility class like <code>Collections</code>, and a capability interface like <code>Iterable</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Instantiable classes and enums use singular nouns/noun phrases; non-instantiable utility classes often use plural nouns; interfaces use nouns/noun phrases or adjectives ending in <code>-able</code>/<code>-ible</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
     <div class="footer-nav">
       <a class="btn" href="07-methods.html">&larr; Ch 8 (Methods)</a>

@@ -30,114 +30,561 @@
     <section class="hero">
       <span class="hero-tag">Chapter 12 · Items 85–90</span>
       <h1>Serialization</h1>
-      <p>Why Java's built-in binary serialization is dangerous—and how to protect invariants if legacy code forces you to use it.</p>
+      <p>Understand why Java's built-in binary serialization creates severe security and maintenance liabilities—and how to harden legacy serializable classes with custom forms, defensive <code>readObject</code>, enums, and serialization proxies.</p>
     </section>
 
-    <section class="feynman-box">
-      <h2>Feynman Mental Model: A Secret Backdoor Constructor</h2>
-      <p>Deserializing Java bytes (<code>ObjectInputStream.readObject</code>) is like letting a stranger assemble an object in memory directly from raw binary blueprints—<strong>bypassing your constructors and validation completely!</strong> Worse, attackers can craft gadget chains in untrusted bytes to execute arbitrary code.</p>
-      <p>The #1 rule: <strong>avoid Java serialization</strong> and use structured data formats like JSON or Protocol Buffers. If legacy constraints force <code>Serializable</code>, guard <code>readObject</code> like a public constructor, or use the <strong>serialization proxy pattern</strong> so only real constructors ever run.</p>
-    </section>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 85: Prefer alternatives to Java serialization</h3><a class="page-link" href="01-effective-java.pdf#page=360" target="_blank" rel="noopener">PDF p. 360</a></div>
-      <p>Java's native serialization has a massive security attack surface (deserialization vulnerabilities/gadget chains), version-compatibility headaches, and poor performance. Never deserialize untrusted data. Use cross-platform structured formats like <strong>JSON</strong> or <strong>Protocol Buffers (Protobuf)</strong> instead.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 86: Implement Serializable with great caution</h3><a class="page-link" href="01-effective-java.pdf#page=364" target="_blank" rel="noopener">PDF p. 364</a></div>
-      <p>Adding <code>implements Serializable</code> looks like one harmless line, but it permanently locks your private fields into your public serialized format, undermines encapsulation, introduces an extra hidden "constructor" (<code>readObject</code>) that can violate invariants, and increases testing burden across versions. Never implement it lightly on classes designed for inheritance.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 87: Consider using a custom serialized form</h3><a class="page-link" href="01-effective-java.pdf#page=367" target="_blank" rel="noopener">PDF p. 367</a></div>
-      <p>The default serialized form blindly walks your entire object graph (e.g., turning a doubly-linked list's nodes into a huge, stack-overflowing recursive tree!). Mark transient/derived fields <code>transient</code>, declare an explicit <code>private static final long serialVersionUID</code>, and write clean <code>writeObject</code>/<code>readObject</code> methods that serialize the <em>logical</em> data (like element count + elements).</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 88: Write readObject methods defensively</h3><a class="page-link" href="01-effective-java.pdf#page=374" target="_blank" rel="noopener">PDF p. 374</a></div>
-      <p>Treat <code>readObject</code> as another public constructor that receives raw untrusted bytes: first call <code>s.defaultReadObject()</code>, then <strong>defensively copy</strong> any mutable components (before checking invariants!), and validate every invariant throwing <code>InvalidObjectException</code> on failure. Do not invoke overridable methods inside <code>readObject</code>.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 89: For instance control, prefer enum types to readResolve</h3><a class="page-link" href="01-effective-java.pdf#page=380" target="_blank" rel="noopener">PDF p. 380</a></div>
-      <p>With standard singletons, deserialization normally creates a second fake instance! You can patch it with <code>readResolve()</code> (making all instance fields <code>transient</code> to stop forged-stream attacks), but using a single-element <code>enum</code> gives airtight instance control automatically with zero boilerplate.</p>
-    </article>
-
-    <article class="item-card">
-      <div class="item-header"><h3>Item 90: Consider serialization proxies instead of serialized instances</h3><a class="page-link" href="01-effective-java.pdf#page=384" target="_blank" rel="noopener">PDF p. 384</a></div>
-      <p>The cleanest way to write a bulletproof <code>Serializable</code> class: create a small private static nested <code>SerializationProxy</code> class that stores only the logical constructor arguments, implement <code>writeReplace()</code> on the outer class to write the proxy instead, implement <code>readResolve()</code> on the proxy to call the outer class's normal public constructor/factory, and make outer <code>readObject()</code> throw <code>InvalidObjectException</code> so forged outer streams are rejected outright.</p>
-      <pre><code>private Object writeReplace() { return new SerializationProxy(this); }
-private void readObject(ObjectInputStream s) throws InvalidObjectException {
-  throw new InvalidObjectException("Proxy required");
-}</code></pre>
-    </article>
-
-    <section class="checkpoint">
-      <h2>Feynman "Explain It Simply" Checkpoints</h2>
-      <details class="qa">
-        <summary>Why does the Serialization Proxy pattern eliminate almost every <code>readObject</code> security and invariant bug?</summary>
-        <div class="qa-answer">
-          Because the outer class refuses direct deserialization (throwing in <code>readObject</code>), and the proxy's <code>readResolve</code> reconstructs the real object through its normal public constructor or static factory—ensuring all parameter checks and defensive copies always run (Item 90).
-        </div>
-      </details>
-      <details class="qa">
-        <summary>Why is storing a doubly-linked list using Java's default serialized form a bad idea?</summary>
-        <div class="qa-answer">
-          Default serialization walks every <code>Node.next</code> and <code>Node.prev</code> pointer recursively, wasting tons of space/time and risking a <code>StackOverflowError</code> on long lists. A custom serialized form simply writes the integer size followed by each element value (Item 87).
-        </div>
-      </details>
-    </section>
-
-    <section class="section-card">
-      <div class="qa-header">
-        <h2>Active Recall Q&amp;A Drill</h2>
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Item</span>
         <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
         </div>
       </div>
+      <nav class="item-toc" aria-label="Jump to item">
+        <a href="#item-85">Item 85</a>
+        <a href="#item-86">Item 86</a>
+        <a href="#item-87">Item 87</a>
+        <a href="#item-88">Item 88</a>
+        <a href="#item-89">Item 89</a>
+        <a href="#item-90">Item 90</a>
+      </nav>
+    </div>
 
-      <details class="qa">
-        <summary>1. What is the single biggest reason to avoid Java's built-in serialization in new systems?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> Severe security vulnerabilities (deserializing untrusted byte streams can trigger remote code execution via gadget chains). Prefer JSON or Protocol Buffers (Item 85).
-        </div>
-      </details>
+    <article id="item-85" class="item-card">
+      <div class="item-header"><h3>Item 85: Prefer alternatives to Java serialization</h3><a class="page-link" href="01-effective-java.pdf#page=360" target="_blank" rel="noopener">PDF p. 360</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>ObjectInputStream.readObject</code> acts as a magic constructor able to instantiate and execute code across virtually every <code>Serializable</code> class on the entire classpath—including JDK internals and third-party libraries. Deserializing untrusted streams exposes applications to remote code execution (via gadget chains) and trivial denial-of-service deserialization bombs even when your own classes contain zero bugs.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Java serialization is like letting anyone mail you a flat-pack box containing arbitrary power tools that automatically plug themselves in and start running the moment you open the lid. Even if your own living room furniture is safe, an attacker can chain together tools already sitting in your garage (libraries on the classpath) to take over the house—or mail a tiny Russian-doll puzzle that takes until the heat death of the sun to unpack. Instead, exchange plain shipping manifests like JSON or Protocol Buffers that only carry inert data.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>In any new system, avoid Java serialization completely; use a cross-platform structured-data representation such as <strong>JSON</strong> (text, human-readable) or <strong>Protocol Buffers / protobuf</strong> (compact binary with strict schemas, or <code>pbtxt</code> for text).</li>
+            <li>Never deserialize untrusted byte streams (including untrusted RMI, JMX, or JMS traffic).</li>
+            <li>If legacy systems force Java serialization, configure Java 9+ <code>java.io.ObjectInputFilter</code> using a strict <strong>whitelist</strong> (accepting only known-safe classes, never a blacklist).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Deserializing raw untrusted bytes invites RCE &amp; DoS bombs
+try (ObjectInputStream in = new ObjectInputStream(socketStream)) {
+    Order order = (Order) in.readObject();
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Structured data representation (e.g., Protobuf / JSON)
+OrderProto.Order order = OrderProto.Order.parseFrom(socketStream);
+// Or legacy-only fallback: whitelist filter via ObjectInputFilter
+in.setObjectInputFilter(info -&gt;
+    info.serialClass() != null &amp;&amp; allowed.contains(info.serialClass())
+        ? Status.ALLOWED : Status.REJECTED);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> JSON and protobuf do not automatically serialize arbitrary cyclic object graphs; you map explicit attribute-value schemas, which adds minor DTO boilerplate in exchange for massive safety, speed, and cross-language portability.</li>
+            <li><strong>When NOT to use:</strong> Only retain Java serialization when constrained by legacy subsystems (RMI, legacy caches, or Java frameworks requiring <code>Serializable</code>), and gradually migrate away from it.</li>
+            <li><strong>How it breaks:</strong> Even a strict <code>ObjectInputFilter</code> class whitelist cannot stop a <em>deserialization bomb</em> built strictly from whitelisted JDK classes—such as 201 nested <code>HashSet</code> instances (5,744 bytes) that trigger over 2<sup>100</sup> <code>hashCode()</code> calls.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does deserializing a 5,744-byte nested <code>HashSet</code> "deserialization bomb" hang a JVM indefinitely without triggering a <code>StackOverflowError</code> or exceeding memory limits?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Check:</strong> Two <code>HashSet</code>s at each of 100 levels each hold two child <code>HashSet</code>s; the graph has only 201 objects and bounded depth (100), so memory and stack depth stay small. However, deserializing each <code>HashSet</code> recomputes element <code>hashCode()</code> recursively across both branches, causing more than 2<sup>100</sup> <code>hashCode()</code> invocations.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your team audits every <code>Serializable</code> class you wrote and proves none have bugs. Why is your app still vulnerable if it calls <code>readObject()</code> on untrusted network bytes?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because <code>readObject()</code> can instantiate <em>any</em> <code>Serializable</code> class on the classpath—including JDK and third-party library classes (like Apache Commons Collections)—allowing attackers to assemble a <em>gadget chain</em> for remote code execution.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You configure <code>ObjectInputFilter</code> to reject known dangerous gadget classes (blacklisting). Why does Effective Java strongly warn against this?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Blacklisting only blocks previously discovered threats; newly discovered gadgets remain allowed. Always prefer whitelisting (rejecting everything by default except explicitly approved classes)—and remember even whitelisting cannot stop deserialization bombs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
-      <details class="qa">
-        <summary>2. What three costs does adding <code>implements Serializable</code> impose on a class?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> (1) Decreases flexibility to change internal representation later, (2) increases likelihood of security holes and invariant bugs via <code>readObject</code>, and (3) increases testing burden across versions (Item 86).
-        </div>
-      </details>
+    <article id="item-86" class="item-card">
+      <div class="item-header"><h3>Item 86: Implement Serializable with great caution</h3><a class="page-link" href="01-effective-java.pdf#page=364" target="_blank" rel="noopener">PDF p. 364</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Adding two words—<code>implements Serializable</code>—looks effortless, yet permanently freezes your internal fields as part of your exported public API, opens a hidden backdoor constructor (<code>readObject</code>) that can violate invariants, and multiplies your cross-version compatibility testing burden across every release.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Implementing <code>Serializable</code> is like turning your restaurant's messy backstage kitchen layout into a published tourist map. Once customers memorize where every fridge and spice rack sits (the default serialized fields), you can never remodel the kitchen without breaking old maps—and worse, strangers can sneak through the back delivery door (<code>readObject</code>) without passing the front host stand (constructors).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Weigh long-term costs before adding <code>implements Serializable</code>: implement it for value classes or collection components only when frameworks require it, and avoid it on active entities (e.g., thread pools) or non-static inner classes.</li>
+            <li>Always declare an explicit <code>private static final long serialVersionUID</code> so adding a convenience method never silently changes the generated SHA-1 UID and throws <code>InvalidClassException</code>.</li>
+            <li>Avoid making classes designed for inheritance serializable (and avoid extending <code>Serializable</code> in interfaces); if a stateful extendable class must be serializable, make <code>finalize()</code> <code>final</code> and implement <code>readObjectNoData()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Extendable serializable class missing UID, final finalize, &amp; noData guard
+public abstract class BaseService implements Serializable {
+    private int state;
+    // Inner class also must NEVER implement Serializable!
+    class Helper implements Serializable { }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Omit Serializable on extendable/inner classes; or if mandatory:
+public abstract class BaseService implements Serializable {
+    private static final long serialVersionUID = 1L;
+    @Override protected final void finalize() {} // Stops finalizer attacks
+    private void readObjectNoData() throws InvalidObjectException {
+        throw new InvalidObjectException("Stream data required");
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Refusing <code>Serializable</code> on a base class designed for inheritance keeps the base clean, but forces any subclass that wants default serialization to rely on an accessible parameterless superclass constructor (or else use a serialization proxy).</li>
+            <li><strong>When NOT to use:</strong> Never implement <code>Serializable</code> on non-static inner classes—their compiler-generated synthetic enclosing references and anonymous/local class names are unspecified, leaving their serialized form ill-defined. (Static member classes may implement it.)</li>
+            <li><strong>How it breaks:</strong> Omitting <code>serialVersionUID</code> causes a compiler-computed SHA-1 hash over every member (including synthetic methods); even adding one helper method breaks deserialization of older streams with <code>InvalidClassException</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose you write a non-serializable base class <code>AbstractAsset</code> designed for inheritance, and a subclass <code>StockAsset implements Serializable</code> wants to use standard Java serialization. What constructor requirement must <code>AbstractAsset</code> satisfy?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public abstract class AbstractAsset {
+    protected AbstractAsset() { } // Accessible parameterless constructor
+}</code></pre>
+              <strong>Check:</strong> Normal deserialization of a serializable subclass whose superclass is non-serializable requires an accessible (typically <code>protected</code> or <code>public</code>) parameterless constructor on the superclass—otherwise subclasses must adopt the serialization proxy pattern (Item 90).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What is the purpose of <code>readObjectNoData()</code> in a stateful serializable class designed for inheritance?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> If a serializable superclass is later added to an existing serializable class, older streams lack data for the new superclass's fields. Without <code>readObjectNoData()</code> throwing <code>InvalidObjectException</code>, those fields silently default to zero/<code>false</code>/<code>null</code>, violating invariants.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does implementing <code>Serializable</code> undermine Item 15 ("Minimize the accessibility of classes and members") when you accept the default serialized form?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The default serialized form encodes every non-transient private and package-private instance field into the byte stream, permanently turning internal representation details into part of the class's public exported API.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
-      <details class="qa">
-        <summary>3. In <code>readObject</code>, in what order must you defensively copy vs. validate mutable fields?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> Call <code>defaultReadObject()</code>, then make defensive copies of mutable fields <em>first</em>, and only then validate invariants—preventing byte-stream reference tampering (Item 88).
-        </div>
-      </details>
+    <article id="item-87" class="item-card">
+      <div class="item-header"><h3>Item 87: Consider using a custom serialized form</h3><a class="page-link" href="01-effective-java.pdf#page=367" target="_blank" rel="noopener">PDF p. 367</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Java's default serialized form blindly encodes the entire physical object graph—including linked-list nodes, back-pointers, and hash-bucket topology. When physical layout differs from logical data, default serialization locks in throwaway internals forever, bloats payloads, wastes CPU, causes <code>StackOverflowError</code> on moderately deep lists, and corrupts hash-based invariants.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Default serialization of a doubly linked list is like shipping a bookcase by gluing every shelf, dowel, and wooden peg together onto a flatbed truck instead of packing the list of books into a neat box. Not only is the truck huge and slow, a tall bookcase snaps the crane (<code>StackOverflowError</code>). With a custom serialized form, you write down only the logical content—how many books and each title in order—and rebuild the shelves cleanly on arrival.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Accept the default serialized form <em>only</em> when physical representation mirrors logical content (e.g., <code>Name</code> with <code>lastName</code>, <code>firstName</code>, <code>middleName</code>), documenting private fields with <code>@serial</code>.</li>
+            <li>Otherwise, mark physical, derived, or JVM-specific fields <code>transient</code>, declare an explicit <code>serialVersionUID</code>, and implement custom <code>writeObject</code> (documented with <code>@serialData</code>) and <code>readObject</code> writing only the logical state.</li>
+            <li>Always call <code>s.defaultWriteObject()</code> and <code>s.defaultReadObject()</code> as the first line of <code>writeObject</code>/<code>readObject</code>—even if every field is <code>transient</code>—to preserve forward/backward compatibility.</li>
+            <li>If the class is thread-safe via synchronized methods and uses default serialization, declare <code>writeObject</code> <code>synchronized</code> following lock-ordering rules.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Default form serializes every Entry node, prev/next links, &amp; overflows stack
+public final class StringList implements Serializable {
+    private int size = 0;
+    private Entry head = null;
+    private static class Entry implements Serializable {
+        String data; Entry next; Entry previous;
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class StringList implements Serializable {
+    private static final long serialVersionUID = 93248094385L;
+    private transient int size = 0;
+    private transient Entry head = null;
 
-      <details class="qa">
-        <summary>4. How does a single-element <code>enum</code> solve the singleton deserialization problem?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> The JVM guarantees that deserializing an <code>enum</code> constant always returns the exact single enum instance without needing <code>readResolve</code> or transient field tricks (Item 89).
-        </div>
-      </details>
+    private void writeObject(ObjectOutputStream s) throws IOException {
+        s.defaultWriteObject();
+        s.writeInt(size);
+        for (Entry e = head; e != null; e = e.next)
+            s.writeObject(e.data);
+    }
+    private void readObject(ObjectInputStream s)
+            throws IOException, ClassNotFoundException {
+        s.defaultReadObject();
+        int n = s.readInt();
+        for (int i = 0; i &lt; n; i++) add((String) s.readObject());
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Writing and documenting custom <code>writeObject</code>/<code>readObject</code> takes upfront design effort, but cuts stream size/time dramatically (often 2x+ faster) and eliminates stack-depth limits.</li>
+            <li><strong>When NOT to use:</strong> Never use the default serialized form for hash tables or any structure whose invariants depend on per-JVM or per-run hash codes or memory addresses—deserialized keys will land in the wrong buckets and break lookups.</li>
+            <li><strong>How it breaks:</strong> Skipping <code>s.defaultWriteObject()</code> / <code>s.defaultReadObject()</code> when all fields are <code>transient</code> causes <code>StreamCorruptedException</code> if a future version adds a non-transient field and an older version tries to read it.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>A synchronized class uses the default serialized form, and one derived field <code>private transient int cachedHash;</code> should not be serialized. Write the thread-safe <code>writeObject</code> and explain what happens to <code>cachedHash</code> on deserialization.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>private synchronized void writeObject(ObjectOutputStream s) throws IOException {
+    s.defaultWriteObject();
+}</code></pre>
+              <strong>Check:</strong> Synchronizing <code>writeObject</code> ensures a consistent snapshot of the object. On deserialization, <code>transient</code> field <code>cachedHash</code> is initialized to <code>0</code> (the JVM default for numeric primitives)—so either recompute it in <code>readObject</code> or compute it lazily on first access.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why can serializing a 1,500-element doubly linked list with Java's default serialized form crash with a <code>StackOverflowError</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Default serialization performs a recursive traversal of the object graph along every <code>Entry.next</code>/<code>previous</code> link, exhausting the call stack on moderately long chains. Serializing count + elements iteratively removes the recursion limit completely.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You mark every field of a custom-serialized class <code>transient</code>. Why must <code>writeObject</code> and <code>readObject</code> still call <code>defaultWriteObject()</code> and <code>defaultReadObject()</code> first?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The serialization spec requires both calls so future releases can add non-transient fields while preserving forward and backward compatibility; omitting them causes older readers to fail with <code>StreamCorruptedException</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
-      <details class="qa">
-        <summary>5. In the Serialization Proxy pattern, what two methods go on the outer class and what goes on the proxy?</summary>
-        <div class="qa-answer">
-          <strong>Answer:</strong> Outer class: <code>writeReplace()</code> (returns the proxy) and a throwing <code>readObject()</code> (blocks direct deserialization). Proxy class: <code>readResolve()</code> (calls the outer class's normal constructor/factory) (Item 90).
-        </div>
-      </details>
-    </section>
+    <article id="item-88" class="item-card">
+      <div class="item-header"><h3>Item 88: Write readObject methods defensively</h3><a class="page-link" href="01-effective-java.pdf#page=374" target="_blank" rel="noopener">PDF p. 374</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>readObject</code> is effectively a public constructor that accepts an arbitrary byte stream instead of normal typed arguments. Even if a class uses a valid default serialized form and validates all constructors, an attacker can craft a bogus byte stream to create impossible states (like <code>start &gt; end</code>) or append rogue back-references to steal and mutate private internal fields.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an armored cash box whose front slot carefully checks every deposit envelope (your constructor), but whose back panel lets anyone hand-assemble a box from raw blueprints (<code>readObject</code>). Without defensive checks, someone can build a box where "minimum &gt; maximum," or worse, keep a spare string tied to the cash bundle inside (rogue stream back-reference) and yank the money out after the box is sealed. Inside <code>readObject</code>, you must copy the cash into fresh bills <em>first</em>, and only then verify the rules.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Apply the litmus test: if you would not expose a public constructor that assigns all non-transient fields directly with zero validation, you must write a defensive <code>readObject</code> (or use a serialization proxy).</li>
+            <li>Call <code>s.defaultReadObject()</code> first.</li>
+            <li><strong>Defensively copy</strong> every private mutable object reference field (making those fields non-<code>final</code> if using <code>readObject</code>, and avoiding untrusted <code>clone()</code>).</li>
+            <li>Validate all class invariants <em>after</em> defensive copying, throwing <code>InvalidObjectException</code> on failure, and never invoke overridable methods inside <code>readObject</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to MutablePeriod rogue back-reference attack!
+private void readObject(ObjectInputStream s)
+        throws IOException, ClassNotFoundException {
+    s.defaultReadObject();
+    if (start.compareTo(end) &gt; 0) // Validated WITHOUT copying!
+        throw new InvalidObjectException(start + " after " + end);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Copy mutable components FIRST, then validate invariants
+private void readObject(ObjectInputStream s)
+        throws IOException, ClassNotFoundException {
+    s.defaultReadObject();
+    start = new Date(start.getTime()); // Fields must be non-final
+    end   = new Date(end.getTime());
+    if (start.compareTo(end) &gt; 0)
+        throw new InvalidObjectException(start + " after " + end);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Defensively copying fields inside <code>readObject</code> forces you to remove the <code>final</code> modifier from those private fields, slightly weakening compile-time immutability guarantees (Item 90's serialization proxy avoids this).</li>
+            <li><strong>When NOT to use:</strong> If an entire object graph needs cross-object validation after deserialization completes, use <code>ObjectInputValidation</code>; for non-extendable classes with nontrivial invariants, prefer a serialization proxy (Item 90) instead of hand-writing defensive <code>readObject</code>.</li>
+            <li><strong>How it breaks:</strong> Calling an overridable method from <code>readObject</code> on a nonfinal class runs subclass code before the subclass's own fields have been deserialized, causing crashes or corrupted state.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose <code>Period</code> has non-final fields <code>private Date start;</code> and <code>private Date end;</code> where <code>start &lt;= end</code> and neither may be <code>null</code>. Write the defensive <code>readObject</code> method.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>private void readObject(ObjectInputStream s)
+        throws IOException, ClassNotFoundException {
+    s.defaultReadObject();
+    if (start == null || end == null)
+        throw new InvalidObjectException("Null date");
+    start = new Date(start.getTime());
+    end   = new Date(end.getTime());
+    if (start.compareTo(end) &gt; 0)
+        throw new InvalidObjectException(start + " after " + end);
+}</code></pre>
+              <strong>Check:</strong> Null-checks, defensively copies <code>start</code> and <code>end</code> using <code>new Date(d.getTime())</code> (not <code>clone()</code>) before ordering validation, and throws <code>InvalidObjectException</code> on invalid streams.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>MutablePeriod</code>, the byte stream passes <code>start.compareTo(end) &gt; 0</code> validation cleanly, yet the attacker mutates <code>Period</code> right afterward. How?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The attacker appended extra stream back-references pointing to the internal <code>Date</code> objects of <code>Period</code> and read them directly from <code>ObjectInputStream</code>. Without defensive copying inside <code>readObject</code>, the attacker holds live mutable pointers to <code>Period</code>'s private fields.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why must defensive copying in <code>readObject</code> happen <em>before</em> invariant checks, and why must you avoid <code>start.clone()</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Checking before copying leaves a window (TOCTOU) or allows a crafted malicious subclass of <code>Date</code> in the stream to lie during validation or return a controllable object from <code>clone()</code>. Constructing fresh <code>new Date(start.getTime())</code> copies first eliminates both risks.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-89" class="item-card">
+      <div class="item-header"><h3>Item 89: For instance control, prefer enum types to readResolve</h3><a class="page-link" href="01-effective-java.pdf#page=380" target="_blank" rel="noopener">PDF p. 380</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Adding <code>implements Serializable</code> to an instance-controlled class (such as a singleton) silently destroys the single-instance guarantee because every <code>readObject</code> call allocates a brand-new instance. Relying on <code>readResolve()</code> to swap in the canonical instance is surprisingly fragile: any non-transient object-reference field lets an attacker steal the temporary pre-resolved instance during deserialization.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Using <code>readResolve()</code> on a regular class is like letting a photocopy machine print a fake Elvis impersonator and then hoping a bouncer swaps him for the real Elvis at the exit door. If the impersonator is carrying a suitcase (a non-transient reference field) with a spy hidden inside, the spy pops out mid-deserialization and snaps a selfie with the fake Elvis before the bouncer arrives. Declaring Elvis as a single-element <code>enum</code> tells the JVM itself never to print a duplicate in the first place.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Whenever instances are known at compile time (like singletons or typesafe enums), implement instance control as an <code>enum</code>—the JVM gives an ironclad deserialization and reflection guarantee with zero boilerplate.</li>
+            <li>Only fall back to <code>readResolve()</code> when instances are not known at compile time.</li>
+            <li>When using <code>readResolve()</code> for instance control, mark <strong>every</strong> instance field with an object reference type <code>transient</code> (or primitive), and set accessibility carefully on nonfinal classes.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to ElvisStealer attack: non-transient reference field!
+public class Elvis implements Serializable {
+    public static final Elvis INSTANCE = new Elvis();
+    private String[] favoriteSongs = { "Hound Dog" };
+    private Object readResolve() { return INSTANCE; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Ironclad instance control even with non-transient fields
+public enum Elvis {
+    INSTANCE;
+    private final String[] favoriteSongs = { "Hound Dog" };
+    public void printFavorites() {
+        System.out.println(Arrays.toString(favoriteSongs));
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> An <code>enum</code> cannot extend a custom superclass other than <code>java.lang.Enum</code> (though it can implement any interfaces).</li>
+            <li><strong>When NOT to use:</strong> If your instance-controlled class creates its canonical instances dynamically at runtime (not known at compile time), an <code>enum</code> cannot represent them—you must use <code>readResolve()</code> with all object-reference fields marked <code>transient</code>.</li>
+            <li><strong>How it breaks:</strong> On a nonfinal class, a <code>private readResolve()</code> does not apply to subclasses, while a <code>protected</code>/<code>public</code> <code>readResolve()</code> not overridden by a subclass returns a superclass instance—triggering a <code>ClassCastException</code> when assigned to a subclass variable.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Convert a serializable <code>SettingsManager</code> singleton with a non-transient <code>Map&lt;String, String&gt; defaults</code> field into the safest possible instance-controlled implementation.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public enum SettingsManager {
+    INSTANCE;
+
+    private final Map&lt;String, String&gt; defaults = Map.of("timeoutMs", "1000");
+
+    public String getDefault(String key) {
+        return defaults.get(key);
+    }
+}</code></pre>
+              <strong>Check:</strong> Converting to a single-element <code>enum</code> makes instance control airtight without needing <code>transient</code> hacks or <code>readResolve()</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does the <code>ElvisStealer</code> attack defeat a singleton that defines <code>private Object readResolve() { return INSTANCE; }</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> If the singleton has a non-transient object-reference field, an attacker replaces that field in the byte stream with a stealer object holding a back-reference to the singleton. Because fields are deserialized before the enclosing singleton's <code>readResolve()</code> runs, the stealer's own <code>readResolve()</code> saves a static reference to the unresolved singleton impersonator.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You place a <code>protected Object readResolve()</code> on a nonfinal class, and a serializable subclass forgets to override it. What happens when a serialized subclass instance is deserialized?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The superclass's <code>readResolve()</code> executes and returns a superclass instance instead of the subclass instance, causing a <code>ClassCastException</code> when the caller expects the subclass type.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="item-90" class="item-card">
+      <div class="item-header"><h3>Item 90: Consider serialization proxies instead of serialized instances</h3><a class="page-link" href="01-effective-java.pdf#page=384" target="_blank" rel="noopener">PDF p. 384</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Hardening <code>readObject</code> directly with defensive copying and invariant checks is error-prone and forces you to drop <code>final</code> from private fields, sacrificing true immutability. The serialization proxy pattern eliminates extralinguistic object construction altogether by routing deserialization straight through your normal public constructor or static factory.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Instead of mailing a fully assembled luxury watch through the post where someone might tamper with the gears in transit, you mail a sealed claim ticket (<code>SerializationProxy</code>) listing the watch's exact model and serial parameters. When the ticket arrives, the factory's front desk refuses any direct watch shipments (<code>readObject</code> throws) and builds a brand-new watch through the normal assembly line (<code>readResolve</code> calling the public constructor)—guaranteeing every quality check runs and even letting the factory upgrade the internal implementation.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Create a <code>private static class SerializationProxy implements Serializable</code> with an explicit <code>serialVersionUID</code> whose fields capture the enclosing class's logical state via a constructor taking the enclosing class.</li>
+            <li>On the enclosing class, add <code>private Object writeReplace() { return new SerializationProxy(this); }</code> so serialization emits the proxy instead of the outer instance.</li>
+            <li>On the enclosing class, add <code>private void readObject(ObjectInputStream s) throws InvalidObjectException</code> that unconditionally throws, blocking forged outer byte streams.</li>
+            <li>On <code>SerializationProxy</code>, add <code>private Object readResolve()</code> that constructs and returns the enclosing object via its normal public constructor or static factory.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Forced to make fields non-final &amp; hand-verify invariants in readObject
+public final class Period implements Serializable {
+    private Date start; // Can't be final if readObject defensively copies!
+    private Date end;
+    private void readObject(ObjectInputStream s) { /* fragile */ }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class Period implements Serializable {
+    private final Date start, end; // Truly final &amp; immutable!
+    private Object writeReplace() { return new SerializationProxy(this); }
+    private void readObject(ObjectInputStream s) throws InvalidObjectException {
+        throw new InvalidObjectException("Proxy required");
+    }
+    private static class SerializationProxy implements Serializable {
+        private static final long serialVersionUID = 234098243823485285L;
+        private final Date start, end;
+        SerializationProxy(Period p) { this.start = p.start; this.end = p.end; }
+        private Object readResolve() { return new Period(start, end); }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Serialization proxies carry a modest CPU overhead (~14% slower on <code>Period</code> than defensive copying in <code>readObject</code>), in exchange for ironclad invariant safety, <code>final</code> fields, and the power to deserialize as a different subclass (like <code>EnumSet</code> switching from <code>RegularEnumSet</code> to <code>JumboEnumSet</code>).</li>
+            <li><strong>When NOT to use:</strong> Incompatible with classes designed to be extended by clients (Item 19), and incompatible with classes containing circular object graphs where methods are invoked on the object inside <code>readResolve</code>.</li>
+            <li><strong>How it breaks:</strong> Invoking a method on a circularly referenced object inside its proxy's <code>readResolve()</code> throws <code>ClassCastException</code> because the object hasn't replaced its proxy yet—and forgetting the throwing <code>readObject()</code> on the outer class leaves the door open to forged non-proxy byte streams.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Implement the full Serialization Proxy pattern for an immutable class <code>Range(int low, int high)</code> (invariant: <code>low &lt;= high</code>) that has a static factory <code>Range.of(int low, int high)</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public final class Range implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final int low, high;
+
+    private Range(int low, int high) {
+        if (low &gt; high) throw new IllegalArgumentException(low + " &gt; " + high);
+        this.low = low;
+        this.high = high;
+    }
+
+    public static Range of(int low, int high) { return new Range(low, high); }
+
+    private Object writeReplace() { return new SerializationProxy(this); }
+
+    private void readObject(ObjectInputStream s) throws InvalidObjectException {
+        throw new InvalidObjectException("Proxy required");
+    }
+
+    private static class SerializationProxy implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final int low, high;
+        SerializationProxy(Range r) { this.low = r.low; this.high = r.high; }
+        private Object readResolve() { return Range.of(low, high); }
+    }
+}</code></pre>
+              <strong>Check:</strong> Enclosing <code>Range</code> keeps <code>final</code> fields, blocks direct deserialization in <code>readObject</code>, and reconstructs via <code>Range.of(low, high)</code> in <code>SerializationProxy.readResolve()</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You serialize an <code>EnumSet</code> when its enum has 60 constants (backed by <code>RegularEnumSet</code>), later add 5 enum constants (total 65), and deserialize it. How does <code>EnumSet</code> seamlessly become a <code>JumboEnumSet</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>EnumSet</code> uses a <code>SerializationProxy</code> storing <code>elementType</code> and <code>elements</code>. Upon deserialization, <code>readResolve()</code> calls <code>EnumSet.noneOf(elementType)</code>—which inspects the current 65-element enum and automatically returns a <code>JumboEnumSet</code>!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In a class using the Serialization Proxy pattern, why must the outer class STILL implement <code>private void readObject(ObjectInputStream s)</code> to throw <code>InvalidObjectException</code> even though <code>writeReplace()</code> only ever writes proxies?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> An attacker doesn't have to use your <code>writeReplace()</code>—they can hand-craft a malicious byte stream encoded directly as the outer class to bypass the proxy and violate invariants unless outer <code>readObject()</code> rejects it outright.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
 
     <div class="footer-nav">
       <a class="btn" href="10-concurrency.html">&larr; Ch 11 (Concurrency)</a>
-      <a class="btn" href="index.html">Effective Java Hub</a>
-      <a class="btn btn-primary" href="../../index.html">Back to Roadmap &rarr;</a>
+      <a class="btn" href="../../index.html">Roadmap</a>
+      <a class="btn btn-primary" href="index.html">Effective Java Hub &rarr;</a>
     </div>
   </main>
 
