@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 25: Layers and Boundaries — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 25</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=219" target="_blank" rel="noopener">Open PDF (p. 219)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch25">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 25 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch25" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 25: Layers and Boundaries</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=219" target="_blank" rel="noopener">PDF p. 219</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>It is tempting to assume every system has just three components: UI, Business Rules, and Database. In real systems, every independent axis of change reveals another potential architectural boundary—yet implementing all possible boundaries upfront creates crippling over-engineering, while ignoring needed boundaries makes retrofitting them painfully expensive later. Using the 1972 text game <em>Hunt the Wumpus</em> as a proxy, Chapter 25 explains how boundaries multiply into branching data streams and how architects balance <strong>YAGNI</strong> against future splitting costs.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine a river delta flowing in reverse: raw user keystrokes and persistence reads flow into streams (<strong>TextDelivery</strong> &rarr; <strong>Language</strong> &rarr; <strong>GameRules</strong>, and <strong>DataStorage</strong> &rarr; <strong>GameRules</strong>), while source code arrows point strictly <em>upstream</em> toward the highest-level rules (Page-Jones's "Central Transform"). Even in tiny <em>Hunt the Wumpus</em>, human language (English vs. Spanish) and transport channel (shell vs. SMS vs. chat) change independently, and even <code>GameRules</code> splits into <code>MoveManagement</code> (cavern mechanics) and <code>PlayerManagement</code> (health/win-lose rules). An architect does not pave every conceivable road on day one—you watch traffic and pour concrete right at the <strong>inflection point</strong> where not having a boundary starts costing more than building it.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Identify independent axes of change:</strong> In <em>Hunt the Wumpus</em>, separate <code>GameRules</code> from <code>Language</code> (English/Spanish), <code>Language</code> from <code>TextDelivery</code> (console/SMS/chat), <code>GameRules</code> from <code>DataStorage</code> (RAM/flash/cloud), and add a <code>Network</code> stream for multiplayer.</li>
+            <li><strong>Upstream component owns the API:</strong> <code>GameRules</code> defines the polymorphic boundary interfaces that <code>Language</code> implements; <code>Language</code> defines the interfaces that <code>TextDelivery</code> implements. Source dependencies always point up toward higher policy.</li>
+            <li><strong>Split core policies when levels diverge:</strong> Inside <code>GameRules</code>, lower-level map mechanics (<code>MoveManagement</code> firing events like <code>FoundFood</code> or <code>FellInPit</code>) can be separated from higher-level player state/win-lose rules (<code>PlayerManagement</code>)—even across a microservice boundary in an MMO version.</li>
+            <li><strong>Monitor the inflection point continuously:</strong> Watch as the system evolves for the first inkling of friction from a missing boundary, then implement a partial or full boundary when the cost of ignoring exceeds the cost of implementing.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Either: zero boundaries (tangles English, System.out, &amp; map logic)
+public class WumpusGame {
+  public void moveEast() {
+    if (pitAt(x + 1, y)) {
+      health -= 10;
+      System.out.println("You fell into a pit!"); // Locked to console + English!
+    }
+  }
+}
+// Or: premature 7-module microservice split for a 200-line single-player game.</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Upstream GameRules owns its language-independent output API
+package com.wumpus.rules;
+
+public interface GameEvents { // Owned by MoveManagement / GameRules
+  void onFellInPit();
+  void onFoundFood();
+}
+
+// Language component implements GameEvents &amp; owns TextDelivery API
+package com.wumpus.lang;
+import com.wumpus.rules.GameEvents;
+
+public interface TextDelivery { void send(String localizedText); }
+
+public final class EnglishLanguage implements GameEvents {
+  private final TextDelivery delivery;
+  public EnglishLanguage(TextDelivery delivery) { this.delivery = delivery; }
+  @Override public void onFellInPit() { delivery.send("You fell into a pit!"); }
+  @Override public void onFoundFood() { delivery.send("You found rations."); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Over-engineering vs. Under-engineering:</strong> Martin explicitly notes that over-engineering (implementing every theoretical boundary on day one, e.g., full Clean Architecture for a 200-line game) is often worse than under-engineering—yet ignoring true boundaries leaves you facing high costs and risks to retrofit them later, even with strong test suites and refactoring.</li>
+            <li><strong>Not a one-time decision:</strong> Boundary placement cannot be solved purely upfront; it requires continuous observation as requirements evolve.</li>
+            <li><strong>How it breaks:</strong> Letting the downstream implementer (e.g., <code>EnglishLanguage</code> or <code>SmsDelivery</code>) define the interface names/types forces upstream <code>GameRules</code> to depend on low-level delivery concepts, inverting the dependency arrows in the wrong direction.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, in the <em>Hunt the Wumpus</em> hierarchy (<code>TextDelivery</code> &rarr; <code>Language</code> &rarr; <code>GameRules</code>), who defines and owns the polymorphic Boundary interfaces between <code>GameRules</code> and <code>Language</code>, and why is data flow opposite to the dependency arrows?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>The upstream user (<code>GameRules</code>) defines and owns the API</strong>, and <code>Language</code> (English, Spanish) implements it. User input data flows upward (<code>TextDelivery &rarr; Language &rarr; GameRules</code>) and output flows downward (<code>GameRules &rarr; Language &rarr; TextDelivery</code>), while <strong>source code dependencies always point upward</strong> toward higher-level policy (<code>TextDelivery &rarr; Language &rarr; GameRules</code>).
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A startup is building an MVP of a single-player puzzle app that currently only supports English in one web browser. Should you build separate <code>Language</code>, <code>TextDelivery</code>, and <code>PlayerManagement</code> microservice boundaries on day 1?</summary>
+            <div class="qa-answer">
+              <strong>No.</strong> Apply YAGNI wisely: over-engineering is often worse than under-engineering. Keep clean code organization (or lightweight partial boundaries where friction looks likely), and watch for the <strong>inflection point</strong> where the cost of ignoring a boundary exceeds the cost of implementing it.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Inside <code>Hunt the Wumpus</code>, why might <code>GameRules</code> itself split into <code>MoveManagement</code> and <code>PlayerManagement</code>, and which component sits at the higher architectural level?</summary>
+            <div class="qa-answer">
+              <code>PlayerManagement</code> sits at the <strong>higher level</strong> because it governs player health, event costs/benefits (e.g., reacting to <code>FoundFood</code> or <code>FellInPit</code>), and win/lose state, whereas <code>MoveManagement</code> handles lower-level cavern map mechanics. In a massive multiplayer edition, <code>MoveManagement</code> can run locally while <code>PlayerManagement</code> lives behind a server microservice boundary.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-24.html">&larr; Ch 24</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-26.html">Next: Ch 26 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

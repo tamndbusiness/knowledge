@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>8.5: Parallelizing Recursive Algorithms — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../08-applying-thread-pools.html">Ch 8</a>
+        <span>/</span>
+        <strong>8.5</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=128" target="_blank" rel="noopener">Open PDF (p. 128)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-8-5">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Applying Thread Pools &middot; Concept 37 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-8-5" class="item-card">
+      <div class="item-header">
+        <h3>8.5: Parallelizing Recursive Algorithms</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=128" target="_blank" rel="noopener">PDF p. 128</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Sequential loops and recursive tree/graph traversals leave multiple CPU cores idle whenever each iteration or subtree computation is independent and expensive enough to outweigh task-submission overhead. Moreover, deep sequential recursion (DFS) can overflow the call stack, whereas offloading child evaluations to an <code>Executor</code>'s work queue turns DFS into a stack-safe parallel BFS—provided you solve coordination, deduplication, and "no solution exists" termination.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Solving a giant maze alone (sequential DFS) means walking down one corridor at a time while leaving breadcrumbs on your call stack—and if the maze is 50,000 steps deep, you drop from exhaustion (<code>StackOverflowError</code>). Parallel search with <code>ConcurrentPuzzleSolver</code> puts a shared whiteboard at the entrance (<code>ConcurrentHashMap</code> with <code>putIfAbsent</code> so two explorers never search the same room twice), a bell in the lobby (<code>ValueLatch</code> backed by <code>CountDownLatch(1)</code> so the first finder rings it once and halts everyone), and a head-counter at the door (<code>AtomicInteger taskCount</code> in <code>PuzzleSolver</code> so if the last explorer returns empty-handed, the waiting caller doesn't sit in the lobby forever).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Parallelizing loops &amp; tail recursion:</strong> When loop iterations or tree nodes (<code>parallelRecursive</code>, Listing 8.11) are independent, submit <code>n.compute()</code> tasks to an <code>Executor</code> into a thread-safe collection (e.g., <code>ConcurrentLinkedQueue</code>); if you must wait for all results, bound a local <code>ExecutorService</code> with <code>shutdown()</code> + <code>awaitTermination(Long.MAX_VALUE, SECONDS)</code> (Listing 8.12).</li>
+            <li><strong>Concurrent puzzle/search framework (Listings 8.13–8.18):</strong> Store immutable search states in <code>@Immutable Node&lt;P, M&gt;</code>; deduplicate visited positions atomically via <code>seen.putIfAbsent(pos, true) != null</code> on a <code>ConcurrentMap</code>.</li>
+            <li><strong>First-winner latch (<code>ValueLatch</code>):</strong> Combine a <code>CountDownLatch(1)</code> with synchronized check-and-set so only the first solution sets <code>value</code> and releases <code>solve()</code>; set the pool's rejected execution handler to <code>DiscardPolicy</code> so after <code>solve()</code> calls <code>exec.shutdown()</code> in <code>finally</code>, in-flight tasks spawning child moves fail silently without throwing <code>RejectedExecutionException</code>.</li>
+            <li><strong>Zero-solution termination (<code>PuzzleSolver</code>):</strong> Track active tasks with an <code>AtomicInteger taskCount</code> incremented in <code>CountingSolverTask</code>'s constructor and decremented in <code>finally</code>; when <code>taskCount.decrementAndGet() == 0</code>, call <code>solution.setValue(null)</code> so <code>solve()</code> unblocks and returns <code>null</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Check-then-act race on HashSet + no active-task count:
+// threads re-explore positions and hang forever if unsolvable
+if (!seen.contains(pos)) {
+  seen.add(pos); // non-atomic race!
+  // If no goal exists, solution.getValue() blocks forever!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Atomic putIfAbsent + ValueLatch + CountingSolverTask
+if (solution.isSet() || seen.putIfAbsent(pos, true) != null)
+  return;
+if (puzzle.isGoal(pos))
+  solution.setValue(this);
+else
+  for (M m : puzzle.legalMoves(pos))
+    exec.execute(newTask(puzzle.move(pos, m), m, this));
+// In CountingSolverTask.run() finally:
+if (taskCount.decrementAndGet() == 0)
+  solution.setValue(null);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Moving search state from the call stack (DFS) to the thread pool's work queue (BFS) avoids <code>StackOverflowError</code>, but trades stack limits for heap memory limits—<code>seen</code> and queued <code>SolverTask</code>s can exhaust heap if the search space is huge.</li>
+            <li><strong>When NOT to parallelize a loop or recursion:</strong> When per-element work is trivial (say, summing integers in memory) so task-creation/queuing overhead dwarfs computation, or when iterations/subtrees depend on prior results (non-tail recursion without join/fork structure).</li>
+            <li><strong>How it breaks:</strong> Using a bounded pool where tasks block on child tasks still causes thread starvation deadlock (<code>parallelRecursive</code> avoids blocking inside tasks by letting the outer caller call <code>awaitTermination</code>); forgetting <code>DiscardPolicy</code> on <code>ConcurrentPuzzleSolver</code> causes noisy <code>RejectedExecutionException</code>s after the first solution calls <code>exec.shutdown()</code>; and omitting <code>taskCount</code> deadlocks forever when a puzzle has no solution.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>PuzzleSolver</code> (Listing 8.18), why is <code>taskCount.incrementAndGet()</code> placed in <code>CountingSolverTask</code>'s <em>constructor</em> rather than at the start of <code>run()</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              If <code>taskCount</code> were incremented inside <code>run()</code>, a parent task could submit child tasks and reach its own <code>finally</code> block—decrementing <code>taskCount</code> to <code>0</code> and prematurely declaring "no solution" (<code>solution.setValue(null)</code>)—<em>before</em> the executor thread started running any of those queued child tasks! Incrementing in the constructor guarantees the count reflects every queued child task before the parent finishes.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You run <code>ConcurrentPuzzleSolver</code> with a fixed pool configured with the default <code>AbortPolicy</code> instead of <code>DiscardPolicy</code>. The first thread finds the goal and returns, triggering <code>exec.shutdown()</code> in <code>finally</code>. What happens to remaining worker threads?</summary>
+            <div class="qa-answer">
+              Worker threads still running <code>SolverTask.run()</code> that haven't noticed <code>solution.isSet()</code> yet will call <code>exec.execute(...)</code> after <code>exec.shutdown()</code>, throwing unhandled <code>RejectedExecutionException</code>s. Setting <code>DiscardPolicy</code> (or checking/catching) lets them fail silently until the pool drains.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Can <code>ConcurrentPuzzleSolver</code> still deadlock if a worker thread calls <code>exec.execute()</code> on a bounded queue, or run out of memory? Compare its failure mode to <code>SequentialPuzzleSolver</code>.</summary>
+            <div class="qa-answer">
+              Because <code>SolverTask</code> does not block waiting for child tasks, it won't suffer thread starvation deadlock unless a caller-throttling policy blocks submission; however, because concurrent execution effectively performs a breadth-first search using the work queue and <code>seen</code> map, it trades <code>SequentialPuzzleSolver</code>'s stack-size limit (DFS) for heap-memory exhaustion if the state space is huge.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-8-4.html">&larr; Section 8.4</a>
+      <a class="btn" href="../08-applying-thread-pools.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="sec-9-1.html">Next: Section 9.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

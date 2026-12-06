@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2.6 User Operations &amp; Multi-Level Undo (Command) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../02-case-study-lexi.html">Ch 2</a>
+        <span>/</span>
+        <strong>2.6</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=78" target="_blank" rel="noopener">Open PDF (p. 78)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-2-6">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Case Study: Designing a Document Editor (Lexi) &middot; Concept 11 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-2-6" class="item-card">
+      <div class="item-header">
+        <h3>2.6 User Operations &amp; Multi-Level Undo (Command)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=78" target="_blank" rel="noopener">PDF p. 78</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Users trigger Lexi actions—opening files, cutting text, changing fonts, turning pages, quitting—from pull-down <code>MenuItem</code>s, toolbar buttons, and keyboard shortcuts, while the actual implementations live scattered across document and window classes. Subclassing <code>MenuItem</code> and <code>Button</code> for every operation explodes into <code>widgets &times; requests</code> classes and locks actions to specific UI controls. Even parameterizing widgets with plain functions/lambdas fails because functions cannot easily carry per-invocation undo state, support <code>unexecute()</code>, or be extended/reused across an unlimited undo/redo history.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a restaurant order ticket: the waiter (<code>MenuItem</code> or <code>Button</code>) doesn't cook the meal—they just fill out a standardized ticket (<code>Command</code>) and ring the bell (<code>execute()</code>). Better yet, each ticket can record what the table looked like beforehand so a kitchen mistake can be reversed (<code>unexecute()</code>), and a stack of past tickets with a sliding "present" bookmark acts like a time machine: stepping left undoes actions, stepping right redoes them, while non-reversible tickets like "Quit" or no-op font changes never enter the undo timeline.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>Command</code> Interface:</strong> Declares <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code> (returning <code>false</code> for non-undoable actions like <code>SaveCommand</code>/<code>QuitCommand</code> or spurious no-ops like setting text to the font it already has).</li>
+            <li><strong>UI Parameterization:</strong> Widgets such as <code>MenuItem</code> and <code>Button</code> store a <code>Command</code> object; on click, the widget simply invokes <code>command.execute()</code> without knowing what the command modifies.</li>
+            <li><strong>State Capture for Undo:</strong> Stateful commands like <code>FontCommand</code> record the target text range and original fonts during <code>execute()</code> so <code>unexecute()</code> can restore them accurately.</li>
+            <li><strong><code>CommandHistory</code> Timeline:</strong> Maintains an ordered list of executed commands with a <code>present</code> index. <strong>Undo</strong> calls <code>unexecute()</code> on the command left of <code>present</code> and shifts <code>present</code> left; <strong>Redo</strong> calls <code>execute()</code> on the command right of <code>present</code> and shifts <code>present</code> right.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Subclassing UI controls per action couples UI to domain logic
+// and provides no uniform way to track multi-level undo/redo.
+public class PasteMenuItem extends MenuItem {
+  @Override public void clicked() { document.paste(clipboard); }
+}
+public class PasteToolbarButton extends Button {
+  @Override public void clicked() { document.paste(clipboard); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Command pattern + CommandHistory with 'present' cursor
+public interface Command {
+  void execute();
+  default void unexecute() {}
+  default boolean isReversible() { return false; }
+}
+public class FontCommand implements Command {
+  private final TextRange range;
+  private final Font newFont;
+  private Map&lt;Glyph, Font&gt; previousFonts;
+  public FontCommand(TextRange range, Font newFont) {
+    this.range = range; this.newFont = newFont;
+  }
+  @Override public void execute() {
+    previousFonts = range.snapshotFonts();
+    range.applyFont(newFont);
+  }
+  @Override public void unexecute() { range.restoreFonts(previousFonts); }
+  @Override public boolean isReversible() {
+    return previousFonts != null &amp;&amp; !previousFonts.values().stream().allMatch(newFont::equals);
+  }
+}
+public class CommandHistory {
+  private final List&lt;Command&gt; history = new ArrayList&lt;&gt;();
+  private int present = 0; // points right after the most recent executed command
+  public void perform(Command cmd) {
+    cmd.execute();
+    if (cmd.isReversible()) {
+      history.subList(present, history.size()).clear(); // discard stale redo branch
+      history.add(cmd);
+      present++;
+    }
+  }
+  public void undo() { if (present &gt; 0) history.get(--present).unexecute(); }
+  public void redo() { if (present &lt; history.size()) history.get(present++).execute(); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Three Reasons Plain Functions/Lambdas Fall Short (GoF p. 80):</strong> A bare callback function (1) doesn't support undo/redo, (2) struggles to hold execution/undo state cleanly across invocations, and (3) cannot easily be subclassed or extended for reuse.</li>
+            <li><strong>Spurious Undo Noise:</strong> Without <code>isReversible()</code>, repeating a no-op command (changing bold text to bold again) forces the user to press Undo multiple times before anything visibly changes.</li>
+            <li><strong>Unbounded History &amp; Stale Redo Branch:</strong> Forgetting to truncate commands to the right of <code>present</code> when a new command executes after an Undo corrupts history; similarly, huge document edits may need a Memento or bounded history cap.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Name the <strong>three operations</strong> on Lexi's <code>Command</code> interface, and trace what happens to the <code>present</code> cursor in <code>CommandHistory</code> during Undo followed by Redo.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Operations:</strong> <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code>.<br>
+              <strong>Cursor trace:</strong> On <em>Undo</em>, call <code>unexecute()</code> on the command immediately to the left of <code>present</code> and move <code>present</code> one slot left. On <em>Redo</em>, call <code>execute()</code> on the command immediately to the right of <code>present</code> and advance <code>present</code> one slot right.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate suggests replacing Lexi's <code>Command</code> hierarchy with <code>Runnable</code> lambdas passed to <code>MenuItem</code>. What three GoF objections from Section 2.7 apply?</summary>
+            <div class="qa-answer">
+              (1) A <code>Runnable</code> doesn't address undo/redo (<code>unexecute()</code>), (2) it is awkward for associating mutable undo state (like affected range + prior fonts), and (3) functions/lambdas cannot be extended or reused via inheritance like command classes.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A user selects Arial text, clicks "Set Font: Arial" three times, and then hits Undo once. What happens if <code>FontCommand.isReversible()</code> always returns <code>true</code>?</summary>
+            <div class="qa-answer">
+              Three spurious no-op commands enter <code>CommandHistory</code>, forcing the user to hit Undo three extra times before undoing the last meaningful edit. <code>isReversible()</code> should evaluate runtime criteria and return <code>false</code> when the command had no net effect.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-2-5.html">&larr; 2.5</a>
+      <a class="btn" href="../02-case-study-lexi.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="gof-2-7.html">Next: 2.7 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

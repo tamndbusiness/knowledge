@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>16.2: Publication — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../16-java-memory-model.html">Ch 16</a>
+        <span>/</span>
+        <strong>16.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=227" target="_blank" rel="noopener">Open PDF (p. 227)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-16-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 16: The Java Memory Model &middot; Concept 72 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-16-2" class="item-card">
+      <div class="item-header">
+        <h3>16.2: Publication</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=227" target="_blank" rel="noopener">PDF p. 227</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Creating an object writes its fields, and publishing a reference writes a pointer to that object. Without a happens-before relationship between publication and consumption, the consumer can see the up-to-date object reference <em>reordered ahead of</em> the field writes—observing a partially constructed object in an invalid state. Safe publication, safe initialization idioms, and <code>final</code>-field initialization safety give precise rules to prevent half-built objects from leaking across threads.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Unsafe publication is like hanging an "OPEN" sign on a restaurant door while the kitchen furniture is still on the delivery truck: customers who walk in see the restaurant exists (non-null reference), yet find empty tables and unpainted walls (default zero/null fields). Safe publication (<code>synchronized</code>, <code>volatile</code>, static initializer, or <code>BlockingQueue</code>) ensures the "OPEN" sign only appears after the kitchen is fully stocked. Even better, <strong>initialization safety</strong> for <code>final</code> fields is a special JMM guarantee that freezes everything reachable through <code>final</code> fields at constructor exit—like shrink-wrapping a pre-built sealed box before it leaves the factory.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Unsafe lazy initialization (Listing 16.3):</strong> Checking <code>if (resource == null) resource = new Resource();</code> without synchronization is doubly broken: it races to construct multiple instances <em>and</em> publishes <code>resource</code> via a data race so another thread can observe default/stale fields inside <code>Resource</code>.</li>
+            <li><strong>Safe lazy &amp; eager initialization (Listings 16.4–16.6):</strong>
+              <ul>
+                <li><em>Synchronized accessor:</em> <code>public synchronized static Resource getInstance()</code>—simple and fast enough under modern uncontended synchronization.</li>
+                <li><em>Eager initialization:</em> <code>private static Resource resource = new Resource();</code>—JVM acquires a class-initialization lock [JLS 12.4.2] guaranteeing visibility of as-constructed state to all threads.</li>
+                <li><em>Lazy initialization holder class idiom:</em> <code>private static class ResourceHolder { public static Resource resource = new Resource(); }</code>—combines deferred loading [JLS 12.4.1] with zero synchronization cost on <code>getResource()</code>.</li>
+              </ul>
+            </li>
+            <li><strong>Double-checked locking (DCL, Listing 16.7):</strong> Pre-Java-5 DCL failed because reading non-volatile <code>resource</code> outside <code>synchronized</code> could observe a non-null reference to a partially constructed object. In Java 5.0+, making <code>resource</code> <code>volatile</code> fixes DCL (via volatile write&rarr;read happens-before), though the holder class idiom is cleaner for static singletons.</li>
+            <li><strong>Initialization safety for <code>final</code> fields (<code>SafeStates</code>, Listing 16.8):</strong> For properly constructed objects (no <code>this</code> escape during construction), all threads see the constructor-assigned values of <code>final</code> fields—and any variables reachable <em>only</em> through those <code>final</code> fields (e.g., entries populated in a <code>final HashMap</code> inside the constructor)—even if published via a data race!</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Double-checked locking anti-pattern (Listing 16.7)
+// WITHOUT volatile, another thread can see non-null resource
+// whose fields are still uninitialized (0 / null)!
+private static Resource resource;
+public static Resource getInstance() {
+    if (resource == null) {
+        synchronized (DoubleCheckedLocking.class) {
+            if (resource == null)
+                resource = new Resource();
+        }
+    }
+    return resource;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Lazy initialization holder class idiom (Listing 16.6)
+@ThreadSafe
+public class ResourceFactory {
+    private static class ResourceHolder {
+        public static Resource resource = new Resource();
+    }
+    public static Resource getResource() {
+        return ResourceHolder.resource;
+    }
+}
+// Or for instance-level DCL (Java 5+): private volatile Resource resource;</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Static/holder-class initialization is zero-overhead on reads, whereas <code>volatile</code> DCL adds a cheap volatile read (only slightly costlier than a plain read on modern CPUs) and more complex control flow—only needed for lazy <em>instance</em> fields where a static holder class cannot be used.</li>
+            <li><strong>When NOT to use DCL:</strong> Never use DCL for static singletons (use the holder class idiom) or without <code>volatile</code> (broken).</li>
+            <li><strong>How <code>SafeStates</code> breaks:</strong> Initialization safety vanishes if (1) <code>states</code> is non-<code>final</code>, (2) any method mutates <code>states</code> after construction, (3) there are additional non-<code>final</code> fields, or (4) <code>this</code> escapes during construction. Also, static-initializer visibility covers only the <em>as-constructed</em> state—subsequent mutations still need synchronization.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why was pre-Java-5 Double-Checked Locking broken even when constructors were deterministic, and what single keyword fixes DCL in Java 5.0+ (and why)?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              The outer unsynchronized check <code>if (resource == null)</code> created a data race with <code>resource = new Resource()</code> inside the <code>synchronized</code> block. Without synchronization on the reading path, a reader could see the non-null <code>resource</code> reference reordered ahead of the constructor's field writes—observing a partially constructed <code>Resource</code>. Adding <code>volatile</code> to <code>resource</code> fixes it in Java 5.0+ because the volatile write publishing <code>resource</code> happens-before any subsequent volatile read of <code>resource</code>, making all constructor writes prior to the volatile write visible too.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: <code>SafeStates</code> stores a <code>private final Map&lt;String, String&gt; states = new HashMap&lt;&gt;();</code> populated only in its constructor, and is published via an unsynchronized static field. Why is <code>getAbbreviation(s)</code> thread-safe even though <code>HashMap</code> is not thread-safe?</summary>
+            <div class="qa-answer">
+              JMM <strong>initialization safety</strong> guarantees that for properly constructed objects (no <code>this</code> escape), writes to <code>final</code> fields and any objects reachable only through those <code>final</code> fields (the internal <code>HashMap</code> entries populated in the constructor) are frozen at constructor completion and cannot be reordered past publication—provided <code>states</code> is never mutated after construction.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Compare the scope of guarantees between <em>safe publication</em> (Chapter 3) and a general <em>happens-before</em> edge (e.g., passing <code>X</code> through a <code>BlockingQueue</code>).</summary>
+            <div class="qa-answer">
+              Safe publication guarantees visibility of the published object <code>X</code>'s state, whereas a full happens-before edge (like <code>BlockingQueue.put</code> &rarr; <code>take</code>) guarantees that the consumer sees not only <code>X</code> as left by the producer, but <strong>everything</strong> the producer wrote to any variable prior to the handoff (assuming no later mutations).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-16-1.html">&larr; Section 16.1</a>
+      <a class="btn" href="../16-java-memory-model.html">Ch 16 Hub</a>
+      <a class="btn btn-primary" href="sec-a-1.html">Next: Section A.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

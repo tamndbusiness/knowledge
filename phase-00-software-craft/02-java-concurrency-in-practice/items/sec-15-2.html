@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>15.2: Hardware Support for Concurrency — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../15-atomic-variables-and-nonblocking.html">Ch 15</a>
+        <span>/</span>
+        <strong>15.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=212" target="_blank" rel="noopener">Open PDF (p. 212)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-15-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 15: Atomic Variables and Non-blocking Synchronization &middot; Concept 68 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-15-2" class="item-card">
+      <div class="item-header">
+        <h3>15.2: Hardware Support for Concurrency</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=212" target="_blank" rel="noopener">PDF p. 212</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Exclusive locking is <em>pessimistic</em>: it pays synchronization and potential suspension costs upfront on the assumption that another thread will interfere. Modern multiprocessors provide atomic read-modify-write instructions—Compare-and-Swap (CAS) on x86/Sparc or Load-Linked/Store-Conditional (LL/SC) on PowerPC—that enable <em>optimistic</em> collision detection ("easier to ask forgiveness than permission") with no OS kernel calls or thread suspension on conflict.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>CAS is like editing a shared wiki page using optimistic concurrency: you read version <code>A</code> ("41"), compute your new value <code>B</code> ("42"), and hit Save with the rule: "If the page still says <code>41</code>, replace it with <code>42</code>; otherwise do nothing and tell me what's actually there now." Nobody gets locked out of the wiki while you think, and if someone else saved <code>42</code> while you were blinking, you don't get put to sleep—you simply read <code>42</code> and try <code>43</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>CAS semantics (<code>SimulatedCAS</code>, Listing 15.1):</strong> Takes three operands—memory location <code>V</code>, expected old value <code>A</code>, and new value <code>B</code>. Atomically writes <code>B</code> to <code>V</code> iff <code>V == A</code>, returning the actual old value of <code>V</code> (while <code>compareAndSet</code> returns a <code>boolean</code> indicating success).</li>
+            <li><strong>CAS retry loop (<code>CasCounter</code>, Listing 15.2):</strong> Read <code>v = value.get()</code>, compute <code>v + 1</code>, and loop <code>while (v != value.compareAndSwap(v, v + 1))</code>.</li>
+            <li><strong>Why CAS beats uncontended locks:</strong> Even an uncontended lock fast-path typically executes ~1 CAS plus JVM housekeeping (roughly 2&times; the cost of a single CAS), whereas a user-level CAS executes in a short user-space path with no JVM lock code, syscalls, or scheduling.</li>
+            <li><strong>JVM compilation (since Java 5.0):</strong> The JVM compiles CAS operations on <code>int</code>, <code>long</code>, and object references (exposed via <code>java.util.concurrent.atomic</code>) into native hardware CAS/LL-SC instructions (falling back to spin locks only on architectures lacking them).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Hand-rolling synchronization or ignoring failed CAS return value
+int v = value.get();
+value.compareAndSet(v, v + 1); // Silently drops increment if CAS fails!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Canonical CAS retry loop (CasCounter, Listing 15.2)
+public int increment() {
+    int v;
+    do {
+        v = value.get();
+    } while (v != value.compareAndSwap(v, v + 1));
+    return v + 1;
+}
+// In production, simply use AtomicInteger.incrementAndGet()</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> CAS forces the <em>caller</em> to handle contention (retry, back off, or give up), whereas locks handle contention automatically by blocking. Under extreme contention, relentless CAS retries can induce livelock or saturate the memory bus.</li>
+            <li><strong>When NOT to use:</strong> Writing custom CAS loops for simple counters when <code>AtomicInteger</code>/<code>AtomicLong</code> already provides them, or building complex multi-step CAS algorithms without expert proof of correctness.</li>
+            <li><strong>How it breaks:</strong> Ignoring a <code>false</code> return from <code>compareAndSet</code> loses updates; omitting backoff under extreme contention can cause threads to spin endlessly burning CPU.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Name the three operands of CAS, explain the difference between <em>compare-and-swap</em> and <em>compare-and-set</em>, and state why <code>CasCounter</code> looks longer in source code yet runs faster than a synchronized counter.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Operands: memory location <code>V</code>, expected old value <code>A</code>, new value <code>B</code>. <em>Compare-and-swap</em> returns the current/previous value in <code>V</code>; <em>compare-and-set</em> returns a <code>boolean</code> indicating whether the update succeeded. Although <code>CasCounter</code> has a <code>do-while</code> loop, its uncontended path avoids JVM monitor code, OS syscalls, and thread suspension (and uncontended lock acquire+release already costs roughly twice a CAS).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: When a thread loses a CAS race, must it always retry in a tight loop?</summary>
+            <div class="qa-answer">
+              No. Because a CAS loser is not suspended, it can choose to retry immediately, back off (to avoid livelock under extreme contention), take a recovery action, or <strong>do nothing</strong>—for example, in the Michael-Scott queue, a failed cleanup CAS on <code>tail</code> means another thread already advanced <code>tail</code> for you.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Approximately how expensive is an uncontended lock acquire-and-release fast path compared to a single CAS on most multiprocessors?</summary>
+            <div class="qa-answer">
+              About <strong>twice</strong> the cost of a single CAS (lock acquisition typically executes at least one CAS plus lock housekeeping, and release performs another atomic/barrier step).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-15-1.html">&larr; Section 15.1</a>
+      <a class="btn" href="../15-atomic-variables-and-nonblocking.html">Ch 15 Hub</a>
+      <a class="btn btn-primary" href="sec-15-3.html">Next: Section 15.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

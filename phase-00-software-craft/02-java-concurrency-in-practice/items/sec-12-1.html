@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>12.1: Testing for Correctness — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../12-testing-concurrent-programs.html">Ch 12</a>
+        <span>/</span>
+        <strong>12.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=169" target="_blank" rel="noopener">Open PDF (p. 169)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-12-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Testing Concurrent Programs &middot; Concept 52 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-12-1" class="item-card">
+      <div class="item-header"><h3>12.1: Testing for Correctness</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=169" target="_blank" rel="noopener">PDF p. 169</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Concurrent classes suffer from probabilistic, timing-sensitive failures rather than deterministic bugs, and naive test instrumentation easily introduces synchronization that masks the very race you are trying to catch (<em>Heisenbugs</em>). Effective concurrent tests must verify sequential invariants, blocking/interruption semantics, multi-producer/consumer safety without test-side contention, and resource cleanup.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Testing a concurrent buffer with a shared "shadow list" is like hiring a referee who blows a whistle and freezes every runner before each baton pass—you never see collisions because the referee itself serializes the race. Instead, you line all runners up behind a starting gate (<code>CyclicBarrier</code>), let each runner keep a private tally sheet using their own random numbers (<code>xorShift</code>), and compare the combined commutative totals at the finish gate—if anything got dropped or duplicated, the totals won't match.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Sequential unit tests first (12.1.1):</strong> Verify basic invariants on <code>BoundedBuffer</code> (empty/not-full after construction; full/not-empty after <em>N</em> puts) before hunting data races.</li>
+            <li><strong>Testing blocking &amp; interruption (12.1.2):</strong> Start a worker calling <code>bb.take()</code> on an empty buffer, wait <code>LOCKUP_DETECT_TIMEOUT</code>, call <code>taker.interrupt()</code>, then <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code> and assert <code>!taker.isAlive()</code>. Never assert <code>Thread.getState()</code>—the JVM may spin-wait instead of entering <code>WAITING</code>, or spurious wakeups may flip state transiently.</li>
+            <li><strong>Lock-free safety tests (12.1.3 — <code>PutTakeTest</code>):</strong> Coordinate <code>2 * nPairs + 1</code> threads with a <code>CyclicBarrier</code> at start and finish so all threads race concurrently. Each producer generates unguessable values with a per-thread <code>xorShift</code> RNG seeded from <code>hashCode() ^ (int) System.nanoTime()</code>, and both sides accumulate commutative sums/XORs into thread-local variables merged once via <code>AtomicInteger.getAndAdd</code>. Run with more active threads than CPUs on multiprocessors.</li>
+            <li><strong>Resource leaks, callbacks &amp; interleavings (12.1.4–12.1.6):</strong> Snapshot heap before/after filling and draining <code>Big</code> objects (<code>testLeak</code>) to catch missing <code>items[i] = null</code>; use a custom <code>TestingThreadFactory</code> to verify <code>ThreadPoolExecutor</code> expansion; sprinkle <code>Thread.yield()</code> (or short sleeps / AOP) in tests to expose unsynchronized races.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 1. Relying on Thread.getState() to prove blocking
+// 2. Shared Random or synchronized shadow-list distorting timing
+// 3. Consecutive integers (0, 1, 2...) that compiler can predict
+taker.start();
+if (taker.getState() == Thread.State.WAITING) { ... } // Unreliable!
+Random sharedRng = new Random(); // Hidden lock bottleneck!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Interrupt + timed join for blocking; CyclicBarrier + xorShift for safety
+void testTakeBlocksWhenEmpty() {
+    final BoundedBuffer&lt;Integer&gt; bb = new BoundedBuffer&lt;Integer&gt;(10);
+    Thread taker = new Thread() {
+        public void run() {
+            try {
+                int unused = bb.take();
+                fail(); // returning normally is an error
+            } catch (InterruptedException success) { }
+        }
+    };
+    try {
+        taker.start();
+        Thread.sleep(LOCKUP_DETECT_TIMEOUT);
+        taker.interrupt();
+        taker.join(LOCKUP_DETECT_TIMEOUT);
+        assertFalse(taker.isAlive());
+    } catch (Exception unexpected) { fail(); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Blocking tests must choose an arbitrary <code>LOCKUP_DETECT_TIMEOUT</code> long enough to avoid spurious failures on slow CI machines, and safety tests must use a framework timeout so deadlocked runs abort rather than hanging forever.</li>
+            <li><strong>When NOT to use:</strong> Do not use a shared thread-safe <code>Random</code> across test worker threads—otherwise your test ends up benchmarking contention on <code>Random</code>'s seed rather than the class under test.</li>
+            <li><strong>How it breaks:</strong> In <code>BoundedBuffer</code>, omitting <code>synchronized</code> on <code>doInsert</code> and <code>doExtract</code> (relying solely on the two <code>Semaphore</code>s) leaves array slots and indices unguarded, which <code>PutTakeTest</code> catches via mismatched <code>putSum</code> and <code>takeSum</code>; omitting <code>items[i] = null</code> in <code>doExtract</code> leaks memory, which <code>testLeak()</code> catches.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>PutTakeTest</code>, why do producers and consumers use a commutative checksum (addition or XOR) in thread-local variables, and why is <code>xorShift</code> seeded with <code>this.hashCode() ^ (int) System.nanoTime()</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Multiple producers and consumers interleave in arbitrary order, so only an <em>order-insensitive (commutative)</em> checksum lets each thread accumulate locally without synchronization and combine results once at the end. Seeding a per-thread <code>xorShift</code> RNG with <code>hashCode() ^ nanoTime()</code> prevents shared-RNG lock contention and ensures values vary every run so the JIT cannot precompute the expected checksum.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why is <code>testTakeBlocksWhenEmpty</code> one of the rare places where JCIP recommends subclassing/instantiating <code>Thread</code> directly instead of submitting a <code>Runnable</code> to an <code>ExecutorService</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because the test specifically needs <code>taker.interrupt()</code>, timed <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code>, and <code>assertFalse(taker.isAlive())</code> to prove the thread unblocked and terminated promptly upon interruption.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Running <code>PutTakeTest</code> on a 16-core machine with 4 threads finds no race, while running with 24 threads on a 4-core machine catches a bug immediately. Why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Having more active threads than CPUs forces OS preemption and context switches mid-operation, creating far more diverse and unlucky thread interleavings than when every thread has its own core.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-11-6.html">&larr; Section 11.6</a>
+      <a class="btn" href="../12-testing-concurrent-programs.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="sec-12-2.html">Next: Section 12.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

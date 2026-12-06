@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5.1: Synchronized Collections — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../05-building-blocks.html">Ch 5</a>
+        <span>/</span>
+        <strong>5.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=67" target="_blank" rel="noopener">Open PDF (p. 67)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-5-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Building Blocks &middot; Concept 20 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-5-1" class="item-card">
+      <div class="item-header">
+        <h3>5.1: Synchronized Collections</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=67" target="_blank" rel="noopener">PDF p. 67</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Legacy synchronized collections (<code>Vector</code>, <code>Hashtable</code>, and <code>Collections.synchronizedXxx</code> wrappers) achieve thread safety by locking every public method on the collection instance. However, individual method safety does not protect <strong>compound actions</strong> (<code>getLast</code>, <code>deleteLast</code>, iteration, or hidden iteration via <code>toString()</code>), which still throw <code>ArrayIndexOutOfBoundsException</code> or <code>ConcurrentModificationException</code> unless callers use client-side locking on the collection itself.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <code>Vector</code> as a shelf with an automatic swinging gate that closes after every single reach. Asking <code>size()</code> ("there are 10 books") opens and shuts the gate; reaching for <code>get(9)</code> opens it again—just after another thread removed book #10! Even sneaky actions like logging <code>"DEBUG: " + set</code> in <code>HiddenIterator</code> quietly walk down the entire shelf via <code>toString()</code> without holding the gate closed.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Compound-action races (<code>getLast</code> / <code>deleteLast</code>):</strong> Calling <code>list.size()</code> then <code>list.get(lastIndex)</code> releases the collection lock in between; wrapping both in <code>synchronized (list)</code> restores atomicity via client-side locking.</li>
+            <li><strong>Iteration &amp; fail-fast iterators:</strong> Standard iterators and <code>for-each</code> loops check an unsynchronized modification counter and throw <code>ConcurrentModificationException</code> (CME) on a best-effort basis if mutated mid-iteration.</li>
+            <li><strong>Locking vs. cloning for iteration:</strong> Either hold <code>synchronized (collection)</code> across the entire loop (blocking other threads and risking deadlock if calling alien methods) or lock briefly to clone the collection and iterate the thread-confined copy.</li>
+            <li><strong>Hidden iterators (<code>HiddenIterator</code>):</strong> String concatenation (<code>"DEBUG: " + set</code> &rarr; <code>set.toString()</code>), <code>hashCode()</code>, <code>equals()</code>, <code>containsAll()</code>, <code>removeAll()</code>, <code>retainAll()</code>, and collection copy constructors all iterate internally and can throw CME if unlocked.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class HiddenIterator {
+    @GuardedBy("this")
+    private final Set&lt;Integer&gt; set = new HashSet&lt;&gt;();
+
+    public synchronized void add(Integer i) { set.add(i); }
+    public synchronized void remove(Integer i) { set.remove(i); }
+
+    public void addTenThings() {
+        Random r = new Random();
+        for (int i = 0; i &lt; 10; i++) add(r.nextInt());
+        // String concat calls set.toString() -&gt; iterates WITHOUT lock!
+        System.out.println("DEBUG: added ten elements to " + set);
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Client-side locking on the synchronized collection itself (Listing 5.2 / 5.4)
+public static Object getLast(Vector list) {
+    synchronized (list) {
+        int lastIndex = list.size() - 1;
+        return list.get(lastIndex);
+    }
+}
+
+synchronized (vector) {
+    for (int i = 0; i &lt; vector.size(); i++)
+        doSomething(vector.get(i));
+}
+// Or encapsulate with Collections.synchronizedSet(...) / ConcurrentHashMap</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Synchronized collections serialize <em>every</em> access on one collection-wide lock, hurting throughput; locking for an entire iteration stalls all other threads and risks deadlock if loop bodies acquire other locks.</li>
+            <li><strong>When NOT to use:</strong> Do not use synchronized collections when concurrent throughput matters (prefer <code>ConcurrentHashMap</code> / <code>CopyOnWriteArrayList</code>), and do not assume fail-fast CME catches every concurrent modification (the counter check is unsynchronized).</li>
+            <li><strong>How it breaks:</strong> The greater the distance between state and its lock (as in <code>HiddenIterator</code> logging a bare <code>HashSet</code>), the easier it is to forget synchronization inside <code>toString</code>, <code>equals</code>, or <code>hashCode</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain why <code>getLast(Vector)</code> throwing <code>ArrayIndexOutOfBoundsException</code> does not mean <code>Vector</code> isn't thread-safe, and list five places where iteration happens "hidden" inside standard collection calls.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Vector</code>'s internal state remains valid and throwing <code>ArrayIndexOutOfBoundsException</code> on an out-of-range index conforms to its specification—the bug is in the caller's unlocked compound action (<code>size()</code> then <code>get()</code>). Five hidden iterators: (1) <code>toString()</code> (e.g., string concatenation); (2) <code>hashCode()</code>; (3) <code>equals()</code>; (4) <code>containsAll</code> / <code>removeAll</code> / <code>retainAll</code>; and (5) constructors taking another <code>Collection</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why can a fail-fast iterator occasionally <em>fail</em> to throw <code>ConcurrentModificationException</code> even when another thread modifies the collection mid-iteration?</summary>
+            <div class="qa-answer">
+              To avoid synchronization overhead on every <code>hasNext()</code>/<code>next()</code> call, the iterator checks the collection's modification count <em>without synchronization</em>. A thread can read a stale modification count and miss the concurrent edit. Fail-fast iterators are only a good-faith early-warning indicator, not a concurrency guarantee.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You need to iterate a large synchronized list and perform slow I/O on each element without blocking writers for seconds. What alternative does Section 5.1.2 suggest?</summary>
+            <div class="qa-answer">
+              Acquire the collection lock briefly to <strong>clone</strong> the collection into a local copy, release the lock, and iterate the thread-confined clone without locking (or migrate to a concurrent collection like <code>CopyOnWriteArrayList</code> if reads vastly outnumber writes).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-4-5.html">&larr; Section 4.5</a>
+      <a class="btn" href="../05-building-blocks.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="sec-5-2.html">Next: Section 5.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

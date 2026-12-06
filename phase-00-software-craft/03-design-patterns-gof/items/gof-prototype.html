@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Prototype (Object Creational) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../03-creational-patterns.html">Ch 3</a>
+        <span>/</span>
+        <strong>Prototype</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=137" target="_blank" rel="noopener">Open PDF (p. 137)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-prototype">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Creational Patterns &middot; Concept 16 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-prototype" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Prototype (Object Creational)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=137" target="_blank" rel="noopener">PDF p. 137</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Specify the kinds of objects to create using a prototypical instance, and create new objects by copying this prototype. Frameworks like a music-score editor cannot hard-code concrete domain classes (<code>WholeNote</code>, <code>Staff</code>), nor should they force dozens of trivial factory subclasses or separate classes for instances that only differ in configuration values (e.g., whole note vs. half note bitmaps and durations).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Instead of building a dedicated factory assembly line for every possible rubber stamp design, keep one finished master rubber stamp on your desk for each symbol—a quarter note, a treble clef, a custom circuit block. Whenever you need another one on the page, you press the master stamp onto an ink pad and make an exact copy. Even better: a user can assemble a brand-new composite circuit, register it as a new master stamp at runtime, and duplicate it endlessly without writing a single new class.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Prototype</code> (<code>Graphic</code>) declares a copying interface (<code>copy()</code> / <code>clone()</code>); <code>ConcretePrototype</code> (<code>Staff</code>, <code>MusicalNote</code>, <code>Door</code>, <code>BombedWall</code>) implements deep or shallow copying; <code>Client</code> (<code>GraphicTool</code> / <code>MazePrototypeFactory</code>) creates new objects by asking a registered prototype to copy itself.</li>
+            <li><strong>Prototype Manager &amp; Initialization:</strong> When the set of prototypes is dynamic, store prototypes in an associative registry (<code>Map&lt;String, Prototype&gt;</code>). Because <code>copy()</code> takes no per-subtype arguments, cloned objects that need relational wiring (like <code>Door</code> needing two rooms) expose an <code>initialize(r1, r2)</code> method called right after cloning.</li>
+            <li><strong>Idiomatic Java &amp; JDK Notes:</strong> GoF warns that cloning is the hardest part—especially <strong>shallow vs. deep copy</strong> and circular references. In Java, avoid <code>Object.clone()</code> / <code>Cloneable</code> (which bypasses constructors, throws checked <code>CloneNotSupportedException</code>, and performs shallow copies by default); prefer a typed <code>Prototype&lt;T&gt;</code> interface backed by copy constructors. JDK examples: <code>Object.clone()</code> / <code>Cloneable</code> (e.g., <code>ArrayList.clone()</code>, <code>Date.clone()</code>), and copy constructors like <code>new ArrayList&lt;&gt;(source)</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// java.lang.Cloneable pitfalls: shallow copy,
+// checked exception, downcasting required
+public class Door implements Cloneable {
+  private Room r1, r2;
+  @Override public Object clone() throws CloneNotSupportedException {
+    return super.clone(); // shallow copy; callers must cast!
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface MapSite {
+  MapSite copy();
+}
+
+public final class Door implements MapSite {
+  private Room r1, r2;
+  public Door() {}
+  public Door(Door other) { this.r1 = other.r1; this.r2 = other.r2; }
+  public void initialize(Room r1, Room r2) { this.r1 = r1; this.r2 = r2; }
+  @Override public Door copy() { return new Door(this); } // covariant return
+}
+
+public final class MazePrototypeFactory implements MazeFactory {
+  private final Wall prototypeWall;
+  private final Door prototypeDoor;
+  public MazePrototypeFactory(Wall wall, Door door) {
+    this.prototypeWall = wall; this.prototypeDoor = door;
+  }
+  public Wall makeWall() { return prototypeWall.copy(); }
+  public Door makeDoor(Room r1, Room r2) {
+    Door door = prototypeDoor.copy();
+    door.initialize(r1, r2);
+    return door;
+  }
+  // makeMaze(), makeRoom() omitted for brevity
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Consequences:</strong> Lets you add/remove product types at runtime, specify new object kinds by varying state values or composite structures without new classes, eliminate parallel Factory Method hierarchies, and instantiate dynamically loaded classes.</li>
+            <li><strong>Main Liability — Implementing Deep Copy:</strong> Every concrete prototype must implement copying cleanly. Legacy classes you cannot modify, classes holding non-copyable resources (sockets, file handles, threads), or object graphs with circular references make deep copying error-prone.</li>
+            <li><strong>Shallow-Copy Mutation Bug:</strong> If a cloned composite shares mutable child collections with its prototype, mutating the clone silently corrupts the prototype and all future clones!</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Design a generic <code>PrototypeRegistry&lt;T extends Copyable&lt;T&gt;&gt;</code> in Java with <code>register(String key, T prototype)</code> and <code>T create(String key)</code> that returns a fresh copy (throwing <code>IllegalArgumentException</code> if missing), and show why covariant return types eliminate casts.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public interface Copyable&lt;T&gt; {
+  T copy();
+}
+
+public final class PrototypeRegistry&lt;T extends Copyable&lt;T&gt;&gt; {
+  private final Map&lt;String, T&gt; registry = new ConcurrentHashMap&lt;&gt;();
+  public void register(String key, T prototype) {
+    registry.put(Objects.requireNonNull(key), Objects.requireNonNull(prototype));
+  }
+  public T create(String key) {
+    T proto = registry.get(key);
+    if (proto == null) throw new IllegalArgumentException("Unknown prototype: " + key);
+    return proto.copy();
+  }
+}</code></pre>
+              Covariant/generic return types (<code>BombedWall copy()</code> or <code>T copy()</code>) guarantee clients never downcast the clone.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A circuit editor lets users group resistors and capacitors (a Composite) into a reusable custom subcircuit and stamp copies onto the canvas. What breaks if <code>Subcircuit.copy()</code> performs a shallow copy of its child list?</summary>
+            <div class="qa-answer">
+              The clone shares the exact same child list and child component instances as the prototype. Moving, rewiring, or editing a resistor inside one stamped subcircuit will mutate the master prototype and every other copy on the canvas. Composite prototypes require a <strong>deep copy</strong> of the subtree.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Different prototype classes need completely different initialization arguments (<code>Door</code> needs two <code>Room</code>s; <code>Room</code> needs a room number; <code>Wall</code> needs nothing). Why shouldn't you put parameters on <code>copy(...)</code> itself?</summary>
+            <div class="qa-answer">
+              Passing initialization parameters in <code>copy(...)</code> destroys the uniform <code>Prototype</code> interface across dissimilar classes. GoF recommends keeping <code>copy()</code> parameterless and exposing a class-specific <code>initialize(...)</code> (or setter) invoked immediately after cloning.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-factory-method.html">&larr; Factory Method</a>
+      <a class="btn" href="../03-creational-patterns.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="gof-singleton.html">Next: Singleton &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

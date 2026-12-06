@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Singleton (Object Creational) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../03-creational-patterns.html">Ch 3</a>
+        <span>/</span>
+        <strong>Singleton</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=147" target="_blank" rel="noopener">Open PDF (p. 147)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-singleton">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Creational Patterns &middot; Concept 17 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-singleton" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Singleton (Object Creational)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=147" target="_blank" rel="noopener">PDF p. 147</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Ensure a class only has one instance, and provide a global point of access to it. A global variable makes an object accessible, but cannot prevent clients from instantiating additional copies, pollutes the global namespace, and cannot be lazily initialized or swapped for a subclass. Making the class itself control instantiation guarantees uniqueness while preserving OOP polymorphism.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a country's central bank vault or a single print-spooler desk in an office building. Putting a sticky note with a global phone number on every wall doesn't stop someone from building a second unauthorized vault in the basement. Instead, you lock the vault-building blueprint inside a guarded office (<code>private</code> constructor) and post one official receptionist (<code>getInstance()</code> / <code>enum INSTANCE</code>) who hands everyone a pass to the one and only vault.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants &amp; Collaborations:</strong> The <code>Singleton</code> class hides its constructor (<code>private</code>, or <code>protected</code> when subclassable) and exposes a static <code>getInstance()</code> operation (or single-element <code>enum</code> constant) through which all clients obtain the unique instance.</li>
+            <li><strong>GoF Subclassing &amp; Registry:</strong> GoF notes that <code>getInstance()</code> can select a concrete subclass (e.g., via environment variable or a name-to-singleton registry) so clients remain decoupled from the concrete implementation.</li>
+            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> Naive GoF lazy <code>if (instance == null)</code> is <strong>not thread-safe</strong> in Java. Use a single-element <code>enum</code> (immune to reflection and serialization attacks, per <em>Effective Java</em> Item 3), the lazy Initialization-on-Demand Holder idiom, or <code>AtomicReference</code> for lock-free CAS initialization when lazy construction is needed. JDK examples: <code>java.lang.Runtime.getRuntime()</code>, <code>java.awt.Desktop.getDesktop()</code>, <code>Collections.emptyList()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Naive GoF C++ port in Java: race condition under threads,
+// vulnerable to reflection &amp; Java serialization!
+public class PrintSpooler {
+  private static PrintSpooler instance;
+  private PrintSpooler() {}
+  public static PrintSpooler getInstance() {
+    if (instance == null) {
+      instance = new PrintSpooler(); // two threads can create two instances!
+    }
+    return instance;
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// 1. Gold-standard Java Singleton (thread-, reflection-, serialization-safe)
+public enum PrintSpooler {
+  INSTANCE;
+  public void submitJob(String doc) { /* ... */ }
+}
+
+// 2. Thread-safe lazy initialization (Holder idiom) when an interface/class is needed
+public final class LazySpooler {
+  private LazySpooler() {}
+  private static final class Holder {
+    static final LazySpooler INSTANCE = new LazySpooler();
+  }
+  public static LazySpooler getInstance() {
+    return Holder.INSTANCE;
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Consequences (GoF):</strong> Controlled access to sole instance, cleaner namespace than globals, permits subclassing/refinement, can later relax to a fixed pool of N instances by changing only <code>getInstance()</code>, and avoids static-method rigidity (static methods cannot be overridden polymorphically).</li>
+            <li><strong>Modern Overuse &amp; Testing Liability:</strong> A global <code>getInstance()</code> introduces hidden dependencies, leaks mutable global state between unit tests, and prevents swapping test doubles unless callers depend on an interface injected via Dependency Injection (making the instance a "singleton-scoped bean" rather than a hard-coded Singleton class).</li>
+            <li><strong>Java Pitfalls:</strong> Implementing <code>Serializable</code> without <code>readResolve()</code> creates a second instance on deserialization; reflection via <code>setAccessible(true)</code> can invoke a private constructor unless using an <code>enum</code>; double-checked locking without <code>volatile</code> exposes partially constructed objects.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does GoF argue that a Singleton class with <code>getInstance()</code> is superior to a utility class full of <code>public static</code> methods? Give two reasons from GoF p. 128.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              1. <strong>Polymorphism / Subclassing:</strong> Static methods cannot be overridden polymorphically, whereas a Singleton object can be subclassed and configured at runtime.<br>
+              2. <strong>Changing Cardinality:</strong> With <code>getInstance()</code>, you can later change your mind and return a pool of <em>N</em> instances (or one per thread) without rewriting callers—whereas static methods hard-wire a single global state forever.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate insists on using a <code>private static</code> constructor-based Singleton instead of an <code>enum</code> because "we might need a mock in unit tests." Why is neither static <code>getInstance()</code> ideal for mocking, and what is the clean fix?</summary>
+            <div class="qa-answer">
+              Any hard-coded static <code>Foo.getInstance()</code> call couples callers directly to the global accessor, making unit-test isolation painful. Instead, define an interface (e.g., <code>Spooler</code>), inject it via constructor (Dependency Injection), and configure the DI container—or a single composition root—to share one instance in production while passing a mock in tests.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You implement a lazy Singleton in Java using <code>AtomicReference&lt;Config&gt;</code> vs. double-checked locking. What happens if <code>volatile</code> is omitted on the field in double-checked locking?</summary>
+            <div class="qa-answer">
+              Without <code>volatile</code>, instruction reordering allows Thread A to publish a non-null reference to <code>Config</code> before its constructor finishes initializing fields, causing Thread B to read stale/default field values. Using <code>enum</code>, the static Holder class idiom, or <code>volatile</code> (or <code>AtomicReference</code>) establishes the required happens-before edge.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-prototype.html">&larr; Prototype</a>
+      <a class="btn" href="../03-creational-patterns.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="gof-adapter.html">Next: Adapter &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

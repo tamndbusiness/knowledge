@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>13.1: Lock and ReentrantLock — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../13-explicit-locks.html">Ch 13</a>
+        <span>/</span>
+        <strong>13.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=187" target="_blank" rel="noopener">Open PDF (p. 187)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-13-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 13: Explicit Locks &middot; Concept 56 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-13-1" class="item-card">
+      <div class="item-header">
+        <h3>13.1: Lock and ReentrantLock</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=187" target="_blank" rel="noopener">PDF p. 187</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Intrinsic <code>synchronized</code> locks only support unconditional, non-interruptible, block-structured acquisition: a thread blocked waiting for an intrinsic monitor cannot back out on timeout, cannot respond to <code>Thread.interrupt()</code>, cannot poll availability, and cannot release lock A before releasing lock B in hand-over-hand traversal. <code>java.util.concurrent.locks.Lock</code> (and its primary implementation <code>ReentrantLock</code>, introduced in Java 5.0) decouples lock operations from lexical code blocks while preserving identical mutual-exclusion, reentrancy, and memory-visibility semantics.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An intrinsic <code>synchronized</code> block is like an automatic revolving security door: once you step in line, you cannot leave the queue until you get inside, and the door locks behind you until you walk back out the same exit. <code>ReentrantLock</code> is a manual deadbolt with a keycard: you can knock once and walk away if busy (<code>tryLock()</code>), wait with a stopwatch (<code>tryLock(timeout, unit)</code>), leave the queue if your pager buzzes (<code>lockInterruptibly()</code>), or lock room B before unlocking room A (hand-over-hand locking). The catch? Nobody turns the deadbolt back when you leave—you must explicitly unlock it in a <code>finally</code> block every single time.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Unconditional acquisition:</strong> Call <code>lock.lock()</code> immediately before entering a <code>try { ... } finally { lock.unlock(); }</code> block so exceptions never strand the lock.</li>
+            <li><strong>Polled &amp; timed acquisition (<code>tryLock</code>):</strong> For multi-lock operations vulnerable to dynamic lock-ordering deadlock, acquire both locks with <code>tryLock()</code>; if the second fails, release the first in <code>finally</code>, sleep a fixed + random backoff (to avoid livelock), and retry until a <code>System.nanoTime()</code> deadline expires. For time-budgeted work, compute remaining nanos and pass them to <code>tryLock(timeout, unit)</code>.</li>
+            <li><strong>Interruptible acquisition (<code>lockInterruptibly</code>):</strong> Use inside cancellable tasks so a thread waiting on a contended lock aborts promptly with <code>InterruptedException</code> instead of hanging until the lock is released.</li>
+            <li><strong>Non-block-structured locking:</strong> Acquire node <code>n+1</code>'s lock before releasing node <code>n</code>'s lock (<em>lock coupling</em> / <em>hand-over-hand locking</em>) to traverse linked structures without locking the entire list.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Missing try/finally leaks lock on exception;
+// unconditional lock() ignores cancellation &amp; budgets
+lock.lock();
+updateSharedState(); // if this throws, lock stays held forever!
+lock.unlock();
+
+// Calling lock() inside try unlocks even if lock() wasn't acquired</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Canonical ReentrantLock guard (Listing 13.2)
+lock.lock();
+try {
+    updateSharedState();
+} finally {
+    lock.unlock();
+}
+
+// Interruptible / time-budgeted acquisition (Listings 13.4–13.5)
+public boolean sendOnSharedLine(String msg, long timeout, TimeUnit unit)
+        throws InterruptedException {
+    long nanosToLock = unit.toNanos(timeout) - estimatedNanosToSend(msg);
+    if (!lock.tryLock(nanosToLock, TimeUnit.NANOSECONDS))
+        return false;
+    try {
+        return cancellableSend(msg);
+    } finally {
+        lock.unlock();
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Manual <code>unlock()</code> adds boilerplate and cognitive overhead; forgetting <code>finally</code> creates a "ticking time bomb" that leaves no trace of which call site failed to unlock.</li>
+            <li><strong>When NOT to use:</strong> Standard mutual exclusion that does not need polling, timeouts, interruption, fairness, or non-block-structured release—use <code>synchronized</code> instead.</li>
+            <li><strong>How it breaks:</strong> Calling <code>lock.lock()</code> <em>inside</em> the <code>try</code> block when using <code>lockInterruptibly()</code> or another throwing step can execute <code>finally { lock.unlock(); }</code> without holding the lock, throwing <code>IllegalMonitorStateException</code> and masking the real exception. Also, polled <code>tryLock()</code> backoff without jitter risks livelock when two threads retry in lockstep.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a <code>tryTransfer(Account from, Account to, DollarAmount amt, long timeout, TimeUnit unit)</code> loop using <code>tryLock()</code> that avoids dynamic lock-ordering deadlock, backs off with jitter to prevent livelock, and respects the timeout budget.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Compute <code>long stopTime = System.nanoTime() + unit.toNanos(timeout);</code>. Loop: if <code>from.lock.tryLock()</code> succeeds, enter <code>try</code> and check <code>if (to.lock.tryLock())</code>; inside an inner <code>try</code> debit/credit and <code>return true;</code>, releasing <code>to.lock</code> in the inner <code>finally</code> and <code>from.lock</code> in the outer <code>finally</code>. If both were not acquired, check <code>if (System.nanoTime() &gt; stopTime) return false;</code> and sleep <code>fixedDelay + Math.abs(rnd.nextLong() % randMod)</code> nanoseconds before retrying.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer writes <code>lock.lockInterruptibly(); try { ... } finally { lock.unlock(); }</code> inside a <code>try</code> block that wraps both <code>lockInterruptibly()</code> and the body: <code>try { lock.lockInterruptibly(); work(); } finally { lock.unlock(); }</code>. What happens when another thread interrupts this thread while it is waiting for the lock?</summary>
+            <div class="qa-answer">
+              <code>lockInterruptibly()</code> throws <code>InterruptedException</code> without acquiring the lock, control jumps straight to <code>finally</code>, and <code>lock.unlock()</code> throws <code>IllegalMonitorStateException</code>—completely swallowing the <code>InterruptedException</code>! Always place <code>lock.lockInterruptibly()</code> <em>before</em> the <code>try { ... } finally { lock.unlock(); }</code> block.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Two threads repeatedly call <code>transferMoney(A, B)</code> and <code>transferMoney(B, A)</code> using polled <code>tryLock()</code> with a fixed 10 ms sleep on failure. Why can progress still stall?</summary>
+            <div class="qa-answer">
+              With a purely fixed retry delay, both threads can wake up in lockstep, each grab its first lock, fail on the second, release, sleep 10 ms, and collide again—creating <strong>livelock</strong>. Adding a randomized delay component breaks symmetry so one thread acquires both locks.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-12-4.html">&larr; Section 12.4</a>
+      <a class="btn" href="../13-explicit-locks.html">Ch 13 Hub</a>
+      <a class="btn btn-primary" href="sec-13-2.html">Next: Section 13.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

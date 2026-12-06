@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Command — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Command</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=253" target="_blank" rel="noopener">Open PDF (p. 253)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-command">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 26 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-command" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Command</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=253" target="_blank" rel="noopener">PDF p. 253</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Action, Transaction):</strong> Encapsulate a request as an object, thereby letting you parameterize clients with different requests, queue or log requests, and support undoable operations. Without reifying a method call into a first-class object, an invoker (like a generic <code>MenuItem</code> or thread pool) cannot trigger arbitrary application actions without knowing the receiver's concrete type and method signature, nor can requests be stored in an undo history or transaction log.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a restaurant order ticket: a diner (Client) writes a dish order onto a paper slip (<code>Command</code>) and clips it to the kitchen rail (Invoker). The waiter doesn't need to know how to grill salmon, and the chef (Receiver) doesn't need to know which table or button generated the slip. Because the order is now a physical slip of paper, the kitchen can queue it, batch five slips into a combo (<code>MacroCommand</code>), replay slips after a power outage (crash logging), or reverse an order before it's plated (<code>undo()</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Command</code> (declares <code>execute()</code>, plus optional <code>undo()</code>), <code>ConcreteCommand</code> (binds a <code>Receiver</code> and action/arguments), <code>Client</code> (creates commands and sets receivers), <code>Invoker</code> (stores and triggers <code>execute()</code>), and <code>Receiver</code> (does the actual work).</li>
+            <li><strong>Undo/Redo &amp; History:</strong> Store executed commands in a stack/history list. If a command mutates receiver state differently per invocation, copy it before pushing to history (acting as a <strong>Prototype</strong>), and use a <strong>Memento</strong> if incremental reversal risks cumulative drift (hysteresis).</li>
+            <li><strong>MacroCommand:</strong> Compose subcommands as a <strong>Composite</strong>; when undoing a <code>MacroCommand</code>, invoke <code>undo()</code> in <em>reverse</em> execution order.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> For fire-and-forget commands without undo, Java replaces GoF's C++ <code>SimpleCommand</code> template with <code>Runnable</code> / <code>Callable&lt;V&gt;</code> and method references (<code>doc::paste</code>), while Swing's <code>javax.swing.Action</code> models full UI commands.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Invoker hard-coded to receivers and unable to undo
+public class MenuItem {
+  private final String actionName;
+  public void click(Document doc, App app) {
+    if ("PASTE".equals(actionName)) doc.paste();
+    else if ("OPEN".equals(actionName)) app.openPrompt();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface Command {
+  void execute();
+  default void undo() { throw new UnsupportedOperationException(); }
+}
+
+public final class PasteCommand implements Command {
+  private final Document doc;
+  private String previousSnapshot;
+
+  public PasteCommand(Document doc) { this.doc = doc; }
+
+  @Override public void execute() {
+    previousSnapshot = doc.getText();
+    doc.pasteFromClipboard();
+  }
+  @Override public void undo() {
+    doc.restoreText(previousSnapshot);
+  }
+}
+
+// Non-undoable simple commands in modern Java use Runnable/method refs:
+ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
+pool.submit(doc::save);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Class proliferation vs. lambdas:</strong> Every distinct undoable operation requires its own <code>ConcreteCommand</code> class (for simple fire-and-forget actions, prefer lambdas/<code>Runnable</code>).</li>
+            <li><strong>How undo breaks (hysteresis):</strong> Reversing arithmetic or layout operations by inverse deltas (e.g., <code>move(-delta)</code>) accumulates rounding or constraint-solver drift across repeated undo/redo cycles—store a <strong>Memento</strong> instead.</li>
+            <li><strong>Mutable shared command trap:</strong> Reusing one mutable <code>ConcreteCommand</code> instance on a toolbar button across multiple clicks corrupts the undo stack unless a fresh instance (or <strong>Prototype</strong> clone) is pushed per execution.</li>
+            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (<code>MacroCommand</code>), <strong>Memento</strong> (undo state), <strong>Prototype</strong> (cloning commands for history).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Implement a Java <code>MacroCommand</code> that executes a list of <code>Command</code> objects in order and undoes them safely if <code>undo()</code> is called.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public final class MacroCommand implements Command {
+  private final List&lt;Command&gt; commands;
+  public MacroCommand(List&lt;Command&gt; commands) {
+    this.commands = List.copyOf(commands);
+  }
+  @Override public void execute() {
+    for (Command c : commands) c.execute();
+  }
+  @Override public void undo() {
+    for (int i = commands.size() - 1; i &gt;= 0; i--) {
+      commands.get(i).undo();
+    }
+  }
+}</code></pre>
+              Notice the reverse loop during <code>undo()</code> so later dependencies unwind before earlier ones.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You build an undoable <code>DeleteSelectionCommand</code> attached to a reusable <code>MenuItem</code>. Pressing Delete twice and then pressing Undo twice restores the second deletion twice instead of the first. Why?</summary>
+            <div class="qa-answer">
+              The <code>MenuItem</code> held a single <code>DeleteSelectionCommand</code> instance whose internal <code>_deletedItems</code> field was overwritten on the second click, and the history stack stored two references to that same mutated object. Fix this by creating a new command per invocation or cloning the command (Prototype) before pushing it onto the history stack.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When should you use a <code>Runnable</code>/method reference instead of a full <code>Command</code> class hierarchy?</summary>
+            <div class="qa-answer">
+              When commands are non-undoable, stateless (or capture final local variables cleanly), and don't need extra metadata or persistence/crash-logging hooks. As soon as you need <code>undo()</code>, serialization, or inspection, reify an explicit <code>Command</code> implementation.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-chain-of-responsibility.html">&larr; Chain of Responsibility</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-interpreter.html">Next: Interpreter &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

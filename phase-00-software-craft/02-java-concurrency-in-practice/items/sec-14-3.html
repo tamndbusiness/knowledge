@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>14.3: Explicit Condition Objects — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../14-building-custom-synchronizers.html">Ch 14</a>
+        <span>/</span>
+        <strong>14.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=204" target="_blank" rel="noopener">Open PDF (p. 204)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-14-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 14: Building Custom Synchronizers &middot; Concept 63 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-14-3" class="item-card">
+      <div class="item-header">
+        <h3>14.3: Explicit Condition Objects</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=204" target="_blank" rel="noopener">PDF p. 204</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Every intrinsic lock has at most one intrinsic condition queue, forcing unrelated condition predicates (like "not full" and "not empty") onto the same wait set—which prevents safe single notification and causes thundering-herd <code>notifyAll()</code> wakeups. <code>java.util.concurrent.locks.Condition</code> generalizes intrinsic condition queues just as <code>Lock</code> generalizes intrinsic locks, letting a single <code>Lock</code> create multiple dedicated wait sets.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Instead of wiring your toaster and coffee maker to one shared kitchen bell, <code>Lock.newCondition()</code> gives you two distinct chimes: a <code>notFull</code> chime for producers and a <code>notEmpty</code> chime for consumers. When a consumer empties a slot, it rings only the <code>notFull</code> chime once (<code>signal()</code>), waking a single waiting producer directly without startling a single sleeping consumer.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Creation &amp; binding:</strong> Call <code>lock.newCondition()</code> on an explicit <code>Lock</code>; the <code>Condition</code> inherits the lock's fairness setting (FIFO wakeup for fair locks) and requires holding that <code>Lock</code> when testing predicates, calling <code>await()</code>, or calling <code>signal()</code>/<code>signalAll()</code>.</li>
+            <li><strong>Rich API (Listing 14.10):</strong> Supports <code>await()</code>, timed <code>await(time, unit)</code> / <code>awaitNanos(nanos)</code>, deadline <code>awaitUntil(Date)</code>, uninterruptible <code>awaitUninterruptibly()</code>, and notifications <code>signal()</code> / <code>signalAll()</code>.</li>
+            <li><strong>Separate wait sets enable single <code>signal()</code>:</strong> In <code>ConditionBoundedBuffer</code> (Listing 14.11), <code>put</code> awaits <code>notFull</code> and calls <code>notEmpty.signal()</code>; <code>take</code> awaits <code>notEmpty</code> and calls <code>notFull.signal()</code>—satisfying uniform waiters and one-in-one-out cleanly.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// HAZARD: Condition extends Object, so it inherits wait() and notify()!
+notEmpty.wait();   // WRONG! Monitors the Condition instance, throws
+notEmpty.notify(); // IllegalMonitorStateException and ignores awaiters!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// ConditionBoundedBuffer (Listing 14.11)
+private final Lock lock = new ReentrantLock();
+private final Condition notFull  = lock.newCondition();
+private final Condition notEmpty = lock.newCondition();
+
+public void put(T x) throws InterruptedException {
+    lock.lock();
+    try {
+        while (count == items.length)
+            notFull.await();
+        enqueue(x);
+        notEmpty.signal(); // safe single notification!
+    } finally {
+        lock.unlock();
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Requires using explicit <code>Lock</code> (with manual <code>try</code>/<code>finally</code> release), so prefer intrinsic <code>wait</code>/<code>notifyAll</code> if you don't need multiple wait sets, fair condition queuing, deadline waiting, or uninterruptible waits.</li>
+            <li><strong>When NOT to use:</strong> Simple classes with a single condition predicate already using <code>synchronized</code>.</li>
+            <li><strong>How it breaks:</strong> Accidentally calling <code>cond.wait()</code> or <code>cond.notify()</code> instead of <code>cond.await()</code> / <code>cond.signal()</code> compiles silently because <code>Condition</code> inherits <code>Object</code>'s methods, failing at runtime with <code>IllegalMonitorStateException</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why is <code>notEmpty.signal()</code> (single signal) safe in <code>ConditionBoundedBuffer</code> (Listing 14.11), whereas <code>notify()</code> was unsafe in <code>BoundedBuffer</code> (Listing 14.6)?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              In <code>ConditionBoundedBuffer</code>, producers and consumers wait on separate <code>Condition</code> objects (<code>notFull</code> vs. <code>notEmpty</code>). Every thread waiting on <code>notEmpty</code> shares the exact same condition predicate (<code>count &gt; 0</code>) and logic (uniform waiters), and each <code>put</code> adds one element enabling at most one waiting <code>take</code> (one-in, one-out), eliminating hijacked signals.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You create a fair lock <code>Lock lock = new ReentrantLock(true); Condition ready = lock.newCondition();</code>. In what order are threads released from <code>ready.await()</code> when <code>ready.signal()</code> is called?</summary>
+            <div class="qa-answer">
+              <code>Condition</code> objects inherit the fairness setting of their associated <code>Lock</code>; for a fair lock, threads are released from <code>Condition.await()</code> in <strong>FIFO order</strong>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You need a blocking wait on a condition predicate that must NOT abort on thread interruption, plus a separate wait with an exact wall-clock <code>Date</code> deadline. Which <code>Condition</code> methods handle these?</summary>
+            <div class="qa-answer">
+              Use <code>awaitUninterruptibly()</code> (does not throw <code>InterruptedException</code>) for the uninterruptible wait, and <code>awaitUntil(Date deadline)</code> for the calendar-deadline wait.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-14-2.html">&larr; Section 14.2</a>
+      <a class="btn" href="../14-building-custom-synchronizers.html">Ch 14 Hub</a>
+      <a class="btn btn-primary" href="sec-14-4.html">Next: Section 14.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

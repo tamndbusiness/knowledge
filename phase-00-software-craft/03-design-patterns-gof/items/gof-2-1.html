@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2.1 Document Structure — Hierarchical Formatting (Composite) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../02-case-study-lexi.html">Ch 2</a>
+        <span>/</span>
+        <strong>2.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=55" target="_blank" rel="noopener">Open PDF (p. 55)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-2-1">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Case Study: Designing a Document Editor (Lexi) &middot; Concept 6 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-2-1" class="item-card">
+      <div class="item-header">
+        <h3>2.1 Document Structure — Hierarchical Formatting (Composite)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=55" target="_blank" rel="noopener">PDF p. 55</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>A WYSIWYG document mixes primitive elements (characters, polygons, images) with nested physical substructures (lines/rows, columns, tables, pages) and lets users embed text inside graphics and vice versa. If Lexi treats text differently from graphics, or single elements differently from containers, every rendering, layout, and hit-testing loop turns into tangled special-case branches. Lexi needs <strong>recursive composition</strong> behind one uniform abstraction so layout and drawing code don't care whether an element is a single letter or an entire embedded diagram.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an organizational chart or shipping boxes: whether you ask an individual item or a packed crate containing smaller crates "how big are you?" and "draw yourself here," you ask the exact same question. In Lexi, every element—from a single <code>Character</code> up to a <code>Row</code>, <code>Column</code>, or <code>Page</code>—implements the <code>Glyph</code> contract. A <code>Row</code> doesn't need to know if its 10th child is a letter <code>'a'</code> or a nested 50-shape diagram: it just asks that child for its <code>bounds</code> and tells it to <code>draw(window)</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Define <code>Glyph</code> Abstract Class:</strong> Every document object inherits from <code>Glyph</code>, which unifies three responsibilities: (1) <em>appearance</em> (<code>draw(Window)</code>), (2) <em>space &amp; hit detection</em> (<code>bounds(Rect)</code>, <code>intersects(Point)</code>), and (3) <em>tree structure</em> (<code>insert(Glyph, int)</code>, <code>remove(Glyph)</code>, <code>child(int)</code>, <code>parent()</code>).</li>
+            <li><strong>Leaf vs. Composite Subclasses:</strong> Leaf subclasses like <code>Character</code>, <code>Rectangle</code>, and <code>Polygon</code> implement drawing and bounds directly (for example, <code>Rectangle.draw(w)</code> calls <code>w.drawRect(x0, y0, x1, y1)</code>). Structural subclasses like <code>Row</code> and <code>Column</code> maintain a collection of child <code>Glyph</code>s, compute combined bounding boxes, and delegate <code>draw(w)</code> across children using <code>child(...)</code> rather than raw collection internals.</li>
+            <li><strong>Uniform Client Code:</strong> Formatting, hit-testing, and rendering operate strictly on <code>Glyph</code> references—applying the <strong>Composite</strong> pattern.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Separate hierarchies and type checks duplicate layout &amp; rendering
+public class LineLayout {
+  private final List&lt;Object&gt; items = new ArrayList&lt;&gt;();
+  public void drawAll(Window w) {
+    for (Object item : items) {
+      if (item instanceof CharElement c) c.renderChar(w);
+      else if (item instanceof ShapeElement s) s.paintShape(w);
+      else if (item instanceof GroupElement g) g.drawGroup(w);
+    }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Composite pattern: unified Glyph abstraction for leaves &amp; containers
+public abstract class Glyph {
+  private Glyph parent;
+  public abstract void draw(Window w);
+  public abstract Rect bounds();
+  public abstract boolean intersects(Point p);
+  public void insert(Glyph g, int index) { throw new UnsupportedOperationException(); }
+  public void remove(Glyph g) { throw new UnsupportedOperationException(); }
+  public Glyph child(int index) { throw new IndexOutOfBoundsException(); }
+  public Glyph parent() { return parent; }
+  protected void setParent(Glyph parent) { this.parent = parent; }
+}
+public class Row extends Glyph {
+  private final List&lt;Glyph&gt; children = new ArrayList&lt;&gt;();
+  @Override public void draw(Window w) {
+    for (int i = 0; i &lt; children.size(); i++) {
+      child(i).draw(w); // uses child() abstraction, not raw storage
+    }
+  }
+  @Override public void insert(Glyph g, int index) {
+    children.add(index, g);
+    g.setParent(this);
+  }
+  @Override public Glyph child(int index) { return children.get(index); }
+  @Override public Rect bounds() { /* union of children bounds */ return Rect.EMPTY; }
+  @Override public boolean intersects(Point p) { return bounds().contains(p); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Safety vs. Transparency Trade-off:</strong> Putting <code>insert</code>/<code>remove</code>/<code>child</code> on <code>Glyph</code> lets clients treat leaves and composites identically (transparency), but requires leaf glyphs to reject child operations at runtime (<code>UnsupportedOperationException</code>) instead of failing at compile time.</li>
+            <li><strong>Memory Cost of Per-Character Objects:</strong> Creating one <code>Character</code> object per letter in a huge document can be expensive; GoF notes (footnote 3, citing Calder) that strict hierarchies can be relaxed into a shared DAG using the <strong>Flyweight</strong> pattern if memory becomes a bottleneck.</li>
+            <li><strong>Child Indexing Trap:</strong> Using an <code>int</code> index in <code>insert(Glyph, int)</code> and <code>child(int)</code> biases the interface toward arrays and performs poorly on linked lists—which Section 2.8 later fixes by replacing index-based access with <strong>Iterator</strong>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the <strong>three core responsibilities</strong> of GoF's <code>Glyph</code> interface, and explain why <code>Row.draw(Window)</code> calls <code>child(...)</code> instead of accessing its internal list field directly.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Three responsibilities:</strong> (1) Appearance (<code>draw</code>), (2) Space &amp; hit detection (<code>bounds</code>, <code>intersects</code>), and (3) Structure / child-parent management (<code>insert</code>, <code>remove</code>, <code>child</code>, <code>parent</code>).<br>
+              Calling <code>child(...)</code> insulates <code>draw</code> and other operations from the internal child storage structure—if you switch <code>Row</code> from an array to a linked list, <code>draw</code> doesn't have to change.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A reviewer points out that Lexi's strict <code>Glyph</code> tree prevents sharing identical character objects like <code>'e'</code> across 100 pages, ballooning RAM. Which GoF pattern solves this while keeping the Composite structure?</summary>
+            <div class="qa-answer">
+              <strong>Flyweight</strong>: share intrinsic glyph state (e.g., font/character code) across contexts so the structure becomes a directed acyclic graph (DAG) instead of allocating duplicate leaf instances, while passing extrinsic position/parent context during traversal or drawing.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In Lexi, an opposing constraint conflicts with treating all glyphs uniformly during layout. What is that opposing constraint, and why doesn't GoF solve it by abandoning <code>Glyph</code>?</summary>
+            <div class="qa-answer">
+              Textual analysis (spell-checking and hyphenation): it makes no sense to spell-check a <code>Polygon</code>, so analysis needs to distinguish glyph types. Rather than breaking uniform layout in <code>Glyph</code>, GoF preserves uniform composition and later solves type-specific analysis cleanly with <strong>Iterator</strong> + <strong>Visitor</strong>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-1-5.html">&larr; 1.5</a>
+      <a class="btn" href="../02-case-study-lexi.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="gof-2-2.html">Next: 2.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

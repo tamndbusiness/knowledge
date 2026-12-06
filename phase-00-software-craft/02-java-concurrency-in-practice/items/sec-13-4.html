@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>13.4: Choosing Between Synchronized and ReentrantLock — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../13-explicit-locks.html">Ch 13</a>
+        <span>/</span>
+        <strong>13.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=192" target="_blank" rel="noopener">Open PDF (p. 192)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-13-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 13: Explicit Locks &middot; Concept 59 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-13-4" class="item-card">
+      <div class="item-header">
+        <h3>13.4: Choosing Between Synchronized and ReentrantLock</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=192" target="_blank" rel="noopener">PDF p. 192</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>ReentrantLock</code> is not a replacement for <code>synchronized</code>; it is an advanced tool for the specific cases where intrinsic locking is impractical. Choosing between them balances safety, diagnostics, and future JVM optimizations (<code>synchronized</code>) against specialized control-flow features (<code>ReentrantLock</code>).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p><code>synchronized</code> is a compiler-verified seat belt that clicks in automatically and logs which seat you were in if a crash happens; <code>ReentrantLock</code> is a racing harness with quick-release pins. You don't put a racing harness in a family sedan—you only install it when you genuinely need quick-release (<code>tryLock</code>, <code>lockInterruptibly</code>, fairness, or hand-over-hand unlocking) that a standard seat belt cannot do.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Default to <code>synchronized</code>:</strong> Concise, familiar, cannot leak locks on exceptions, and avoids mixing locking idioms within a codebase.</li>
+            <li><strong>Diagnostic advantage:</strong> Thread dumps tie intrinsic lock acquisitions directly to exact stack frames and detect intrinsic deadlocks natively. (Java 5.0 had zero thread-dump visibility for <code>ReentrantLock</code>; Java 6 added lock-ownership reporting via management interfaces, yet non-block-structured <code>ReentrantLock</code> acquisitions still cannot be tied to specific stack frames.)</li>
+            <li><strong>JVM optimization advantage:</strong> Because <code>synchronized</code> is built into the bytecode/JVM, the JIT can apply <em>lock elision</em> (via escape analysis on thread-confined objects) and <em>lock coarsening</em>—optimizations far harder for library-based locks.</li>
+            <li><strong>When to choose <code>ReentrantLock</code>:</strong> Only when you specifically need polled/timed <code>tryLock</code>, <code>lockInterruptibly</code>, fair queuing, non-block-structured locking, or multiple <code>Condition</code> objects (Chapter 14).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Mixing synchronized and ReentrantLock on the same abstraction,
+// or using ReentrantLock without needing any Lock-specific feature
+public class Counter {
+    private final ReentrantLock lock = new ReentrantLock();
+    private int count;
+    public int inc() {
+        lock.lock();
+        try { return ++count; } finally { lock.unlock(); }
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Prefer synchronized for standard mutual exclusion
+public class Counter {
+    @GuardedBy("this") private int count;
+    public synchronized int inc() {
+        return ++count;
+    }
+}
+// Use ReentrantLock only when tryLock / lockInterruptibly /
+// fair queuing / multiple Conditions are required</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Adopting <code>ReentrantLock</code> needlessly forfeits automatic release, stack-frame lock diagnostics in thread dumps, and JIT lock elision/coarsening.</li>
+            <li><strong>When NOT to use:</strong> Whenever <code>synchronized</code> satisfies the functional requirements—even if you vaguely suspect <code>ReentrantLock</code> might be faster.</li>
+            <li><strong>How it breaks:</strong> Mixing <code>synchronized</code> and <code>ReentrantLock</code> in the same class leads maintainers to accidentally guard the same state with two different locks (broken mutual exclusion), or forget <code>finally { lock.unlock(); }</code> on an early return path.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the 5 specific capabilities that justify choosing <code>ReentrantLock</code> over <code>synchronized</code>, and 3 reasons to prefer <code>synchronized</code> when none of those 5 are needed.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Choose <code>ReentrantLock</code> when you need: (1) polled acquisition (<code>tryLock()</code>), (2) timed acquisition (<code>tryLock(timeout, unit)</code>), (3) interruptible acquisition (<code>lockInterruptibly()</code>), (4) fair queuing, or (5) non-block-structured locking (or multiple <code>Condition</code> wait sets). Otherwise prefer <code>synchronized</code> for: (1) automatic lock release (no forgotten <code>finally</code>), (2) stack-frame-level lock ownership in thread dumps, and (3) JVM optimizations like lock elision and lock coarsening.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In production under Java 6+, a thread dump shows a deadlock involving a <code>ReentrantLock</code>. What diagnostic detail do you still lose compared to an intrinsic <code>synchronized</code> deadlock?</summary>
+            <div class="qa-answer">
+              Although Java 6 management/monitoring interfaces register <code>ReentrantLock</code> ownership in thread dumps, because <code>ReentrantLock</code> is not block-structured, the JVM still <strong>cannot tie lock acquisitions to specific stack frames</strong> the way it does for <code>synchronized</code> blocks.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A local helper object is confined to one thread and calls a <code>synchronized</code> method inside a loop. Why does <code>synchronized</code> potentially run with zero locking overhead while <code>ReentrantLock</code> likely still pays CAS costs?</summary>
+            <div class="qa-answer">
+              Because <code>synchronized</code> is a JVM language primitive, escape analysis can perform <strong>lock elision</strong> (and <strong>lock coarsening</strong> across adjacent blocks), whereas library-based <code>ReentrantLock</code> relies on explicit CAS/AQS state updates that the JIT is far less likely to elide.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-13-3.html">&larr; Section 13.3</a>
+      <a class="btn" href="../13-explicit-locks.html">Ch 13 Hub</a>
+      <a class="btn btn-primary" href="sec-13-5.html">Next: Section 13.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

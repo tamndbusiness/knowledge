@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 3: Paradigm Overview — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../02-part-ii-paradigms.html">Part II</a>
+        <span>/</span>
+        <strong>Ch 3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=47" target="_blank" rel="noopener">Open PDF (p. 47)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch03">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part II: Programming Paradigms &middot; Chapter 3 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch03" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 3: Paradigm Overview</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=47" target="_blank" rel="noopener">PDF p. 47</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Languages evolved from binary and assemblers to compilers, but the deeper revolution was <strong>programming paradigms</strong>—which structures to use and when. All three known paradigms were discovered within a single decade (1958–1968), and each one is <strong>restrictive (negative in intent)</strong>: none adds new machine capabilities; instead, each <em>removes</em> a dangerous freedom—unrestrained <code>goto</code>, unsafe function pointers, and unrestricted variable assignment—leaving little else to take away. Crucially, these three disciplines map directly onto the three pillars of software architecture: <strong>function</strong> (structured), <strong>separation of components</strong> (OO polymorphism), and <strong>data management</strong> (functional immutability).</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of programming paradigms like traffic laws for a city. Paving wider roads or building faster cars (new languages and frameworks) gives you more raw power, whereas traffic lights, lane dividers, and one-way streets (paradigms) <em>take away</em> your freedom to drive wherever you want—and by restricting chaos, they make high-speed city traffic possible. <strong>Structured programming</strong> puts guardrails on direct jumps (no <code>goto</code>), <strong>OO</strong> puts guardrails on indirect jumps (safe polymorphism instead of raw function pointers), and <strong>Functional programming</strong> puts guardrails on state changes (no unrestrained mutation).</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Structured Programming</strong> (Dijkstra, 1968): Imposes discipline on <em>direct transfer of control</em> by replacing arbitrary <code>goto</code> jumps with sequence, selection (<code>if/else</code>), and iteration (<code>while/for</code>)—the algorithmic foundation of modules.</li>
+            <li><strong>Object-Oriented Programming</strong> (Dahl &amp; Nygaard, 1966): Imposes discipline on <em>indirect transfer of control</em> via safe polymorphism (moving stack frames to heap &rarr; classes/methods) so components can cross architectural boundaries safely.</li>
+            <li><strong>Functional Programming</strong> (Church's &lambda;-calculus, 1936; McCarthy's LISP, 1958): Imposes discipline on <em>assignment</em> via immutability so data access and concurrent state stay predictable.</li>
+            <li>Combine all three in Java systems: structured methods inside OO boundary interfaces manipulating immutable value objects.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Undisciplined control, concrete coupling, and mutable shared state
+public class ReportRunner {
+  private double runningTotal = 0; // mutable state
+  public void run(List&lt;Sale&gt; sales) {
+    outer: for (Sale s : sales) {
+      if (s.cancelled()) continue outer; // jump-heavy flow
+      runningTotal += s.amount();
+      new FilePrinter().print(runningTotal); // concrete dependency
+    }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Three-paradigm harmony: structured loop/stream, OO boundary, immutable value
+public record Summary(BigDecimal total) {}
+
+public interface ReportSink { void accept(Summary summary); }
+
+public final class ReportUseCase {
+  public void run(List&lt;Sale&gt; sales, ReportSink sink) {
+    BigDecimal sum = sales.stream()
+        .filter(s -&gt; !s.cancelled())
+        .map(Sale::amount)
+        .reduce(BigDecimal.ZERO, BigDecimal::add);
+    sink.accept(new Summary(sum));
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Adopting all three disciplines requires more deliberate design (defining immutable records and interface boundaries) than writing quick imperative scripts with global mutable state.</li>
+            <li><strong>When NOT to use:</strong> Do not force pure functional abstractions onto hot, memory-constrained inner loops where disciplined local mutation (encapsulated inside a structured method) is needed, or invent OO interfaces where no architectural boundary exists.</li>
+            <li><strong>How it breaks:</strong> Treating the three paradigms as mutually exclusive camps ("we are an OO shop, so everything is mutable objects" or "functional means no component boundaries") sacrifices one of architecture's three pillars—function, component separation, or safe data management.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>From memory, write down the one-sentence discipline definition for each of the three paradigms, who discovered each (with approximate years), what capability each removes, and which architectural concern each governs.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              1. <strong>Structured (Dijkstra, 1968):</strong> Discipline on <em>direct</em> transfer of control (removes <code>goto</code>) &rarr; algorithmic foundation / function.<br>
+              2. <strong>Object-Oriented (Dahl &amp; Nygaard, 1966):</strong> Discipline on <em>indirect</em> transfer of control (removes raw function pointers) &rarr; crossing architectural boundaries / separation of components.<br>
+              3. <strong>Functional (Church 1936 / McCarthy LISP 1958):</strong> Discipline on <em>assignment</em> (removes unrestrained mutation) &rarr; location of and access to data / data management.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A colleague claims, "Newer paradigms like Reactive or Aspect-Oriented Programming prove Martin is wrong that only three paradigms exist." How does Chapter 3 frame what qualifies as a paradigm here?</summary>
+            <div class="qa-answer">
+              Martin defines these three paradigms as <em>negative</em> disciplines that remove fundamental programming capabilities—leaving only direct jumps (<code>goto</code>), indirect jumps (function pointers), and assignment. Since 1968, no fourth fundamental capability has been taken away; newer styles build atop these three rather than introducing a new negative restriction.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You are reviewing a Java microservice that uses clean structured methods and immutable DTOs, yet its domain classes import Spring Data JPA entities and HTTP clients directly. Which paradigm's architectural superpower is missing?</summary>
+            <div class="qa-answer">
+              <strong>Object-Oriented Programming (discipline on indirect transfer of control / polymorphism):</strong> Without polymorphic boundaries (interfaces owned by the domain), the system has function and data discipline, but fails at <em>separation of components</em> across architectural boundaries.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-02.html">&larr; Ch 2</a>
+      <a class="btn" href="../02-part-ii-paradigms.html">Part II Hub</a>
+      <a class="btn btn-primary" href="ch-04.html">Next: Ch 4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

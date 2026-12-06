@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>14.1: Managing State Dependence — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../14-building-custom-synchronizers.html">Ch 14</a>
+        <span>/</span>
+        <strong>14.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=195" target="_blank" rel="noopener">Open PDF (p. 195)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-14-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 14: Building Custom Synchronizers &middot; Concept 61 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-14-1" class="item-card">
+      <div class="item-header">
+        <h3>14.1: Managing State Dependence</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=195" target="_blank" rel="noopener">PDF p. 195</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>In sequential code, if a precondition fails (e.g., an empty buffer), it can never become true on its own, so failing immediately is the only option. In concurrent code, another thread can make the precondition true milliseconds later. Propagating precondition failures to callers forces retry boilerplate and destroys FIFO fairness, while naive polling/sleeping trades CPU burn against oversleeping latency—motivating condition queues that suspend threads and wake them promptly upon state transitions.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Waiting for toast illustrates the three approaches. <strong>GrumpyBoundedBuffer</strong> is a toaster that throws your bread on the floor if you press the lever early, forcing you to keep walking back and retrying. <strong>SleepyBoundedBuffer</strong> is walking outside to read the paper and setting a kitchen timer for every 5 minutes—if the timer is too short you wear out your shoes (CPU spinning); if too long, your toast sits cold ("oversleeping", Figure 14.1). A <strong>condition queue</strong> is listening for the toaster's bell: you relax until the bell rings, then immediately check the toast.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>First choice:</strong> Build on existing library classes (<code>BlockingQueue</code>, <code>Semaphore</code>, <code>CountDownLatch</code>) whenever possible.</li>
+            <li><strong>Canonical blocking structure (Listing 14.1):</strong> Acquire the lock protecting state variables &rarr; loop <code>while (!precondition)</code> releasing lock, waiting, and reacquiring lock &rarr; perform action while still holding the lock.</li>
+            <li><strong>Why lock must be released while waiting:</strong> If a thread sleeps or blocks while still holding the buffer lock, no producer/consumer can ever enter to change the buffer state—guaranteed deadlock.</li>
+            <li><strong>Condition queues (Listing 14.6):</strong> <code>Object.wait()</code> atomically releases the intrinsic lock and suspends the thread; upon notification, it reacquires the lock before returning. Condition queues do not add new semantic power over sleep-polling (aside from fair explicit queues), but dramatically improve CPU efficiency, context-switch overhead, and responsiveness.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// SleepyBoundedBuffer (Listing 14.5): busy-sleep trade-off
+public V take() throws InterruptedException {
+    while (true) {
+        synchronized (this) {
+            if (!isEmpty()) return doTake();
+        }
+        Thread.sleep(SLEEP_GRANULARITY); // wastes CPU or oversleeps!
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// BoundedBuffer using intrinsic condition queue (Listing 14.6)
+public synchronized void put(V v) throws InterruptedException {
+    while (isFull())
+        wait(); // atomically releases lock &amp; suspends
+    doPut(v);
+    notifyAll();
+}
+public synchronized V take() throws InterruptedException {
+    while (isEmpty())
+        wait();
+    V v = doTake();
+    notifyAll();
+    return v;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Balking (<code>GrumpyBoundedBuffer</code>) keeps the buffer simple but abuses exceptions for normal control flow ("red light is not an exceptional traffic condition") and prevents FIFO arrival ordering. Poll-and-sleep hides retry logic from callers but forces a hard trade-off between CPU waste and responsiveness.</li>
+            <li><strong>When NOT to use:</strong> Rolling custom <code>BaseBoundedBuffer</code> subclasses in production when <code>ArrayBlockingQueue</code> or <code>LinkedBlockingQueue</code> already exists.</li>
+            <li><strong>How it breaks:</strong> Calling <code>Thread.sleep(...)</code> <em>inside</em> the <code>synchronized</code> block holds the lock while asleep, permanently starving the thread that would satisfy the precondition.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Trace the exact 4-step lock lifecycle of Listing 14.1 (<code>blockingAction</code>) and explain why <code>Object.wait()</code> must release the lock and suspend the thread <em>atomically</em>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              (1) Acquire lock guarding state; (2) test precondition while holding lock; (3) if false, release lock, wait until notified/interrupted/timed out, and reacquire lock before re-testing in a <code>while</code> loop; (4) execute action with lock held. Release-and-suspend must be atomic so a notifying thread cannot run between lock release and suspension, which would cause a missed signal.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why does <code>GrumpyBoundedBuffer</code> make FIFO fairness among waiting consumers nearly impossible even if callers retry in a loop?</summary>
+            <div class="qa-answer">
+              Once <code>take()</code> throws <code>BufferEmptyException</code> and drops the caller out of the method, the buffer discards all knowledge of who arrived first; whichever caller's sleep timer happens to wake up right after a <code>put()</code> wins the race.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: What is "oversleeping" in <code>SleepyBoundedBuffer</code>, and why is <code>Thread.yield()</code> only a partial compromise?</summary>
+            <div class="qa-answer">
+              Oversleeping occurs when the precondition becomes true right after the polling thread calls <code>Thread.sleep(SLEEP_GRANULARITY)</code>, delaying wakeup for the remainder of the sleep interval (Figure 14.1). Calling <code>Thread.yield()</code> hints the scheduler to switch threads immediately rather than wasting a quantum, but still spins CPU cycles repeatedly if no state change happens soon.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-13-5.html">&larr; Section 13.5</a>
+      <a class="btn" href="../14-building-custom-synchronizers.html">Ch 14 Hub</a>
+      <a class="btn btn-primary" href="sec-14-2.html">Next: Section 14.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

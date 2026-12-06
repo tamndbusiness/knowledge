@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 28: The Test Boundary — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 28</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=243" target="_blank" rel="noopener">Open PDF (p. 243)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch28">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 28 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch28" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 28: The Test Boundary</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=243" target="_blank" rel="noopener">PDF p. 243</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Because tests are not deployed to production and no end user calls them, teams frequently treat tests as outside the system architecture. That neglect creates the <strong>Fragile Tests Problem</strong>: tests couple directly to volatile GUIs or mirror every internal production class and method one-for-one. When trivial UI or refactoring changes break hundreds of tests, developers stop refactoring—turning the entire production codebase rigid.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine inspecting a restaurant kitchen's food safety by hiring a secret shopper who can only reach the kitchen through the dining room's rotating front door, printed menu layout, and table numbering. Every time the restaurant repaints the lobby or moves table 4, the inspector fails to find the soup! Instead, a smart inspector walks straight up to a dedicated <strong>inspector's service window</strong> on the outside wall of the kitchen: they can ask for any dish directly, bypass the host stand, and swap in test ingredients without caring how the dining room is arranged.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Tests are the outermost architectural circle:</strong> Architecturally, TDD unit tests, integration tests, and Cucumber/acceptance tests are all equivalent—concrete, detailed, independently deployable components whose dependencies point strictly <em>inward</em> toward the system; nothing inside depends on tests.</li>
+            <li><strong>Don't depend on volatile things:</strong> Never verify core business rules through the GUI or navigation flow; design so business rules run headlessly without the UI.</li>
+            <li><strong>Introduce a Testing API:</strong> Expose a dedicated API (a superset of the interactors and interface adapters used by the UI) that lets tests bypass security checks, stub/bypass expensive I/O like databases, and force the system into specific testable states.</li>
+            <li><strong>Break structural coupling:</strong> Hide internal class and method structure behind the Testing API so tests can grow more concrete and specific over time while production code is refactored to become more abstract and general.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Coupled to volatile GUI flow AND internal structure
+@Test
+void discountAppliedForVipOrder() {
+  browser.open("/login");
+  browser.type("#user", "vip@shop.com").click("#submit");
+  browser.navigate("/cart").click("#checkout-v2");
+  // Breaks whenever CSS IDs, routing, or login change,
+  // or if OrderCalculator is split/renamed internally.
+  assertEquals("80.00", browser.text("#total-badge"));
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Outermost test circle calls a stable Testing API
+public interface OrderTestingApi {
+  void givenCustomerTier(String customerId, Tier tier);
+  OrderSummary placeOrder(List&lt;LineItem&gt; items, String customerId);
+}
+
+@Test
+void discountAppliedForVipOrder() {
+  api.givenCustomerTier("cust-1", Tier.VIP); // bypasses DB/auth
+  OrderSummary result = api.placeOrder(List.of(item(100)), "cust-1");
+  assertEquals(80, result.totalCents());
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Security exposure:</strong> Because a Testing API has superpowers (bypassing auth, seeding state, skipping persistence), shipping it in production artifacts creates a severe security hole. Keep the Testing API and its privileged implementations in a separate, independently deployable test-only component (e.g., separate test module/JAR never packaged into production).</li>
+            <li><strong>1-to-1 structural coupling trap:</strong> Generating a test class for every production class and test method for every production method locks internal design in concrete—tests resist refactoring instead of enabling it.</li>
+            <li><strong>Over-abstracting the Testing API:</strong> If the Testing API becomes a second bloated application layer or reimplements business rules inside test fixtures, tests can pass while production wiring fails; keep production interactors as the execution path underneath the Testing API.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without checking notes, explain why test code and production code evolve in opposite directions over time, and sketch a Java <code>TestingApi</code> boundary that lets acceptance tests verify loan approval rules without touching Spring MVC controllers, JWT auth, or PostgreSQL.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Over time, tests become increasingly <strong>concrete and specific</strong> (pinning exact scenarios), while production code becomes increasingly <strong>abstract and general</strong> (extracting shared abstractions). A <code>LoanTestingApi</code> interface hides internal domain classes and wraps the real <code>EvaluateLoanInteractor</code> wired to an in-memory <code>LoanGateway</code> and a <code>NoOpSecurityContext</code>. Tests live in an outer test-only Gradle/Maven module so privileged state-seeding helpers are never deployed to production.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Marketing asks to merge two onboarding screens into a single wizard step. The tech lead refuses because 850 Selenium tests walk through the old login-and-wizard path to verify pricing rules. What architectural mistake caused this rigidity?</summary>
+            <div class="qa-answer">
+              The team violated the rule <strong>"Don't depend on volatile things"</strong> by running business-rule verification through the GUI. Pricing rules should be verified through a headless Testing API above the interactors, reserving a tiny smoke suite for actual UI navigation so UI redesigns break at most a handful of UI tests.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: To make acceptance tests fast, an engineer adds a <code>/test/reset-and-login-as-admin</code> endpoint inside the main <code>web-app.jar</code> gated by an <code>if (env.isDev())</code> flag. Why does Chapter 28 warn against this?</summary>
+            <div class="qa-answer">
+              A Testing API with security-bypassing superpowers should live in a <strong>separate, independently deployable component</strong> that is excluded from production builds altogether. Putting dangerous test backdoors into the production deployable behind a runtime flag risks catastrophic exposure if configuration drifts in production.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-27.html">&larr; Ch 27</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-29.html">Next: Ch 29 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

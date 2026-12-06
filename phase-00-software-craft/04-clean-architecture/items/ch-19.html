@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 19: Policy and Level — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 19</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=188" target="_blank" rel="noopener">Open PDF (p. 188)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch19">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 19 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch19" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 19: Policy and Level</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=188" target="_blank" rel="noopener">PDF p. 188</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Every software system is a statement of policy describing how inputs transform into outputs. In real systems, some policies (like business calculations) change rarely and for major strategic reasons, while others (like I/O formatting, console/UI devices, or file formats) change frequently and urgently for minor reasons. To stop trivial I/O churn from breaking core business rules, policies must be grouped by change reason into a DAG where <strong>low-level components depend on high-level components</strong>—and Ch 19 gives "level" a strict, non-arbitrary definition: <strong>the distance from the inputs and outputs</strong>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine a water-filtration plant. Dirty water enters at the intake pipe (input), passes through the central purification reactor (the <em>Translate</em> policy), and exits through the tap (output). Data flows <em>Input &rarr; Translate &rarr; Output</em>. If you weld the central reactor directly onto today's PVC intake pipe and brass faucet, replacing a leaky faucet forces you to tear open the reactor! Instead, the reactor owns standardized pipe flanges (<code>CharReader</code> and <code>CharWriter</code> interfaces), and the intake/output adapters bolt onto those flanges from below. <strong>Data flow</strong> and <strong>source-code dependencies</strong> do <em>not</em> have to point in the same direction: data flows through the system, while compile-time <code>import</code>s always climb upward away from I/O toward the highest-level policy.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Group Policies by Change Reason (SRP + CCP):</strong> Policies that change for the same reasons and at the same times live at the same level in the same component; policies changing for different reasons sit at different levels in separate components.</li>
+            <li><strong>Define Level by I/O Distance:</strong> The farther a policy sits from both the inputs and the outputs of the system, the higher its level (what structured design called the <em>Central Transform</em>).</li>
+            <li><strong>Decouple Dependencies from Data Flow:</strong> In Martin's encryption program, <code>Encrypt</code> plus its <code>CharReader</code> and <code>CharWriter</code> interfaces form the high-level <code>Encryption</code> component. Concrete <code>ConsoleReader</code> and <code>ConsoleWriter</code> live in the low-level <code>IODevices</code> component and plug into <code>Encryption</code> via DIP.</li>
+            <li><strong>Synthesize All Six Principles:</strong> Grouping uses <strong>SRP/CCP</strong>; protecting policy uses <strong>OCP</strong>; inverting I/O edges uses <strong>DIP</strong>; and having volatile I/O depend on stable, abstract policy interfaces satisfies <strong>SDP</strong> and <strong>SAP</strong>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// High-level encrypt policy directly calls concrete I/O:
+// source-code dependencies follow data flow toward volatile I/O
+package com.app.encryption;
+
+public class Encryptor {
+  public void encrypt(ConsoleReader in, ConsoleWriter out) {
+    while (true) {
+      int ch = in.readChar();
+      if (ch == -1) break;
+      out.writeChar(translate(ch));
+    }
+  }
+  private int translate(int ch) { return ch ^ 0x5A; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// High-level Encryption component owns Encrypt + CharReader/CharWriter;
+// low-level IODevices (ConsoleReader/ConsoleWriter) plug in from outside
+package com.app.encryption;
+
+public interface CharReader { int readChar(); }
+public interface CharWriter { void writeChar(int c); }
+
+public class Encryptor {
+  private final CharReader reader;
+  private final CharWriter writer;
+  public Encryptor(CharReader r, CharWriter w) { this.reader = r; this.writer = w; }
+  public void encrypt() {
+    int ch;
+    while ((ch = reader.readChar()) != -1) {
+      writer.writeChar(translate(ch));
+    }
+  }
+  private int translate(int ch) { return ch ^ 0x5A; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Inverting I/O dependencies means introducing reader/writer/gateway interfaces around core transforms instead of calling I/O libraries directly—extra indirection that pays off whenever I/O channels change or need fast in-memory testing.</li>
+            <li><strong>Why "importance" alone fails as a definition of level:</strong> Saying "high-level means important" is vague; measuring <em>distance from inputs and outputs</em> gives an objective structural rule for placing dependencies.</li>
+            <li><strong>How it breaks:</strong> Letting data flow dictate compile-time <code>import</code>s (so the transform imports the reader and writer concretions) traps high-level policy in the blast radius of urgent, trivial I/O changes—like swapping console I/O for a socket, file, or HTTP stream.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In Ch 19's encryption program, what is the strict definition of "level," which class/component is highest level, and how do data flow and source-code dependencies differ between <code>Translate</code>, <code>Read</code>, and <code>Write</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Level</strong> is strictly defined as the <strong>distance from the inputs and outputs</strong>. <code>Translate</code> (the <code>Encryption</code> component containing <code>Encrypt</code>, <code>CharReader</code>, and <code>CharWriter</code>) is farthest from both I/O ends and therefore highest level. <strong>Data flows</strong> from input &rarr; <code>Translate</code> &rarr; output, whereas <strong>source-code dependencies</strong> point from both low-level I/O ends (<code>ConsoleReader</code>, <code>ConsoleWriter</code> in <code>IODevices</code>) inward/upward toward <code>Encryption</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In a Java ETL pipeline, <code>CsvReader</code> feeds records to <code>TaxNormalizer</code>, which passes results to <code>ParquetWriter</code>. Currently <code>TaxNormalizer</code> imports both <code>CsvReader</code> and <code>ParquetWriter</code>. How should the imports be restructured?</summary>
+            <div class="qa-answer">
+              <code>TaxNormalizer</code> is farthest from both I/O ends (highest level), while <code>CsvReader</code> and <code>ParquetWriter</code> are closest to I/O (lowest level). Move <code>RecordReader</code> and <code>RecordWriter</code> interfaces into <code>TaxNormalizer</code>'s component, and have <code>CsvReader</code> and <code>ParquetWriter</code> import and implement them—so I/O plugins depend on policy, not policy on I/O.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: At the end of Ch 19, Martin challenges the reader to spot six earlier principles inside the Encryption/IODevices design. Which six principles are combined here?</summary>
+            <div class="qa-answer">
+              <strong>SRP</strong> and <strong>CCP</strong> (grouping policies that change together, separating I/O churn from translation rules), <strong>OCP</strong> (extending I/O devices without modifying <code>Encrypt</code>), <strong>DIP</strong> (inverting <code>Encrypt &rarr; ConsoleWriter</code> through <code>CharWriter</code>), and <strong>SDP + SAP</strong> (volatile concrete <code>IODevices</code> depending on the stable, abstract <code>Encryption</code> component).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-18.html">&larr; Ch 18</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-20.html">Next: Ch 20 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

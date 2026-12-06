@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 27: Services: Great and Small — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 27</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=233" target="_blank" rel="noopener">Open PDF (p. 233)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch27">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 27 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch27" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 27: Services: Great and Small</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=233" target="_blank" rel="noopener">PDF p. 233</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Teams routinely adopt Service-Oriented "Architectures" (SOA) or Microservice "Architectures" believing two promises: (1) services are strongly decoupled because they live in separate processes, and (2) services guarantee independent development and deployment per team. Chapter 27 dismantles both myths: <strong>using services is not an architecture</strong>. Services are merely function calls across process or network boundaries—and if they only split functional behaviors without obeying the Dependency Rule, cross-cutting features still force every service to change in lockstep.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine building a taxi aggregator out of four microservices—<code>TaxiUI</code>, <code>TaxiFinder</code>, <code>TaxiSelector</code>, and <code>TaxiDispatcher</code>—each owned by a separate team. Everything hums along until marketing launches <strong>kitten delivery</strong> (<strong>The Kitty Problem</strong>): pickup points, participating suppliers, drivers allergic to cats, and a 3-day vehicle cooldown for allergic riders. Suddenly <em>all four microservices</em> must update the shared ride record and coordinate deployments! Why? Splitting by process doesn't stop data coupling or cross-cutting concerns. True architectural boundaries do <em>not</em> fall <em>between</em> services—they run <strong>through</strong> the inside of services, separating stable core policies from pluggable feature components like <code>Rides</code> and <code>Kittens</code>.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Expose the Decoupling Fallacy:</strong> Services isolate in-memory variables, yet remain strongly coupled by shared processor/network resources and <em>especially</em> by shared data records (adding one field forces every reader/writer service to update and agree on semantics). Service contracts are no more rigorous than function signatures.</li>
+            <li><strong>Expose the Independent Deployment Fallacy:</strong> Large enterprise systems have scaled as monoliths and component libraries too; whenever services share data or cross-cutting behavior, their builds, deployments, and ops must be coordinated.</li>
+            <li><strong>Design Component-Based Services (SOLID + OCP):</strong> Do not make services mini-monoliths organized by functional decomposition. Structure each service with an internal component architecture obeying the Dependency Rule: stable abstract base classes/interfaces in core JARs, extended by feature plugin JARs (e.g., <code>rides.jar</code>, <code>kittens.jar</code>) via Template Method or Strategy, loaded on the classpath without modifying existing core components.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Mini-monolith inside TaxiSelectorService: hardcodes every new feature
+public class TaxiSelectorService {
+  public Taxi select(RideRequest req, List&lt;Taxi&gt; candidates) {
+    return candidates.stream()
+        .filter(t -&gt; !req.isKittyDelivery() || t.supportsKittens())
+        .filter(t -&gt; !req.riderAllergic() || t.daysSinceKitty() &gt;= 3)
+        .findFirst().orElseThrow();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Core Service JAR: abstract policy obeying OCP &amp; Dependency Rule
+package com.taxi.selector.core;
+
+public abstract class TaxiSelectorPolicy {
+  public final Taxi select(SelectionContext ctx, List&lt;Taxi&gt; candidates) {
+    return candidates.stream()
+        .filter(t -&gt; isEligible(ctx, t))
+        .findFirst()
+        .orElseThrow();
+  }
+  protected abstract boolean isEligible(SelectionContext ctx, Taxi candidate);
+}
+
+// Pluggable Feature JAR (kittens.jar): extends core without editing it
+package com.taxi.selector.kittens;
+import com.taxi.selector.core.*;
+
+public final class KittySelectorPolicy extends TaxiSelectorPolicy {
+  @Override
+  protected boolean isEligible(SelectionContext ctx, Taxi candidate) {
+    return candidate.supportsKittens() &amp;&amp; !candidate.driverAllergicToCats();
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Building internal polymorphic extension points (<code>Rides</code> vs. <code>Kittens</code> JARs dynamically loaded or wired by factories) requires careful SOLID design upfront rather than quick <code>if/else</code> edits inside each service.</li>
+            <li><strong>When services ARE valuable:</strong> Services still offer real operational and scalability benefits across processes/platforms—even when some services aren't architecturally significant—just never mistake network hops for architectural boundaries.</li>
+            <li><strong>How it breaks:</strong> Decomposing a system into dozens of micro-services along functional steps (<code>Finder</code> &rarr; <code>Selector</code> &rarr; <code>Dispatcher</code>) without internal component boundaries guarantees that every cross-cutting business initiative triggers synchronized multi-team releases and distributed monolith pain.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, summarize the two service fallacies from Chapter 27 and explain Martin's core thesis about <em>where</em> architectural boundaries actually lie in a service-based system.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              1. <strong>The Decoupling Fallacy:</strong> Services only decouple local variables; they remain coupled by shared network/hardware resources and strongly coupled by shared data formats/semantics.<br>
+              2. <strong>The Independent Development &amp; Deployment Fallacy:</strong> Whenever services share data or cross-cutting features (like the Kitty Problem), teams must coordinate dev, deployment, and ops.<br>
+              <strong>Core Thesis:</strong> Architectural boundaries do <em>not</em> fall between services—they run <strong>through</strong> the services, dividing each service into internal SOLID components that obey the Dependency Rule.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An architect says, "We split our monolith into 12 REST microservices, so our architecture is now cleanly decoupled and follows Clean Architecture." Why is that statement flawed?</summary>
+            <div class="qa-answer">
+              Services are just function calls across process/network boundaries—not an architecture. Without internal boundaries obeying the Dependency Rule, those 12 services are likely mini-monoliths coupled via shared JSON schemas and cross-cutting features (the Kitty Problem), requiring coordinated releases whenever a shared field or cross-cutting concern changes.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In the OO/component-based solution to the Kitty Problem (Figure 27.2 &amp; 27.3), which component still must change when adding the Kittens feature, and how are the remaining services updated?</summary>
+            <div class="qa-answer">
+              <code>TaxiUI</code> still changes to expose/create the new feature via factories, while the core policies in <code>TaxiFinder</code>, <code>TaxiSelector</code>, and <code>TaxiDispatcher</code> remain untouched—you add new derivative classes (e.g., in a <code>kittens.jar</code>) that extend their abstract base classes and load them onto the services' classpaths (obeying OCP).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-26.html">&larr; Ch 26</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-28.html">Next: Ch 28 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

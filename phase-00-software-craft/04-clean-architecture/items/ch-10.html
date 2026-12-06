@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 10: ISP: The Interface Segregation Principle — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../03-part-iii-solid-principles.html">Part III</a>
+        <span>/</span>
+        <strong>Ch 10</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=100" target="_blank" rel="noopener">Open PDF (p. 100)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch10">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part III: Design Principles (SOLID) &middot; Chapter 10 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch10" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 10: ISP: The Interface Segregation Principle</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=100" target="_blank" rel="noopener">PDF p. 100</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Suppose three callers—<code>User1</code>, <code>User2</code>, and <code>User3</code>—depend on a single fat Java class <code>OPS</code>, even though <code>User1</code> calls only <code>op1()</code>, <code>User2</code> calls only <code>op2()</code>, and <code>User3</code> calls only <code>op3()</code>. In a statically typed language like Java, <code>User1</code>'s source code references <code>OPS</code>, so it inadvertently depends on <code>op2()</code> and <code>op3()</code>: any change to <code>op2()</code> forces <code>User1</code> to be <strong>recompiled and redeployed</strong>. Even beyond statically typed languages (where dynamically typed Ruby/Python avoid compile-time import coupling), ISP exposes a deeper architectural truth: <strong>it is harmful to depend on modules that carry baggage you don't need</strong>. If system <code>S</code> depends on framework <code>F</code>, which binds to database <code>D</code>, unused features in <code>D</code> can force redeployments or failures in <code>S</code>.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine needing only a Phillips screwdriver, but the hardware store welds every screwdriver, circular saw, and air compressor onto a single 80-pound toolbox frame. Every time someone upgrades the air compressor's hose, you have to recall and re-inspect your screwdriver! By splitting the contract into narrow role interfaces—<code>U1Ops</code>, <code>U2Ops</code>, <code>U3Ops</code>—each user holds only the exact tool handle it touches, even if one underlying <code>OPS</code> workshop implements all three interfaces behind the scenes. At the architectural scale, the same rule warns against importing a heavyweight framework that drags an entire database driver or message bus into services that never asked for it.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Audit clients of any shared class or fat interface to see which subset of operations each client actually invokes.</li>
+            <li>Split the fat contract into small, client-specific interfaces (e.g., <code>U1Ops</code> with <code>op1()</code>, <code>U2Ops</code> with <code>op2()</code>, <code>U3Ops</code> with <code>op3()</code>).</li>
+            <li>Have the concrete service class (<code>OPS</code>) implement all segregated interfaces while each client imports and depends <em>only</em> on its own narrow interface.</li>
+            <li>Apply the same rule to component and framework dependencies: isolate or avoid pulling in monolithic libraries/frameworks (<code>F &rarr; D</code>) that expose transitive features your system does not use.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Fat OPS class forces User1 to recompile/redeploy when op2() signature changes
+public class Operations {
+  public void op1() { /* ... */ }
+  public void op2(ConfigV2 cfg) { /* ... */ }
+  public void op3() { /* ... */ }
+}
+
+public class User1 {
+  private final Operations ops; // depends on op2 &amp; op3 it never calls!
+  public void run() { ops.op1(); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Segregated role interfaces: User1 knows nothing about op2 or op3
+public interface U1Ops { void op1(); }
+public interface U2Ops { void op2(ConfigV2 cfg); }
+public interface U3Ops { void op3(); }
+
+public class Operations implements U1Ops, U2Ops, U3Ops {
+  @Override public void op1() { /* ... */ }
+  @Override public void op2(ConfigV2 cfg) { /* ... */ }
+  @Override public void op3() { /* ... */ }
+}
+
+public final class User1 {
+  private final U1Ops ops;
+  public User1(U1Ops ops) { this.ops = ops; }
+  public void run() { ops.op1(); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Creating separate interfaces per client role increases interface count and requires wiring/casting at the composition root.</li>
+            <li><strong>When NOT to use:</strong> Do not split a cohesive interface into 10 single-method interfaces when the same single client (or tightly unified group of clients) always uses all methods together; segregate along distinct <em>client roles</em>.</li>
+            <li><strong>How it breaks:</strong> In Java, leaving a monolithic "shared service interface" in a <code>common-api.jar</code> module forces every microservice or consumer JAR to recompile, retest, and redeploy whenever an unrelated method changes—and at the architectural level, adopting a "batteries-included" framework bound to a specific database <code>D</code> causes failures in unused features of <code>D</code> to crash or force redeployment of <code>S</code>.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Explain why ISP matters differently in Java (statically typed) versus Python/Ruby (dynamically typed), and then give Martin's architectural example (<code>S &rarr; F &rarr; D</code>) showing why ISP is still a universal architectural principle—and what component principle it connects to in Chapter 13.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Language difference:</strong> Statically typed languages like Java force explicit source-code declarations (<code>import</code>), creating compile-time dependencies on unused methods in <code>OPS</code> that force recompilation/redeployment. Dynamically typed languages infer calls at runtime without those source declarations.<br>
+              <strong>Architectural ISP (<code>S &rarr; F &rarr; D</code>):</strong> Depending on anything carrying unneeded baggage causes unexpected failures and redeployments—e.g., system <code>S</code> depends on framework <code>F</code>, which binds to database <code>D</code>; changes or bugs in unused features of <code>D</code> break or force redeployment of <code>F</code> and <code>S</code>. This previews the <strong>Common Reuse Principle (CRP)</strong> in Chapter 13.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your Java project has an <code>AdminPortal</code> and a <code>MobileClient</code> both importing a single <code>UserGateway</code> interface with 18 methods (15 admin-only, 3 mobile). When an admin adds a field to <code>auditUsers()</code>, <code>MobileClient</code>'s build breaks. What principle fixes this?</summary>
+            <div class="qa-answer">
+              <strong>ISP:</strong> Split <code>UserGateway</code> into segregated role interfaces (e.g., <code>MobileUserProfilePort</code> with only the 3 mobile methods and <code>AdminUserManagementPort</code> with the 15 admin methods). The concrete implementation can implement both, while <code>MobileClient</code> depends solely on its 3-method interface and stays immune to admin changes.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Your core calculation engine <code>S</code> pulls in a massive web/persistence framework <code>F</code> solely to use one utility class, and <code>F</code> transitively pulls in database driver <code>D</code>. A CVE or breaking patch in an unused feature of <code>D</code> forces an emergency redeployment of <code>S</code>. How does Chapter 10 diagnose this?</summary>
+            <div class="qa-answer">
+              It is an architectural violation of <strong>ISP</strong>: <code>S</code> depends on modules (<code>F &rarr; D</code>) containing far more than <code>S</code> needs. Carrying that unneeded baggage exposes <code>S</code> to forced redeployments and failures originating in features of <code>D</code> that <code>S</code> never even uses.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-09.html">&larr; Ch 9</a>
+      <a class="btn" href="../03-part-iii-solid-principles.html">Part III Hub</a>
+      <a class="btn btn-primary" href="ch-11.html">Next: Ch 11 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

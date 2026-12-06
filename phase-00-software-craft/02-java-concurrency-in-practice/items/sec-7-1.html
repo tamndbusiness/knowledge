@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>7.1: Task Cancellation — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../07-cancellation-and-shutdown.html">Ch 7</a>
+        <span>/</span>
+        <strong>7.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=101" target="_blank" rel="noopener">Open PDF (p. 101)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-7-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 7: Cancellation and Shutdown &middot; Concept 29 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-7-1" class="item-card">
+      <div class="item-header">
+        <h3>7.1: Task Cancellation</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=101" target="_blank" rel="noopener">PDF p. 101</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Java provides no safe preemptive way to kill a thread (<code>Thread.stop</code> was deprecated because forcibly unwinding stacks leaves shared data structures corrupted). Yet custom <code>volatile boolean cancelled</code> flags (<code>BrokenPrimeProducer</code>, Listing 7.3) also fail whenever a task blocks inside <code>BlockingQueue.put()</code>, <code>sleep()</code>, or <code>wait()</code>—it never wakes up to poll the flag. Cooperative thread interruption solves both problems by integrating cancellation directly with blocking library methods while letting tasks clean up invariants at safe cancellation points.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of interruption as slipping an urgent "wrap it up and leave" memo onto a worker's desk rather than yanking the power cord out of the wall. If the worker is asleep at a blocking gate (<code>sleep</code>, <code>wait</code>, <code>queue.put</code>), the gatekeeper wakes them immediately with an <code>InterruptedException</code> (taking the memo off the desk as they wake). If the worker is busy computing, the sticky memo stays on the desk (<code>isInterrupted() == true</code>) until they check it. And because library code is just house-sitting a thread owned by a pool, it must never throw out the homeowner's mail—either propagate <code>InterruptedException</code> up the stack or put the memo back on the desk via <code>Thread.currentThread().interrupt()</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Define a clear cancellation policy (<em>how</em> cancellation is requested, <em>when</em> the task checks, and <em>what</em> cleanup runs) and prefer standard interruption over custom boolean flags whenever blocking calls may occur.</li>
+            <li>Observe the interruption contract: <code>interrupt()</code> sets the target thread's interrupted status; blocking methods clear it and throw <code>InterruptedException</code>. Never swallow <code>InterruptedException</code> unless your code owns the thread's interruption policy—either propagate it or call <code>Thread.currentThread().interrupt()</code>.</li>
+            <li>For non-cancellable retry loops (Listing 7.7), save a local <code>boolean interrupted = false</code> flag and restore the interrupt in a <code>finally</code> block on exit (restoring too early causes immediate re-throw on the next blocking call).</li>
+            <li>Cancel submitted tasks via <code>Future.cancel(true)</code> (never interrupt an arbitrary borrowed thread directly, as in Listing 7.8). For non-interruptible blocking I/O (<code>java.io</code> socket streams), close the socket by overriding <code>Thread.interrupt()</code> (<code>ReaderThread</code>) or <code>Future.cancel()</code> via <code>ThreadPoolExecutor.newTaskFor</code> (<code>CancellingExecutor</code> / <code>SocketUsingTask</code>, Listing 7.12); for <code>InterruptibleChannel</code>, normal interruption closes the channel with <code>ClosedByInterruptException</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Custom flag hangs forever if queue.put() blocks!
+class BrokenPrimeProducer extends Thread {
+  private volatile boolean cancelled = false;
+  public void run() {
+    try {
+      BigInteger p = BigInteger.ONE;
+      while (!cancelled)
+        queue.put(p = p.nextProbablePrime());
+    } catch (InterruptedException consumed) { }
+  }
+  public void cancel() { cancelled = true; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Interruption unblocks queue.put() AND lets loop poll status
+class PrimeProducer extends Thread {
+  public void run() {
+    try {
+      BigInteger p = BigInteger.ONE;
+      while (!Thread.currentThread().isInterrupted())
+        queue.put(p = p.nextProbablePrime());
+    } catch (InterruptedException consumed) {
+      /* Allow thread to exit cleanly */
+    }
+  }
+  public void cancel() { interrupt(); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Cooperative interruption cannot terminate a task stuck waiting on an intrinsic <code>synchronized</code> monitor lock or spinning in non-polling native/CPU loops; use <code>Lock.lockInterruptibly()</code> or explicit polling where responsiveness is critical.</li>
+            <li><strong>When NOT to call <code>Thread.interrupted()</code> carelessly:</strong> Calling the static <code>Thread.interrupted()</code> <em>clears</em> the interrupted flag as a side effect—unless you immediately propagate or restore it, callers higher up lose the signal.</li>
+            <li><strong>How it breaks:</strong> Scheduling an interrupt against <code>Thread.currentThread()</code> from inside a borrowed caller thread (<code>timedRun</code>, Listing 7.8) can fire <em>after</em> <code>timedRun</code> returns, corrupting unrelated subsequent code on that thread. Always run timed tasks in an executor and call <code>task.cancel(true)</code> inside <code>finally</code> (Listing 7.10).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a non-cancellable <code>getNextTask(BlockingQueue&lt;Task&gt; queue)</code> method that retries <code>queue.take()</code> if interrupted while still preserving the thread's interrupted status for the caller when it returns.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public Task getNextTask(BlockingQueue&lt;Task&gt; queue) {
+  boolean interrupted = false;
+  try {
+    while (true) {
+      try {
+        return queue.take();
+      } catch (InterruptedException e) {
+        interrupted = true; // retry without setting status yet
+      }
+    }
+  } finally {
+    if (interrupted)
+      Thread.currentThread().interrupt();
+  }
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer cancels a task reading from a legacy <code>Socket.getInputStream().read(buf)</code> by calling <code>future.cancel(true)</code> on a standard <code>ThreadPoolExecutor</code>. Why does the worker thread stay blocked indefinitely?</summary>
+            <div class="qa-answer">
+              Synchronous <code>java.io</code> <code>InputStream.read</code> and <code>OutputStream.write</code> do not respond to thread interruption. To cancel them cleanly through <code>Future.cancel(true)</code>, override <code>newTaskFor</code> in a custom <code>ThreadPoolExecutor</code> (<code>CancellingExecutor</code>) so <code>Future.cancel</code> closes the underlying <code>Socket</code> before calling <code>super.cancel</code>, forcing <code>read</code> to throw <code>SocketException</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does <code>Future.cancel(false)</code> exist alongside <code>Future.cancel(true)</code>, and when is each appropriate?</summary>
+            <div class="qa-answer">
+              <code>cancel(false)</code> means "do not start this task if it is still queued, but let it finish if already running"—appropriate for tasks not written to handle interruption. <code>cancel(true)</code> interrupts the running worker thread too, which is safe in standard <code>Executor</code> pools because pool workers define cancellation as their interruption policy.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-6-3.html">&larr; Section 6.3</a>
+      <a class="btn" href="../07-cancellation-and-shutdown.html">Ch 7 Hub</a>
+      <a class="btn btn-primary" href="sec-7-2.html">Next: Section 7.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2.3: Locking — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../02-thread-safety.html">Ch 2</a>
+        <span>/</span>
+        <strong>2.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=32" target="_blank" rel="noopener">Open PDF (p. 32)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-2-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Thread Safety &middot; Concept 7 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-2-3" class="item-card">
+      <div class="item-header">
+        <h3>2.3: Locking</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=32" target="_blank" rel="noopener">PDF p. 32</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When an invariant spans multiple state variables—such as <code>lastNumber</code> and <code>lastFactors</code> in <code>UnsafeCachingFactorizer</code>, where the product of <code>lastFactors</code> must equal <code>lastNumber</code>—independent atomic variables fail because they cannot be updated or fetched together. Java's intrinsic locks (<code>synchronized</code>) provide mutual exclusion so multi-variable compound actions execute atomically, and <strong>reentrancy</strong> prevents a thread from deadlocking against itself in object-oriented hierarchies.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An intrinsic lock is a single-occupant bathroom key attached to every Java object: only one thread can hold the key at a time, guaranteeing nobody walks in mid-update. <strong>Reentrancy</strong> means the key is stamped with your name and a tally counter (per-thread, not per-method-call): if you are already inside <code>LoggingWidget.doSomething()</code> holding <code>this</code>'s key and call <code>super.doSomething()</code>, the door opens immediately and increments your tally from 1 to 2 instead of locking you out forever waiting for yourself.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Multi-variable invariant failure:</strong> In <code>UnsafeCachingFactorizer</code>, using two <code>AtomicReference</code>s leaves a gap between <code>lastNumber.set(i)</code> and <code>lastFactors.set(factors)</code> (and between the two <code>get()</code> calls) where another thread observes mismatched number/factors.</li>
+            <li><strong>Intrinsic locks (monitor locks):</strong> Entering <code>synchronized (lock)</code> acquires <code>lock</code>'s mutex; exiting—normally or via exception—releases it. A <code>synchronized</code> instance method locks <code>this</code>; a <code>synchronized static</code> method locks the <code>Class</code> object.</li>
+            <li><strong>Atomicity via mutual exclusion:</strong> Blocks guarded by the same lock cannot overlap, making compound actions appear indivisible.</li>
+            <li><strong>Reentrancy tracking:</strong> The JVM tracks an owning thread and an acquisition count per lock: acquiring an already-held lock increments the count; exiting decrements it; at zero the lock is released (unlike non-reentrant POSIX pthreads default mutexes).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class UnsafeCachingFactorizer implements Servlet {
+    private final AtomicReference&lt;BigInteger&gt; lastNumber = new AtomicReference&lt;&gt;();
+    private final AtomicReference&lt;BigInteger[]&gt; lastFactors = new AtomicReference&lt;&gt;();
+
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        if (i.equals(lastNumber.get()))
+            encodeIntoResponse(resp, lastFactors.get()); // stale/mismatched factors!
+        else {
+            BigInteger[] factors = factor(i);
+            lastNumber.set(i);   // window of vulnerability here!
+            lastFactors.set(factors);
+            encodeIntoResponse(resp, factors);
+        }
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Reentrant intrinsic lock lets subclass call synchronized super method safely
+public class Widget {
+    public synchronized void doSomething() { /* ... */ }
+}
+
+public class LoggingWidget extends Widget {
+    public synchronized void doSomething() {
+        System.out.println(toString() + ": calling doSomething");
+        super.doSomething(); // acquires same lock on 'this' (count: 1 -&gt; 2)
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Making the whole <code>service</code> method <code>synchronized</code> (<code>SynchronizedFactorizer</code>) restores thread safety effortlessly, but serializes every client request and destroys concurrency.</li>
+            <li><strong>When NOT to use:</strong> Do not wrap an entire high-throughput service method in <code>synchronized</code> when expensive computations don't touch shared state; also never assume separate atomic fields preserve multi-field invariants.</li>
+            <li><strong>How it breaks:</strong> If Thread B holds a lock and never releases it, Thread A waits forever; if locks were non-reentrant, standard OOP inheritance (<code>LoggingWidget</code> calling <code>super.doSomething()</code>) would instantly self-deadlock.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain the exact bug in <code>UnsafeCachingFactorizer</code> even though both fields are <code>AtomicReference</code>, and describe how the JVM implements intrinsic lock reentrancy.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>UnsafeCachingFactorizer</code> has an invariant tying <code>lastNumber</code> and <code>lastFactors</code> together (the product of <code>lastFactors</code> equals <code>lastNumber</code>). Even though <code>set()</code> and <code>get()</code> are atomic on each reference individually, updating or reading both is not a single atomic operation, so concurrent threads can observe mismatched pairs. Reentrancy is implemented by associating an <strong>owning thread</strong> and an <strong>acquisition count</strong> with each lock: re-entering increments the count, exiting decrements it, and the lock is released when the count reaches <code>0</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What lock object is acquired by a <code>public static synchronized void reset()</code> method vs. a <code>public synchronized void update()</code> method?</summary>
+            <div class="qa-answer">
+              A <code>static synchronized</code> method acquires the lock on the <code>Class</code> object (e.g., <code>MyClass.class</code>), whereas an instance <code>synchronized</code> method acquires the lock on <code>this</code>. They are two completely different locks and do not exclude each other!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does <code>LoggingWidget.doSomething()</code> calling <code>super.doSomething()</code> succeed in Java instead of deadlocking?</summary>
+            <div class="qa-answer">
+              Because Java intrinsic locks are <strong>reentrant</strong> (granted per-thread, not per-invocation). Both methods lock <code>this</code>, and the JVM allows the owning thread to re-acquire the lock it already holds, incrementing the acquisition count from 1 to 2.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-2-2.html">&larr; Section 2.2</a>
+      <a class="btn" href="../02-thread-safety.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="sec-2-4.html">Next: Section 2.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

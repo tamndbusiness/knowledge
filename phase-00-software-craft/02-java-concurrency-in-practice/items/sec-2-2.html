@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2.2: Atomicity — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../02-thread-safety.html">Ch 2</a>
+        <span>/</span>
+        <strong>2.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=29" target="_blank" rel="noopener">Open PDF (p. 29)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-2-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Thread Safety &middot; Concept 6 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-2-2" class="item-card">
+      <div class="item-header">
+        <h3>2.2: Atomicity</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=29" target="_blank" rel="noopener">PDF p. 29</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Compact Java syntax like <code>++count</code> or <code>if (instance == null) instance = new ...</code> hides multi-step sequences—<strong>read-modify-write</strong> and <strong>check-then-act</strong>. When threads interleave mid-sequence, a thread acts on a stale observation, producing <strong>race conditions</strong> (lost updates or duplicate initialization). Making these <em>compound actions</em> indivisible (atomic) eliminates the interleaving window.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Remember JCIP's Starbucks analogy: you arrive at Starbucks A at noon, don't see your friend, and walk up the street to Starbucks B. While you're walking, your friend arrives at A, doesn't see you, and walks to B. Your observation ("he's not at A") became stale the second you walked out the door! That is a <em>check-then-act</em> race condition. Replacing a raw <code>long</code> counter with an <code>AtomicLong</code> is like installing a turnstile that clicks and advances in one indivisible mechanical motion.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Read-modify-write (<code>UnsafeCountingFactorizer</code>):</strong> <code>++count</code> is three discrete operations (fetch, add 1, store). Two threads seeing <code>9</code> both write <code>10</code>, permanently losing an increment.</li>
+            <li><strong>Check-then-act (<code>LazyInitRace</code>):</strong> Checking <code>if (instance == null)</code> and then constructing <code>new ExpensiveObject()</code> allows two concurrent callers to create and receive two different instances.</li>
+            <li><strong>Compound action definition:</strong> Operations A and B are atomic with respect to each other if, from A's view, either all of B has executed or none of B has executed.</li>
+            <li><strong>Delegating single-variable state (<code>CountingFactorizer</code>):</strong> Replacing <code>private long count</code> with <code>private final AtomicLong count = new AtomicLong(0)</code> and calling <code>count.incrementAndGet()</code> makes every state transition atomic when the class has only one state variable.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class LazyInitRace {
+    private ExpensiveObject instance = null;
+
+    public ExpensiveObject getInstance() {
+        if (instance == null) // check-then-act race!
+            instance = new ExpensiveObject();
+        return instance;
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class CountingFactorizer implements Servlet {
+    private final AtomicLong count = new AtomicLong(0);
+
+    public long getCount() { return count.get(); }
+
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = factor(i);
+        count.incrementAndGet(); // atomic read-modify-write
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Reusing <code>java.util.concurrent.atomic</code> classes like <code>AtomicLong</code> is simple and non-blocking for a single state variable, but does not scale to invariants spanning multiple variables.</li>
+            <li><strong>When NOT to use:</strong> Do not try to manage two or more interdependent variables using separate <code>AtomicReference</code>/<code>AtomicLong</code> fields—individual atomic operations do not compose into one atomic multi-variable update.</li>
+            <li><strong>How it breaks:</strong> Confusing <em>race condition</em> (correctness depends on lucky timing) with <em>data race</em> (unsynchronized read/write of a shared non-final field); <code>UnsafeCountingFactorizer</code> suffers from both, plus stale reads.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, classify <code>LazyInitRace</code> vs. <code>UnsafeCountingFactorizer</code> by compound-action category, and explain why <code>AtomicLong</code> makes <code>CountingFactorizer</code> thread-safe.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>LazyInitRace</code> is a <strong>check-then-act</strong> race condition (testing <code>instance == null</code> then allocating). <code>UnsafeCountingFactorizer</code> is a <strong>read-modify-write</strong> race condition (<code>++count</code> depends on its previous value). <code>CountingFactorizer</code> is thread-safe because its <em>entire</em> mutable state consists of that single <code>AtomicLong</code>, and all transitions on it (<code>incrementAndGet()</code>, <code>get()</code>) are atomic.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Suppose a class uses <code>AtomicLong</code> for a counter, and you later make every access synchronized or add a second <code>AtomicReference</code> related by an invariant. Does <code>AtomicLong</code> still guarantee thread safety of the whole class?</summary>
+            <div class="qa-answer">
+              No for the second <code>AtomicReference</code>: while each atomic variable is individually thread-safe, updating or reading two related atomic variables separately leaves a window where invariants between them can be violated.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: What is the difference between a <em>race condition</em> and a <em>data race</em> in JCIP?</summary>
+            <div class="qa-answer">
+              A <strong>race condition</strong> happens when correctness depends on the relative timing/interleaving of threads (e.g., check-then-act on a thread-safe collection). A <strong>data race</strong> happens when a shared non-final field is read/written by multiple threads without synchronization, leaving the program without useful JMM semantics. Not all race conditions are data races, and vice versa.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-2-1.html">&larr; Section 2.1</a>
+      <a class="btn" href="../02-thread-safety.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="sec-2-3.html">Next: Section 2.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

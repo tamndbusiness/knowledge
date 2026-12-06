@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1.2 Program to an Interface, Not an Implementation — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../01-introduction.html">Ch 1</a>
+        <span>/</span>
+        <strong>1.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=38" target="_blank" rel="noopener">Open PDF (p. 38)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-1-2">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 1: Introduction &amp; Core OOP Design Principles &middot; Concept 2 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-1-2" class="item-card">
+      <div class="item-header">
+        <h3>1.2 Program to an Interface, Not an Implementation</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=38" target="_blank" rel="noopener">PDF p. 38</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When client code declares variables, parameters, and return types using concrete classes (e.g., <code>ArrayList</code> or <code>MySqlOrderRepo</code>), every caller becomes coupled to a specific internal representation and implementation. Changing data structures, swapping a test double, or adding a new variant forces cascading edits across clients. GoF emphasizes that objects should only be known by their <strong>interface</strong>—the set of operation signatures they accept—so dynamic binding and polymorphism let different implementations be substituted transparently at run-time.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a wall electrical outlet as an <strong>interface</strong> (a type) and a power plant (coal, solar, nuclear) as a <strong>class</strong> (an implementation). Your laptop charger doesn't wire directly into a specific solar inverter; it expects the standard outlet interface. Because the outlet defines the contract—not how the electrons are generated—you can swap power sources seamlessly. GoF draws a sharp line between <strong>class</strong> (how an object stores state and implements operations) and <strong>type</strong> (the interface a client can send requests to). In Java, <code>interface</code> inheritance gives pure subtyping without tying you to a parent's internal fields.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Interface vs. Implementation Inheritance:</strong> <em>Class inheritance</em> defines an object's implementation in terms of another's (code and representation sharing). <em>Interface inheritance</em> (subtyping) specifies when one object can be used in place of another. In Java, prefer <code>interface</code> (or pure <code>abstract</code> types with no representation) to define subtypes, and ensure subclasses never hide or break parent operations.</li>
+            <li><strong>Two Core Benefits:</strong> (1) Clients remain unaware of the specific concrete types of objects they use, as long as objects adhere to the expected interface; (2) Clients remain unaware of the concrete classes implementing those objects—they depend solely on the abstract interface.</li>
+            <li><strong>Creational Indirection:</strong> Somewhere in the system a concrete class must still be instantiated (<code>new</code>). Creational patterns (<code>Abstract Factory</code>, <code>Builder</code>, <code>Factory Method</code>, <code>Prototype</code>, <code>Singleton</code>) isolate <code>new</code> so clients receive an interface reference without naming the concrete class.</li>
+            <li><strong>Interface Design Granularity:</strong> Patterns also shape what goes <em>into</em> or stays <em>out</em> of an interface—for example, <code>Facade</code> wraps a whole subsystem behind one object, <code>Flyweight</code> supports massive numbers of fine-grained objects, and <code>Memento</code> splits into a narrow opaque interface for caretakers and a privileged interface for the originator.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Locks callers and fields to concrete implementations
+public class CheckoutService {
+  private final StripePaymentClient gateway = new StripePaymentClient();
+
+  public ArrayList&lt;Receipt&gt; settle(LinkedList&lt;Order&gt; orders) {
+    ArrayList&lt;Receipt&gt; receipts = new ArrayList&lt;&gt;();
+    for (Order o : orders) {
+      receipts.add(gateway.chargeStripe(o.totalCents()));
+    }
+    return receipts;
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Variables, parameters, and dependencies use interfaces;
+// concrete instantiation is delegated to a factory/injector.
+public interface PaymentGateway {
+  Receipt charge(long amountCents);
+}
+public class CheckoutService {
+  private final PaymentGateway gateway;
+
+  public CheckoutService(Supplier&lt;PaymentGateway&gt; gatewayFactory) {
+    this.gateway = gatewayFactory.get();
+  }
+  public List&lt;Receipt&gt; settle(Collection&lt;Order&gt; orders) {
+    List&lt;Receipt&gt; receipts = new ArrayList&lt;&gt;();
+    for (Order o : orders) {
+      receipts.add(gateway.charge(o.totalCents()));
+    }
+    return receipts;
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Over-Abstraction (Speculative Interfaces):</strong> Creating an <code>IFoo</code> interface for every single concrete class (like <code>OrderDto</code> or a simple value record) adds navigation noise without buying substitutability.</li>
+            <li><strong>Leaky Interfaces:</strong> Exposing implementation details in method signatures (e.g., returning <code>HashMap</code> or throwing <code>SQLException</code> from a domain repository interface) defeats programming to an interface.</li>
+            <li><strong>Concrete Creation Leak:</strong> Declaring <code>PaymentGateway g = new StripeGateway();</code> inside business logic still hard-couples the caller to <code>StripeGateway</code>—pair interface types with dependency injection or a creational pattern.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Explain the exact difference between an object's <strong>class</strong> and its <strong>type</strong>, and explain why Creational patterns are essential to upholding "Program to an interface, not an implementation."</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              An object's <strong>class</strong> defines its internal state and implementation; its <strong>type</strong> refers solely to its interface (the requests it can respond to). One object can have many types, and unrelated classes can share a type. Because calling <code>new ConcreteClass()</code> still names an implementation, Creational patterns (<code>Abstract Factory</code>, <code>Factory Method</code>, <code>Builder</code>, <code>Prototype</code>, <code>Singleton</code>) abstract instantiation so the rest of the codebase deals exclusively with interfaces.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A C++ colleague says "inheritance and subtyping are the same thing." How does GoF Section 1.6 distinguish them, and how does Java express that distinction?</summary>
+            <div class="qa-answer">
+              GoF distinguishes <strong>class inheritance</strong> (reusing another object's internal representation and code) from <strong>interface inheritance / subtyping</strong> (guaranteeing one object can substitute for another polymorphically). In C++, both are approximated via public/private inheritance from classes; in Java, <code>implements Interface</code> expresses pure subtyping, while <code>extends ConcreteClass</code> brings implementation inheritance.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You design a <code>GameEngine</code> snapshot feature where a <code>HistoryManager</code> holds snapshots without reading or mutating internal player coordinates. How does GoF's interface advice apply?</summary>
+            <div class="qa-answer">
+              Apply the <strong>Memento</strong> dual-interface rule: expose a narrow marker/opaque interface to <code>HistoryManager</code> (so it can store and pass snapshots around) while keeping the state-reading interface visible only to <code>GameEngine</code> (the originator).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-1-1.html">&larr; 1.1</a>
+      <a class="btn" href="../01-introduction.html">Ch 1 Hub</a>
+      <a class="btn btn-primary" href="gof-1-3.html">Next: 1.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

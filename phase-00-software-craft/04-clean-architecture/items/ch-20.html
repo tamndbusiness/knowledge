@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 20: Business Rules — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 20</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=193" target="_blank" rel="noopener">Open PDF (p. 193)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch20">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 20 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch20" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 20: Business Rules</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=193" target="_blank" rel="noopener">PDF p. 193</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>If an architecture separates "business rules" from "plugins" (UI, database, frameworks), we must define what business rules actually are—otherwise UI workflow checks, HTTP request objects, and SQL row structures leak directly into core domain calculations. Robert C. Martin divides business rules into two distinct levels: <strong>Critical Business Rules</strong> (which make or save the business money even without a computer, e.g., charging <em>N</em>% loan interest) paired with <strong>Critical Business Data</strong> inside <strong>Entities</strong>, and application-specific workflow rules inside <strong>Use Cases</strong> that orchestrate those Entities.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Picture a bank before computers existed. A clerk with an abacus still computes loan interest from a loan balance, interest rate, and payment schedule—that timeless math is an <strong>Entity</strong>. Years later, the bank buys a software system and adds a rule: "Do not show a loan estimate until the officer has verified contact details and confirmed the applicant's credit score is at least 500." That screen-to-screen gatekeeping rule only makes sense inside an automated application; it is a <strong>Use Case</strong> directing the "dance of the Entities." Meanwhile, the courier slips carrying data in and out of the Use Case (<strong>Request and Response Models</strong>) must stay plain paper envelopes—never stapled to web forms or carrying live Entity objects inside them.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Entities (Critical Business Rules + Critical Business Data):</strong> Bind core data (e.g., <code>principle</code>, <code>rate</code>, <code>period</code>) and core operations (<code>calculateInterest()</code>) into pure modules unsullied by databases, UI, or third-party frameworks. Entities know nothing about Use Cases.</li>
+            <li><strong>Use Cases (Application-Specific Rules):</strong> Implement an automated system's interaction flow—input required, output produced, and the sequence in which Entities are invoked. Use Cases depend on Entities (lower-level application policy pointing toward higher-level enterprise policy per the Dependency Inversion Principle), never mentioning UI delivery (web, console, thick client, or service).</li>
+            <li><strong>Independent Request &amp; Response Models:</strong> Pass plain, dependency-free data structures into and out of Use Cases. They must never extend <code>HttpServletRequest</code>/<code>HttpResponse</code>, never embed DB row types, and never hold references to Entity objects (which change for different reasons and violate SRP/CCP).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Coupled to HTTP framework &amp; leaks live Entity in response
+public class EstimateLoanUseCase {
+  public Loan estimate(HttpServletRequest req) {
+    int creditScore = Integer.parseInt(req.getParameter("score"));
+    if (creditScore &lt; 500) {
+      throw new IllegalStateException("Score too low");
+    }
+    Loan loan = new Loan(req.getParameter("principal"), 0.06);
+    loan.calculateInterest();
+    return loan; // Couples callers &amp; response to Entity!
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Pure Entity: Critical Business Data + Rules only
+public final class Loan {
+  private final BigDecimal balance;
+  private final BigDecimal annualRate;
+  private final int months;
+
+  public Loan(BigDecimal balance, BigDecimal annualRate, int months) {
+    this.balance = balance;
+    this.annualRate = annualRate;
+    this.months = months;
+  }
+
+  public BigDecimal calculateInterest() {
+    return balance.multiply(annualRate)
+        .multiply(BigDecimal.valueOf(months))
+        .divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
+  }
+}
+
+// Dependency-free Request/Response Models + Use Case
+public record EstimateRequest(
+    String customerId, boolean contactVerified, int creditScore,
+    BigDecimal principal, BigDecimal annualRate, int months) {}
+
+public record EstimateResponse(boolean eligible, BigDecimal estimatedInterest) {}
+
+public final class EstimateLoanUseCase {
+  public EstimateResponse execute(EstimateRequest request) {
+    if (!request.contactVerified() || request.creditScore() &lt; 500) {
+      return new EstimateResponse(false, BigDecimal.ZERO);
+    }
+    Loan loan = new Loan(request.principal(), request.annualRate(), request.months());
+    return new EstimateResponse(true, loan.calculateInterest());
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Keeping Request/Response Models separate from Entities introduces extra POJOs/records and field-mapping boilerplate when they initially look almost identical.</li>
+            <li><strong>Why Entities are higher-level than Use Cases:</strong> Use cases are tied to one automated application (closer to inputs and outputs), whereas Entities generalize across many applications in the enterprise. Source code dependencies must point from Use Cases to Entities, never the reverse.</li>
+            <li><strong>How it breaks:</strong> Putting an <code>Entity</code> reference inside a <code>ResponseModel</code>—just to avoid copying a few fields—couples UI/presentation changes to domain rules, creating tramp data and conditional flags when the two evolve at different rates (violating SRP and CCP).</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, classify these three rules into <strong>Entity</strong> vs. <strong>Use Case</strong> vs. <strong>Neither (Delivery/Detail)</strong>, and sketch the boundary types in Java: (a) Compound interest calculation on a savings balance; (b) Requiring two-factor verification before executing a wire transfer in the mobile app; (c) Parsing JSON from an HTTP POST body.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>(a) Entity</strong> (Critical Business Rule that exists even on paper in <code>SavingsAccount</code>); <strong>(b) Use Case</strong> (application-specific constraint orchestrating the automated transfer flow via <code>WireTransferRequest</code> / <code>WireTransferResponse</code>); <strong>(c) Neither—Delivery Detail</strong> (belongs in the controller/adapter outside the Use Case). <code>WireTransferUseCase</code> depends on <code>SavingsAccount</code> and plain <code>record</code> request/response DTOs, never on JSON parsers or servlet APIs.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate proposes adding a <code>Customer</code> Entity field inside <code>GatherCustomerInfoResponse</code> because "both classes have name, address, and creditScore anyway—why duplicate?" How do you refute this using Chapter 20?</summary>
+            <div class="qa-answer">
+              Sharing fields right now is coincidence; their <strong>reasons to change</strong> differ (SRP/CCP). Over time the UI response needs view-oriented snapshots while the <code>Customer</code> Entity evolves with enterprise invariants. Embedding the Entity couples the outer delivery layer directly to Entity methods and lifetimes, producing tramp data and conditionals. Keep Request/Response models as isolated data structures.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer argues, "We are writing our service in C / procedural Java modules, not OO classes, so we can't have Entities." Is that true?</summary>
+            <div class="qa-answer">
+              <strong>False.</strong> Martin explicitly notes you do not need an object-oriented language to create an Entity. An Entity only requires binding Critical Business Data and Critical Business Rules together in a single, separate software module isolated from UI, database, and framework concerns.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-19.html">&larr; Ch 19</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-21.html">Next: Ch 21 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

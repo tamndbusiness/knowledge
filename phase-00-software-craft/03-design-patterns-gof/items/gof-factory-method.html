@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Factory Method (Class Creational · Virtual Constructor) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../03-creational-patterns.html">Ch 3</a>
+        <span>/</span>
+        <strong>Factory Method</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=127" target="_blank" rel="noopener">Open PDF (p. 127)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-factory-method">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Creational Patterns &middot; Concept 15 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-factory-method" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Factory Method (Class Creational · Virtual Constructor)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=127" target="_blank" rel="noopener">PDF p. 127</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Define an interface for creating an object, but let subclasses decide which class to instantiate. Factory Method lets a class defer instantiation to subclasses. Frameworks know <em>when</em> an object must be created (e.g., when a user clicks File &rarr; New in an <code>Application</code>), but only know the abstract <code>Document</code> type—not which concrete <code>DrawingDocument</code> or <code>SpreadsheetDocument</code> an application subclass needs.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a standardized shipping workflow at a logistics company: "Receive order &rarr; package item &rarr; dispatch vehicle." The headquarters workflow knows <em>when</em> to dispatch a vehicle, but leaves a blank slot—<code>createVehicle()</code>—for each regional branch to fill in. The Alpine branch overrides that slot to supply a snowcat, while the Island branch overrides it to supply a cargo boat, without rewriting a single line of the headquarters workflow.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Product</code> (<code>Document</code>) defines the object interface; <code>ConcreteProduct</code> (<code>DrawingDocument</code>) implements it; <code>Creator</code> (<code>Application</code> / <code>MazeGame</code>) declares the factory method (<code>createDocument()</code> / <code>makeRoom()</code>) and calls it inside template operations like <code>newDocument()</code> or <code>createMaze()</code>; <code>ConcreteCreator</code> overrides it to instantiate the specific product.</li>
+            <li><strong>Two Varieties &amp; Parallel Hierarchies:</strong> Either <code>Creator</code> is abstract with an abstract factory method, or <code>Creator</code> is concrete and supplies a default implementation subclasses can override. Factory methods also connect parallel hierarchies (e.g., <code>Figure.createManipulator()</code> returning the matching <code>Manipulator</code> subclass).</li>
+            <li><strong>Implementation &amp; JDK Examples:</strong> Supports parameterized factory methods (taking an ID/enum and delegating unknown IDs to <code>super.create(id)</code>). In modern Java, passing a <code>Supplier&lt;Product&gt;</code> or method reference (<code>BombedWall::new</code>) avoids trivial subclass proliferation. JDK examples: <code>Collection.iterator()</code>, <code>URL.openConnection()</code>, <code>NumberFormat.getInstance()</code>, <code>Calendar.getInstance()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Framework class hard-codes ConcreteProduct;
+// also NEVER call overridable factory method in constructor!
+public abstract class Application {
+  protected Document current;
+  protected Application() {
+    this.current = createDocument(); // BUG: subclass fields uninitialized!
+  }
+  protected abstract Document createDocument();
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public abstract class Application {
+  private final List&lt;Document&gt; docs = new ArrayList&lt;&gt;();
+
+  // Template method invokes the factory method safely after construction
+  public final Document newDocument() {
+    Document doc = createDocument();
+    docs.add(doc);
+    doc.open();
+    return doc;
+  }
+
+  protected abstract Document createDocument();
+}
+
+public final class DrawingApplication extends Application {
+  @Override protected Document createDocument() {
+    return new DrawingDocument();
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Consequences:</strong> Eliminates hard-coded concrete classes from creator workflows, provides natural subclass hooks (e.g., <code>createFileDialog()</code>), and cleanly connects parallel class hierarchies.</li>
+            <li><strong>Subclass Proliferation Liability:</strong> Because Factory Method is a <em>Class</em> pattern (relying on inheritance), clients may have to subclass <code>Creator</code> solely to change one <code>ConcreteProduct</code>—which GoF notes can cascade if creators themselves are created by factory methods.</li>
+            <li><strong>Constructor Trap (GoF p. 112 &amp; Effective Java):</strong> Calling an overridable factory method inside <code>Creator</code>'s constructor executes the subclass override before the subclass's fields are initialized, causing <code>NullPointerException</code> or zero-value bugs. Use lazy initialization in an accessor or invoke the factory method outside the constructor.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Refactor GoF's <code>MazeGame.createMaze()</code> using Factory Methods (<code>makeMaze()</code>, <code>makeRoom(int)</code>, <code>makeWall()</code>, <code>makeDoor(Room, Room)</code>) with sensible defaults in <code>MazeGame</code>, then create a <code>BombedMazeGame</code> subclass overriding only the two methods that change.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public class MazeGame {
+  public final Maze createMaze() {
+    Maze maze = makeMaze();
+    Room r1 = makeRoom(1);
+    Room r2 = makeRoom(2);
+    Door door = makeDoor(r1, r2);
+    r1.setSide(Direction.NORTH, makeWall());
+    r1.setSide(Direction.EAST, door);
+    maze.addRoom(r1);
+    maze.addRoom(r2);
+    return maze;
+  }
+  protected Maze makeMaze() { return new Maze(); }
+  protected Room makeRoom(int n) { return new Room(n); }
+  protected Wall makeWall() { return new Wall(); }
+  protected Door makeDoor(Room r1, Room r2) { return new Door(r1, r2); }
+}
+
+public class BombedMazeGame extends MazeGame {
+  @Override protected Room makeRoom(int n) { return new RoomWithABomb(n); }
+  @Override protected Wall makeWall() { return new BombedWall(); }
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate calls <code>protected Product createProduct()</code> inside the superclass <code>Creator()</code> constructor so the product is ready immediately. In <code>MyCreator</code>, <code>createProduct()</code> reads <code>this.config</code> initialized on a field declaration. What happens at runtime?</summary>
+            <div class="qa-answer">
+              In Java, the superclass constructor runs <em>before</em> subclass field initializers and constructor bodies. When <code>Creator()</code> dispatches to <code>MyCreator.createProduct()</code>, <code>this.config</code> is still <code>null</code>! GoF explicitly warns against calling factory methods from constructors (PDF p. 132) and recommends lazy initialization in a <code>getProduct()</code> accessor or calling the factory method inside a post-construction Template Method.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You have 20 different <code>Shape</code> tools in a palette and using Factory Method forces 20 trivial <code>GraphicTool</code> subclasses that only override <code>newGraphic()</code>. How does GoF suggest eliminating the subclass explosion?</summary>
+            <div class="qa-answer">
+              Switch from inheritance (Factory Method) to composition: pass a <strong>Prototype</strong> into a single <code>GraphicTool</code> class (cloning it on demand), or in modern Java pass a <code>Supplier&lt;Graphic&gt;</code> / constructor reference (<code>Circle::new</code>) to <code>GraphicTool</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-builder.html">&larr; Builder</a>
+      <a class="btn" href="../03-creational-patterns.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="gof-prototype.html">Next: Prototype &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

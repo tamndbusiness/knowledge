@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1.3: Risks of Threads — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../01-introduction.html">Ch 1</a>
+        <span>/</span>
+        <strong>1.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=21" target="_blank" rel="noopener">Open PDF (p. 21)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-1-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 1: Introduction &middot; Concept 3 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-1-3" class="item-card">
+      <div class="item-header">
+        <h3>1.3: Risks of Threads</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=21" target="_blank" rel="noopener">PDF p. 21</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Java's cross-platform memory model and built-in threads make concurrency accessible, but shared memory introduces non-sequential interleaving, compiler/CPU reordering, and cache visibility gaps. Without explicit coordination, concurrent programs suffer from three fundamental classes of hazards: <strong>safety</strong> ("nothing bad ever happens"), <strong>liveness</strong> ("something good eventually happens"), and <strong>performance</strong> (good things happen quickly).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Look at <code>value++</code>: it looks like one atomic pencil stroke, but it is really three steps—read the whiteboard, add 1 in your head, write the new number back. If two clerks read "9" at the exact same moment, both compute "10" and both write "10", issuing duplicate ticket numbers. Locking the doorway with <code>synchronized</code> fixes safety, yet adds new risks: two clerks waiting for each other's keys forever (<em>liveness</em>), or spending all day locking doors and switching desks instead of serving customers (<em>performance</em>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Safety hazard (Race condition):</strong> In <code>UnsafeSequence</code> (<code>@NotThreadSafe</code>), <code>return value++</code> expands to read-modify-write; arbitrary thread interleaving lets two threads read the same <code>value</code> and return duplicate IDs.</li>
+            <li><strong>Fixing safety with synchronization:</strong> Making <code>getNext()</code> <code>synchronized</code> (<code>Sequence</code>, <code>@ThreadSafe</code>, <code>@GuardedBy("this")</code>) enforces mutual exclusion and memory visibility so threads cannot interleave mid-increment or read stale cached registers.</li>
+            <li><strong>Liveness hazard:</strong> An activity permanently fails to make forward progress—through <em>deadlock</em> (Thread A waits for a lock held by Thread B, and vice versa), <em>starvation</em>, or <em>livelock</em>.</li>
+            <li><strong>Performance hazard:</strong> Excessive threads cause context-switching overhead (saving/restoring registers, lost cache locality, scheduler CPU time), while synchronization inhibits compiler optimizations, flushes caches, and creates memory-bus traffic.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class UnsafeSequence {
+    private int value;
+
+    /** Returns a unique value -- BROKEN under concurrency! */
+    public int getNext() {
+        return value++; // 3 ops: read, add 1, write
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class Sequence {
+    @GuardedBy("this") private int nextValue;
+
+    public synchronized int getNext() {
+        return nextValue++; // atomic + visible across threads
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Synchronization prevents race conditions and stale reads, at the cost of inhibiting some compiler/CPU reorderings, cache flushes, and potential contention.</li>
+            <li><strong>When NOT to use:</strong> Never omit synchronization on shared mutable state in the name of performance—safety cannot be compromised, and premature lock-free hacks produce elusive timing-dependent production bugs.</li>
+            <li><strong>How it breaks:</strong> Unsynchronized shared variables suffer not only from unlucky interleavings (lost updates) but also from CPU/compiler reordering and register caching where writes become temporarily or permanently invisible to other threads.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, trace an unlucky interleaving of two threads calling <code>UnsafeSequence.getNext()</code> when <code>value</code> starts at <code>9</code>, then contrast "safety" vs. "liveness" in one sentence each.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Interleaving: Thread A reads <code>9</code>; before A writes <code>10</code>, Thread B reads <code>9</code>; A adds 1 and writes <code>10</code>; B adds 1 and writes <code>10</code>—both callers receive <code>9</code> (or both see duplicate sequence numbers if pre-incremented). <strong>Safety</strong> means "nothing bad ever happens" (invariants hold); <strong>liveness</strong> means "something good eventually happens" (activities do not stall permanently).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An ID generator using <code>UnsafeSequence</code> passed all single-threaded unit tests and ran for months in QA, then produced duplicate database primary keys in production. Why did testing miss it?</summary>
+            <div class="qa-answer">
+              <code>value++</code> is a race condition whose failure depends on unlucky runtime interleaving across threads (and multi-core cache/reordering effects) that rarely triggers under low-concurrency QA workloads.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can adding more threads than CPU cores actually decrease application throughput?</summary>
+            <div class="qa-answer">
+              Frequent context switches waste CPU cycles on scheduling, saving/restoring execution context, and losing CPU cache locality, while heavy lock contention adds memory-bus synchronization traffic.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-1-2.html">&larr; Section 1.2</a>
+      <a class="btn" href="../01-introduction.html">Ch 1 Hub</a>
+      <a class="btn btn-primary" href="sec-1-4.html">Next: Section 1.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

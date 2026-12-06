@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2.4 Supporting Multiple Look-and-Feel Standards (Abstract Factory) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../02-case-study-lexi.html">Ch 2</a>
+        <span>/</span>
+        <strong>2.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=67" target="_blank" rel="noopener">Open PDF (p. 67)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-2-4">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Case Study: Designing a Document Editor (Lexi) &middot; Concept 9 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-2-4" class="item-card">
+      <div class="item-header">
+        <h3>2.4 Supporting Multiple Look-and-Feel Standards (Abstract Factory)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=67" target="_blank" rel="noopener">PDF p. 67</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Lexi must conform to different UI style guides—such as Motif, Presentation Manager (PM), and Macintosh—where widgets (scroll bars, buttons, menus) belong together as a coherent family. If Lexi instantiates concrete classes directly (<code>new MotifScrollBar()</code>), look-and-feel dependencies scatter across the codebase: porting becomes a hunt-and-replace nightmare, runtime switching is impossible, and missing one call site plants a Motif menu inside a Mac app.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine furnishing an office with either an IKEA kit or a Herman Miller kit. Instead of calling specific factories at every desk and chair purchase, your procurement team orders through a single generic catalog contract (<code>GUIFactory</code>): "give me a chair" (<code>createButton()</code>), "give me a desk" (<code>createScrollBar()</code>). You plug in <code>MotifFactory</code> or <code>PMFactory</code> once at startup, and every widget created afterward automatically matches the same visual family—no mixed-and-matched styles.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Abstract Product Hierarchy:</strong> Define abstract <code>Glyph</code> widget classes (<code>ScrollBar</code>, <code>Button</code>, <code>Menu</code>) with concrete per-style subclasses (<code>MotifScrollBar</code>, <code>PMScrollBar</code>, <code>MotifButton</code>, <code>PMButton</code>).</li>
+            <li><strong><code>GUIFactory</code> (AbstractFactory):</strong> Declares creation methods (<code>createScrollBar()</code>, <code>createButton()</code>) returning abstract product types.</li>
+            <li><strong>Concrete Factories (<code>MotifFactory</code>, <code>PMFactory</code>):</strong> Instantiate widgets for one consistent look-and-feel standard.</li>
+            <li><strong>Single Initialization Point:</strong> Configure <code>guiFactory</code> once at startup (via config, environment variable, or registry + optional <strong>Singleton</strong>); client code never names Motif or PM classes.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Scatters concrete look-and-feel checks across UI builders;
+// easy to mix MotifButton with PMScrollBar by mistake.
+ScrollBar sb = style.equals("Motif") ? new MotifScrollBar() : new PMScrollBar();
+Button btn = style.equals("Motif") ? new MotifButton() : new PMButton();</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Abstract Factory: client depends only on GUIFactory &amp; abstract widgets
+public interface GUIFactory {
+  ScrollBar createScrollBar();
+  Button createButton();
+}
+public class MotifFactory implements GUIFactory {
+  @Override public ScrollBar createScrollBar() { return new MotifScrollBar(); }
+  @Override public Button createButton() { return new MotifButton(); }
+}
+public class PMFactory implements GUIFactory {
+  @Override public ScrollBar createScrollBar() { return new PMScrollBar(); }
+  @Override public Button createButton() { return new PMButton(); }
+}
+// Client code has zero look-and-feel imports:
+GUIFactory guiFactory = FactoryRegistry.resolve(System.getenv("LOOK_AND_FEEL"));
+ScrollBar sb = guiFactory.createScrollBar();
+Button ok = guiFactory.createButton();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Adding New Product Kinds Is Hard:</strong> Supporting a brand-new widget category (e.g., <code>createToolbar()</code>) forces modifying <code>GUIFactory</code> and <em>every</em> concrete factory subclass. (Adding a new look-and-feel <em>family</em>, however, is easy: just add one new factory class.)</li>
+            <li><strong>Requires Common Abstract Products:</strong> Abstract Factory only works when all look-and-feel widget hierarchies adhere to shared abstract interfaces (<code>ScrollBar</code>, <code>Button</code>)—which is why it cannot wrap incompatible vendor window APIs directly without another abstraction.</li>
+            <li><strong>Static Linking / Hardcoded Switch Pitfall:</strong> Selecting factories with an <code>if/else</code> chain forces linking all platform libraries; GoF suggests a dynamic registry mapping names to factories to decouple platform builds.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In Lexi's look-and-feel solution, name the <strong>AbstractFactory</strong>, two <strong>ConcreteFactories</strong>, and two <strong>AbstractProducts</strong>, and state what becomes <em>easy</em> vs. <em>hard</em> to extend.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>AbstractFactory:</strong> <code>GUIFactory</code>.<br>
+              <strong>ConcreteFactories:</strong> <code>MotifFactory</code>, <code>PMFactory</code> (or <code>MacFactory</code>).<br>
+              <strong>AbstractProducts:</strong> <code>ScrollBar</code>, <code>Button</code> (subclasses of <code>Glyph</code>).<br>
+              <strong>Easy:</strong> Swapping or adding an entire look-and-feel family (e.g., DarkModeFactory) and enforcing family consistency. <strong>Hard:</strong> Adding a new kind of widget product (requires updating <code>GUIFactory</code> and all subclasses).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You want users to switch Lexi from Motif to PM at run-time via a Preferences menu. Besides swapping <code>guiFactory</code>, what else must Lexi do?</summary>
+            <div class="qa-answer">
+              Swapping <code>guiFactory</code> only affects newly created widgets; Lexi must reconstruct the user interface using the new factory so existing widgets are replaced consistently.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can't you apply Abstract Factory directly to existing third-party Motif and Windows widget toolkits without writing wrapper classes?</summary>
+            <div class="qa-answer">
+              Vendor toolkits have incompatible class hierarchies and don't share common abstract product base classes like <code>ScrollBar</code> or <code>Button</code>. Without common abstract product interfaces, <code>GUIFactory</code> cannot declare uniform return types.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-2-3.html">&larr; 2.3</a>
+      <a class="btn" href="../02-case-study-lexi.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="gof-2-5.html">Next: 2.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

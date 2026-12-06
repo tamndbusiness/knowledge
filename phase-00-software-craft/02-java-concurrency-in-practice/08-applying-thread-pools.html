@@ -17,471 +17,65 @@
         <strong>Ch 8 (Sections 8.1–8.5)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=120" target="_blank" rel="noopener">Open PDF (p. 120)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="jcip-ch08">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="02-java-concurrency-in-practice.pdf#page=120" target="_blank" rel="noopener">Open PDF (p. 120)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 8 · Sections 8.1–8.5</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 8 &middot; Sections 8.1–8.5</span>
       <h1>Applying Thread Pools</h1>
       <p>Avoiding implicit task-to-pool couplings and thread starvation deadlock, sizing pools with wait-to-compute ratios, tuning <code>ThreadPoolExecutor</code> queues, saturation policies, and lifecycle hooks, and parallelizing loops and recursive searches.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="sections">0 / 5 sections completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Section</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to section">
-        <a href="#sec-8-1">8.1 Implicit Couplings</a>
-        <a href="#sec-8-2">8.2 Sizing Thread Pools</a>
-        <a href="#sec-8-3">8.3 Configuring ThreadPoolExecutor</a>
-        <a href="#sec-8-4">8.4 Extending ThreadPoolExecutor</a>
-        <a href="#sec-8-5">8.5 Parallelizing Recursive Algorithms</a>
-      </nav>
-    </div>
-
-    <!-- SECTION 8.1 -->
-    <article id="sec-8-1" class="item-card">
-      <div class="item-header">
-        <h3>8.1: Implicit Couplings Between Tasks and Execution Policies</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=120" target="_blank" rel="noopener">PDF p. 120</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Although <code>Executor</code> aims to decouple task submission from execution policy, not every task works safely under every pool configuration. If tasks wait on subtasks queued to the same bounded pool (<code>ThreadDeadlock</code>, Listing 8.1), rely on single-threaded confinement, store cross-task state in <code>ThreadLocal</code>, or mix long blocking tasks with latency-sensitive short tasks, changing the pool breaks liveness, safety, or responsiveness.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine an emergency room with 4 doctors (a bounded pool) and a waiting room (work queue). If Doctor #1 examines a patient, puts a lab-order ticket in the waiting room for another doctor to run, and refuses to leave the exam room until that lab ticket comes back—while Doctors #2, #3, and #4 do the exact same thing—all 4 exam rooms are occupied by waiting doctors and nobody is left to pick up the lab tickets in the queue. That is <strong>thread starvation deadlock</strong>.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Submit only <strong>independent</strong> tasks to bounded thread pools; if a task submits dependent subtasks and blocks waiting for their <code>Future.get()</code> (or coordinates with peers via a <code>CyclicBarrier</code>), either use an unbounded pool (<code>newCachedThreadPool</code>) or a bounded pool with <code>SynchronousQueue</code> and <code>CallerRunsPolicy</code>, or split parent/child tasks across distinct pools.</li>
-            <li>Recognize implicit resource bounds: if each task holds one JDBC connection from a 10-connection pool, the effective concurrency is capped at 10 regardless of thread pool size.</li>
-            <li>Never rely on <code>ThreadLocal</code> in pool threads to pass state <em>across</em> tasks (workers are reaped, replaced, or reused arbitrarily); use <code>ThreadLocal</code> only when the value's lifetime is bounded to a single task.</li>
-            <li>Mitigate pool clogging from long-running tasks by using timed waits (<code>join</code>, <code>await</code>, <code>poll</code>) or isolating long-running and short-running tasks in separate pools; document any single-threaded confinement requirements explicitly.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// ThreadDeadlock (Listing 8.1): parent task waits for
-// subtasks queued behind it in the same single-thread executor!
-ExecutorService exec = Executors.newSingleThreadExecutor();
-Future&lt;String&gt; header = exec.submit(new LoadFileTask("header.html"));
-Future&lt;String&gt; footer = exec.submit(new LoadFileTask("footer.html"));
-String page = renderBody();
-return header.get() + page + footer.get(); // deadlocks!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Isolate dependent stages in separate pools (or use
-// non-blocking composition / unbounded pool for leaf subtasks)
-ExecutorService pageExec = Executors.newFixedThreadPool(8);
-ExecutorService ioExec = Executors.newCachedThreadPool();
-Future&lt;String&gt; header = ioExec.submit(new LoadFileTask("header.html"));
-Future&lt;String&gt; footer = ioExec.submit(new LoadFileTask("footer.html"));
-String page = renderBody();
-return header.get() + page + footer.get();</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Maintaining separate thread pools per task class (e.g., short vs. long, parent vs. leaf) prevents starvation and clogging, at the cost of slightly more threads and configuration to tune.</li>
-            <li><strong>When NOT to use a bounded pool:</strong> When tasks coordinate via barriers or recursively submit subtasks and block on <code>Future.get()</code> within the same pool—any pool smaller than the active dependency fan-in deadlocks deterministically under load.</li>
-            <li><strong>How it breaks:</strong> Swapping a <code>newSingleThreadExecutor</code> for a multi-thread pool silently breaks thread-safety for tasks that omitted synchronization by assuming sequential execution; conversely, shrinking an unbounded pool to a fixed pool turns working dependent tasks into a production deadlock.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the four categories of tasks from Section 8.1 that have implicit couplings to execution policy, and explain why <code>ThreadLocal</code> is unsafe for sharing state across tasks in a thread pool.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              The four categories are: (1) <strong>Dependent tasks</strong> (risk thread starvation deadlock in bounded pools); (2) <strong>Tasks exploiting thread confinement</strong> (require single-threaded sequential execution); (3) <strong>Response-time-sensitive tasks</strong> (degrade when mixed with long-running tasks in small pools); (4) <strong>Tasks using <code>ThreadLocal</code></strong>. <code>ThreadLocal</code> is unsafe across tasks because pools freely reuse worker threads across unrelated callers, reap idle threads, and replace threads that die on uncaught exceptions—so values neither stay isolated per caller nor survive reliably across tasks.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A 4-thread pool runs 4 parent tasks concurrently. Each parent submits 2 child tasks to the same pool and calls <code>childFuture.get()</code>, while 20 other parent tasks wait in the queue. What happens?</summary>
-            <div class="qa-answer">
-              <strong>Thread starvation deadlock.</strong> All 4 worker threads are blocked inside <code>childFuture.get()</code> waiting for child tasks sitting behind 20 queued requests in the FIFO work queue, so no thread is ever freed to run the children.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A service configures a 100-thread pool, but every task holds a connection from a 10-connection JDBC pool for 90% of its runtime. Why does throughput plateau at 10 concurrent tasks?</summary>
-            <div class="qa-answer">
-              Scarcity of a pooled downstream resource creates an implicit pool bound: up to 90 threads simply block waiting for a JDBC connection, making the effective pool size 10 while wasting 90 threads' worth of stack memory.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 8.2 -->
-    <article id="sec-8-2" class="item-card">
-      <div class="item-header">
-        <h3>8.2: Sizing Thread Pools</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=121" target="_blank" rel="noopener">PDF p. 121</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Hard-coding an arbitrary thread pool size fails across different hardware and workloads: too few threads leave CPU cores idle while work sits in the queue; too many threads cause excessive memory consumption, context switching, and resource contention. Optimal pool size depends directly on CPU count, target CPU utilization, task wait-to-compute ratio, and scarce external resources.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Sizing a pool is like staffing checkout lanes at a grocery store. If cashiers never wait for anything (pure CPU compute), having more cashiers than registers (<code>N_cpu + 1</code>) only makes them elbow each other for register space. But if cashiers spend 4 minutes waiting on price checks for every 1 minute of scanning (wait-to-compute ratio <code>W / C = 4</code>), you need 5 cashiers sharing each register so while 4 are waiting on the phone, the 5th keeps the scanner busy at 100%.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Avoid hard-coding pool sizes; read them from configuration or derive them dynamically from <code>Runtime.getRuntime().availableProcessors()</code> (<code>N_cpu</code>).</li>
-            <li>For pure <strong>compute-intensive</strong> tasks (no I/O or shared locks), size the pool to <code>N_cpu + 1</code> threads—the extra thread keeps the CPU busy if another thread pauses on a page fault.</li>
-            <li>For <strong>I/O-bound or blocking</strong> tasks, apply Goetz's sizing formula using target CPU utilization <code>U_cpu</code> (between 0 and 1) and measured wait-to-compute ratio <code>W / C</code>:
-              <code>N_threads = N_cpu &times; U_cpu &times; (1 + W / C)</code>
-            </li>
-            <li>Compute upper bounds from scarce resources (memory, file descriptors, sockets, JDBC connections) by dividing total available budget by per-task consumption, and use separate pools when task workloads differ sharply.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Magic constant ignores hardware cores and wait ratio;
-// breaks when moved from 4-core laptop to 64-core host
-ExecutorService cpuPool = Executors.newFixedThreadPool(50);
-ExecutorService ioPool = Executors.newFixedThreadPool(4);</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Derive compute pool from N_cpu; separate &amp; configure I/O pool
-int nCpus = Runtime.getRuntime().availableProcessors();
-ExecutorService cpuPool = Executors.newFixedThreadPool(nCpus + 1);
-
-// e.g., target 80% CPU with measured W/C = 4.0 (config-driven)
-int ioThreads = (int) Math.ceil(nCpus * 0.8 * (1.0 + 4.0));
-ExecutorService ioPool = Executors.newFixedThreadPool(ioThreads);</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Larger I/O pools keep CPUs utilized during blocking waits, but increase stack memory footprint, cache thrashing, and pressure on downstream services.</li>
-            <li><strong>When NOT to blindly maximize <code>N_threads</code>:</strong> When tasks share a downstream bottleneck (like a 20-connection DB pool or single disk)—adding threads beyond the bottleneck capacity only shifts queuing into lock/connection waits.</li>
-            <li><strong>How it breaks:</strong> Measuring <code>W / C</code> in an idle dev environment yields tiny numbers compared to production network latency, whereas sizing solely by <code>W / C</code> without checking per-task memory (say 50 MB buffer per task on a 2 GB heap) causes <code>OutOfMemoryError</code>.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>On an 8-CPU machine targeting 100% CPU utilization, tasks spend 10 ms computing and 40 ms waiting on remote RPCs. Each task allocates 32 MB of working memory out of a 1 GB task memory budget. Using Goetz's formula and resource constraints, what pool size should you pick?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              From CPU/wait formula: <code>W / C = 40 / 10 = 4</code>, so <code>N_threads = 8 &times; 1.0 &times; (1 + 4) = 40</code> threads. However, from the memory budget: <code>1024 MB / 32 MB = 32</code> concurrent tasks maximum. Because the memory constraint is tighter, cap the pool at <strong>32 threads</strong> (not 40).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Why does Goetz recommend <code>N_cpu + 1</code> rather than <code>N_cpu</code> threads for purely compute-intensive workloads?</summary>
-            <div class="qa-answer">
-              Even compute-intensive threads occasionally stall briefly (e.g., on a page fault or cache miss). Having one extra runnable thread ensures a CPU core does not sit idle during those brief pauses without introducing significant context-switching overhead.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Your server handles both 5 ms in-memory cache lookups and 2-second report PDF generations. Should they share one sized pool?</summary>
-            <div class="qa-answer">
-              No. Their <code>W / C</code> ratios, resource footprints, and latency requirements differ sharply. Use separate thread pools so each can be sized and tuned independently and long report tasks cannot clog fast cache lookups.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 8.3 -->
-    <article id="sec-8-3" class="item-card">
-      <div class="item-header">
-        <h3>8.3: Configuring ThreadPoolExecutor</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=122" target="_blank" rel="noopener">PDF p. 122</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>The convenience factories in <code>Executors</code> use unbounded queues (<code>newFixedThreadPool</code>) or unbounded thread counts (<code>newCachedThreadPool</code>), both of which can exhaust memory under sustained overload. Production services need explicit control over core/max pool sizing, keep-alive reaping, bounded queuing vs. direct handoff, overload saturation policies, thread naming/exception handling via <code>ThreadFactory</code>, and runtime locking via <code>unconfigurableExecutorService</code>.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p><code>ThreadPoolExecutor</code> is a staffed warehouse with three levers: <strong>core workers</strong> (permanent staff), <strong>max workers</strong> (temp hires brought in only when the loading dock overflows), and the <strong>work queue</strong> (the loading dock itself). With an unbounded dock, temp hires are never called because the dock never fills! With a zero-capacity <code>SynchronousQueue</code>, there is no dock—waiters hand boxes straight to a worker, and if none are free, a temp worker is hired up to max. Once the bounded dock and temp hires are full, the <strong>saturation policy</strong> decides whether to reject the delivery (<code>AbortPolicy</code>), drop it (<code>DiscardPolicy</code> / <code>DiscardOldestPolicy</code>), or make the delivery driver carry it inside themselves (<code>CallerRunsPolicy</code>), creating natural backpressure all the way back to TCP.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Thread creation &amp; teardown:</strong> Pool creates threads up to <code>corePoolSize</code> lazily as tasks arrive (unless <code>prestartAllCoreThreads()</code> is called), only creates threads above <code>corePoolSize</code> (up to <code>maximumPoolSize</code>) when the <code>workQueue</code> is <em>full</em>, and reaps idle threads above core after <code>keepAliveTime</code> (or all threads if <code>allowCoreThreadTimeOut(true)</code> in Java 6+).</li>
-            <li><strong>Queuing strategies:</strong> Unbounded <code>LinkedBlockingQueue</code> (risks OOM), bounded <code>ArrayBlockingQueue</code> / bounded <code>LinkedBlockingQueue</code> / <code>PriorityBlockingQueue</code> (must be tuned with pool size), or <code>SynchronousQueue</code> (direct handoff with zero storage; pairs with unbounded max or rejection).</li>
-            <li><strong>Saturation policies (<code>RejectedExecutionHandler</code>):</strong> <code>AbortPolicy</code> (default, throws <code>RejectedExecutionException</code>), <code>DiscardPolicy</code> (drops new task), <code>DiscardOldestPolicy</code> (drops head of queue—bad with <code>PriorityBlockingQueue</code>!), or <code>CallerRunsPolicy</code> (runs task on caller thread, throttling submission and pushing overload back to the OS TCP layer). To block callers when full, throttle submission with a <code>Semaphore</code> sized to pool + desired queue depth (<code>BoundedExecutor</code>, Listing 8.4).</li>
-            <li><strong>ThreadFactory &amp; safety:</strong> Pass a custom <code>ThreadFactory</code> (<code>MyThreadFactory</code> / <code>MyAppThread</code>, Listings 8.6–8.7) to set meaningful thread names, attach an <code>UncaughtExceptionHandler</code>, and track alive/created metrics (or <code>Executors.privilegedThreadFactory()</code> for security contexts). Wrap exposed executors in <code>Executors.unconfigurableExecutorService(exec)</code> to block setter mutations (<code>newSingleThreadExecutor</code> does this automatically).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Unbounded queue lets requests pile up until OOM;
-// anonymous default threads hide pool identity in dumps
-ExecutorService exec = Executors.newFixedThreadPool(16);
-
-// Or DiscardOldestPolicy + PriorityBlockingQueue drops
-// the highest-priority pending task!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Bounded queue + CallerRunsPolicy backpressure + named threads
-ThreadPoolExecutor exec = new ThreadPoolExecutor(
-    N_THREADS, N_THREADS,
-    0L, TimeUnit.MILLISECONDS,
-    new LinkedBlockingQueue&lt;&gt;(CAPACITY),
-    new MyThreadFactory("http-worker"),
-    new ThreadPoolExecutor.CallerRunsPolicy());</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Setting a short <code>keepAliveTime</code> reclaims memory during idle troughs, at the latency cost of recreating threads when traffic spikes again; using a large queue with a small pool saves memory/context-switches at the expense of higher tail latency.</li>
-            <li><strong>When NOT to set <code>corePoolSize = 0</code> with a bounded queue:</strong> Unless <code>allowCoreThreadTimeOut(true)</code> is used or the queue is <code>SynchronousQueue</code>, a pool with <code>corePoolSize == 0</code> and a capacity-100 queue will not start <em>any</em> worker thread until the 101st task fills the queue!</li>
-            <li><strong>How it breaks:</strong> Combining <code>DiscardOldestPolicy</code> with <code>PriorityBlockingQueue</code> discards the <em>highest-priority</em> task in the queue (since it sits at the head). Also, casting an <code>ExecutorService</code> from <code>newSingleThreadExecutor()</code> to <code>ThreadPoolExecutor</code> throws <code>ClassCastException</code> because it is wrapped with <code>unconfigurableExecutorService</code> to protect its single-thread guarantee.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In <code>BoundedExecutor</code> (Listing 8.4), why does Goetz pair an <em>unbounded</em> work queue with a <code>Semaphore</code>, what should the semaphore's initial permit count be, and why must <code>semaphore.release()</code> sit inside both a <code>finally</code> block and a <code>catch (RejectedExecutionException e)</code> block?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Because the <code>Semaphore</code> already bounds total in-flight + queued tasks, bounding the queue as well is redundant. Initialize the semaphore to <code>poolSize + desiredQueueCapacity</code> (total admitted tasks). Release in the inner task's <code>finally</code> block when execution finishes (normally or exceptionally), and also in <code>catch (RejectedExecutionException e)</code> so permits are not leaked if <code>exec.execute()</code> itself rejects the task (e.g., during shutdown).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You configure <code>new ThreadPoolExecutor(4, 16, 60, SECONDS, new ArrayBlockingQueue&lt;&gt;(1000))</code> and submit 20 tasks simultaneously. How many worker threads are active?</summary>
-            <div class="qa-answer">
-              <strong>4 threads.</strong> <code>ThreadPoolExecutor</code> creates threads beyond <code>corePoolSize</code> (4) <em>only</em> when the work queue is full (1,000 queued tasks). With 20 tasks, 4 run immediately and 16 wait in the queue.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Explain how <code>CallerRunsPolicy</code> degrades a web server gracefully under sustained overload instead of crashing or dropping requests.</summary>
-            <div class="qa-answer">
-              When all workers and the bounded queue are full, <code>CallerRunsPolicy</code> executes the next task on the thread calling <code>execute()</code> (the acceptor thread). While executing it, the acceptor stops calling <code>socket.accept()</code>, pushing backlog into the OS TCP listen queue; if overload persists, the TCP layer eventually drops/refuses new connections at the network boundary.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 8.4 -->
-    <article id="sec-8-4" class="item-card">
-      <div class="item-header">
-        <h3>8.4: Extending ThreadPoolExecutor</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=127" target="_blank" rel="noopener">PDF p. 127</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Wrapping every submitted <code>Runnable</code> at every call site to add timing, logging, or lifecycle telemetry duplicates code and misses tasks submitted from other modules. <code>ThreadPoolExecutor</code> is explicitly designed for subclassing via three protected hooks—<code>beforeExecute</code>, <code>afterExecute</code>, and <code>terminated</code>—giving pool-wide observability without touching task submission code.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of <code>beforeExecute</code> and <code>afterExecute</code> as the punch-clock beside the factory machine, and <code>terminated</code> as the end-of-month ledger summary when the factory closes. Every worker punches in on their own personal clipboard (<code>ThreadLocal&lt;Long&gt; startTime</code>) right before running a job, punches out after the job finishes to add elapsed time to the shared atomic wall counter (<code>AtomicLong</code>), and when the pool finishes shutting down, <code>terminated()</code> prints the average job time.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Override <code>beforeExecute(Thread t, Runnable r)</code> (always calling <code>super.beforeExecute(t, r)</code>) to log task start and store per-task start state (e.g., <code>startTime.set(System.nanoTime())</code> in a <code>ThreadLocal</code>, since both hooks run on the executing worker thread).</li>
-            <li>Override <code>afterExecute(Runnable r, Throwable t)</code> (calling <code>super.afterExecute(r, t)</code> in <code>finally</code>) to compute duration, inspect any uncaught <code>Throwable</code>, and update shared thread-safe counters (<code>AtomicLong</code>).</li>
-            <li>Override <code>terminated()</code> (calling <code>super.terminated()</code> in <code>finally</code>) to release pool-scoped resources or log final aggregate statistics once shutdown finishes and all worker threads have exited.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Forgetting super calls, dividing by zero if 0 tasks ran,
-// or storing startTime in an unsynchronized instance field
-private long start; // DATA RACE across worker threads!
-protected void beforeExecute(Thread t, Runnable r) {
-  start = System.nanoTime();
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// TimingThreadPool (Listing 8.9): ThreadLocal + AtomicLongs
-public class TimingThreadPool extends ThreadPoolExecutor {
-  private final ThreadLocal&lt;Long&gt; startTime = new ThreadLocal&lt;&gt;();
-  private final AtomicLong numTasks = new AtomicLong();
-  private final AtomicLong totalTime = new AtomicLong();
-
-  protected void beforeExecute(Thread t, Runnable r) {
-    super.beforeExecute(t, r);
-    startTime.set(System.nanoTime());
-  }
-  protected void afterExecute(Runnable r, Throwable t) {
-    try {
-      long taskTime = System.nanoTime() - startTime.get();
-      numTasks.incrementAndGet();
-      totalTime.addAndGet(taskTime);
-    } finally {
-      super.afterExecute(r, t);
-    }
-  }
-  protected void terminated() {
-    try {
-      long n = numTasks.get();
-      if (n &gt; 0) log.info("avg time=" + (totalTime.get() / n));
-    } finally { super.terminated(); }
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Calling <code>System.nanoTime()</code> and updating contended <code>AtomicLong</code>s on every task adds minor overhead, which is negligible for typical server tasks but measurable for nanosecond-scale micro-tasks.</li>
-            <li><strong>When NOT to assume <code>afterExecute</code> always runs:</strong> If <code>beforeExecute</code> throws a <code>RuntimeException</code>, the task does <em>not</em> execute and <code>afterExecute</code> is <em>not</em> called; similarly, if the task terminates with an <code>Error</code>, <code>afterExecute</code> is <em>not</em> called.</li>
-            <li><strong>How it breaks:</strong> When tasks are submitted via <code>submit()</code> rather than <code>execute()</code>, <code>Runnable r</code> is a <code>FutureTask</code> and <code>Throwable t</code> passed to <code>afterExecute(r, t)</code> is <code>null</code> because <code>FutureTask</code> captures exceptions internally—you must check <code>((Future&lt;?&gt;) r).get()</code> inside <code>afterExecute</code> if you want to log exceptions from <code>submit()</code>. Also guard against <code>numTasks.get() == 0</code> in <code>terminated()</code> to avoid <code>ArithmeticException</code>.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is <code>ThreadLocal&lt;Long&gt; startTime</code> safe in <code>TimingThreadPool</code> (Listing 8.9), and under what two conditions will <code>afterExecute</code> NOT be invoked?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <code>beforeExecute</code> and <code>afterExecute</code> are both invoked on the exact worker thread executing the task, so <code>ThreadLocal</code> confines each task's start timestamp to that thread during execution. <code>afterExecute</code> is skipped in two cases: (1) if <code>beforeExecute</code> throws a <code>RuntimeException</code> (the task itself is never run), and (2) if the task completes by throwing an <code>Error</code> (as opposed to returning normally or throwing an <code>Exception</code>).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You override <code>afterExecute(Runnable r, Throwable t)</code> to alert on failed tasks, submit tasks with <code>pool.submit(callable)</code>, and <code>callable</code> throws <code>IllegalArgumentException</code>. Why is <code>t</code> always <code>null</code> in <code>afterExecute</code>?</summary>
-            <div class="qa-answer">
-              <code>submit()</code> wraps the <code>Callable</code> in a <code>FutureTask</code> whose <code>run()</code> catches all exceptions and stores them as the <code>Future</code> outcome, so <code>run()</code> returns normally to the worker and <code>t</code> is <code>null</code>. Inspect <code>if (t == null &amp;&amp; r instanceof Future&lt;?&gt;)</code> and call <code>((Future&lt;?&gt;) r).get()</code> (catching <code>ExecutionException</code>) to retrieve it.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: In <code>TimingThreadPool.terminated()</code>, your service starts up, initializes the pool, and shuts down before any task is submitted. What happens in Listing 8.9 as literally printed?</summary>
-            <div class="qa-answer">
-              <code>totalTime.get() / numTasks.get()</code> divides by zero (<code>0L / 0L</code>), throwing an <code>ArithmeticException</code> inside <code>terminated()</code>! Always guard against <code>numTasks.get() == 0</code>.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 8.5 -->
-    <article id="sec-8-5" class="item-card">
-      <div class="item-header">
-        <h3>8.5: Parallelizing Recursive Algorithms</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=128" target="_blank" rel="noopener">PDF p. 128</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Sequential loops and recursive tree/graph traversals leave multiple CPU cores idle whenever each iteration or subtree computation is independent and expensive enough to outweigh task-submission overhead. Moreover, deep sequential recursion (DFS) can overflow the call stack, whereas offloading child evaluations to an <code>Executor</code>'s work queue turns DFS into a stack-safe parallel BFS—provided you solve coordination, deduplication, and "no solution exists" termination.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Solving a giant maze alone (sequential DFS) means walking down one corridor at a time while leaving breadcrumbs on your call stack—and if the maze is 50,000 steps deep, you drop from exhaustion (<code>StackOverflowError</code>). Parallel search with <code>ConcurrentPuzzleSolver</code> puts a shared whiteboard at the entrance (<code>ConcurrentHashMap</code> with <code>putIfAbsent</code> so two explorers never search the same room twice), a bell in the lobby (<code>ValueLatch</code> backed by <code>CountDownLatch(1)</code> so the first finder rings it once and halts everyone), and a head-counter at the door (<code>AtomicInteger taskCount</code> in <code>PuzzleSolver</code> so if the last explorer returns empty-handed, the waiting caller doesn't sit in the lobby forever).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Parallelizing loops &amp; tail recursion:</strong> When loop iterations or tree nodes (<code>parallelRecursive</code>, Listing 8.11) are independent, submit <code>n.compute()</code> tasks to an <code>Executor</code> into a thread-safe collection (e.g., <code>ConcurrentLinkedQueue</code>); if you must wait for all results, bound a local <code>ExecutorService</code> with <code>shutdown()</code> + <code>awaitTermination(Long.MAX_VALUE, SECONDS)</code> (Listing 8.12).</li>
-            <li><strong>Concurrent puzzle/search framework (Listings 8.13–8.18):</strong> Store immutable search states in <code>@Immutable Node&lt;P, M&gt;</code>; deduplicate visited positions atomically via <code>seen.putIfAbsent(pos, true) != null</code> on a <code>ConcurrentMap</code>.</li>
-            <li><strong>First-winner latch (<code>ValueLatch</code>):</strong> Combine a <code>CountDownLatch(1)</code> with synchronized check-and-set so only the first solution sets <code>value</code> and releases <code>solve()</code>; set the pool's rejected execution handler to <code>DiscardPolicy</code> so after <code>solve()</code> calls <code>exec.shutdown()</code> in <code>finally</code>, in-flight tasks spawning child moves fail silently without throwing <code>RejectedExecutionException</code>.</li>
-            <li><strong>Zero-solution termination (<code>PuzzleSolver</code>):</strong> Track active tasks with an <code>AtomicInteger taskCount</code> incremented in <code>CountingSolverTask</code>'s constructor and decremented in <code>finally</code>; when <code>taskCount.decrementAndGet() == 0</code>, call <code>solution.setValue(null)</code> so <code>solve()</code> unblocks and returns <code>null</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Check-then-act race on HashSet + no active-task count:
-// threads re-explore positions and hang forever if unsolvable
-if (!seen.contains(pos)) {
-  seen.add(pos); // non-atomic race!
-  // If no goal exists, solution.getValue() blocks forever!
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Atomic putIfAbsent + ValueLatch + CountingSolverTask
-if (solution.isSet() || seen.putIfAbsent(pos, true) != null)
-  return;
-if (puzzle.isGoal(pos))
-  solution.setValue(this);
-else
-  for (M m : puzzle.legalMoves(pos))
-    exec.execute(newTask(puzzle.move(pos, m), m, this));
-// In CountingSolverTask.run() finally:
-if (taskCount.decrementAndGet() == 0)
-  solution.setValue(null);</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Moving search state from the call stack (DFS) to the thread pool's work queue (BFS) avoids <code>StackOverflowError</code>, but trades stack limits for heap memory limits—<code>seen</code> and queued <code>SolverTask</code>s can exhaust heap if the search space is huge.</li>
-            <li><strong>When NOT to parallelize a loop or recursion:</strong> When per-element work is trivial (say, summing integers in memory) so task-creation/queuing overhead dwarfs computation, or when iterations/subtrees depend on prior results (non-tail recursion without join/fork structure).</li>
-            <li><strong>How it breaks:</strong> Using a bounded pool where tasks block on child tasks still causes thread starvation deadlock (<code>parallelRecursive</code> avoids blocking inside tasks by letting the outer caller call <code>awaitTermination</code>); forgetting <code>DiscardPolicy</code> on <code>ConcurrentPuzzleSolver</code> causes noisy <code>RejectedExecutionException</code>s after the first solution calls <code>exec.shutdown()</code>; and omitting <code>taskCount</code> deadlocks forever when a puzzle has no solution.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In <code>PuzzleSolver</code> (Listing 8.18), why is <code>taskCount.incrementAndGet()</code> placed in <code>CountingSolverTask</code>'s <em>constructor</em> rather than at the start of <code>run()</code>?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              If <code>taskCount</code> were incremented inside <code>run()</code>, a parent task could submit child tasks and reach its own <code>finally</code> block—decrementing <code>taskCount</code> to <code>0</code> and prematurely declaring "no solution" (<code>solution.setValue(null)</code>)—<em>before</em> the executor thread started running any of those queued child tasks! Incrementing in the constructor guarantees the count reflects every queued child task before the parent finishes.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You run <code>ConcurrentPuzzleSolver</code> with a fixed pool configured with the default <code>AbortPolicy</code> instead of <code>DiscardPolicy</code>. The first thread finds the goal and returns, triggering <code>exec.shutdown()</code> in <code>finally</code>. What happens to remaining worker threads?</summary>
-            <div class="qa-answer">
-              Worker threads still running <code>SolverTask.run()</code> that haven't noticed <code>solution.isSet()</code> yet will call <code>exec.execute(...)</code> after <code>exec.shutdown()</code>, throwing unhandled <code>RejectedExecutionException</code>s. Setting <code>DiscardPolicy</code> (or checking/catching) lets them fail silently until the pool drains.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Can <code>ConcurrentPuzzleSolver</code> still deadlock if a worker thread calls <code>exec.execute()</code> on a bounded queue, or run out of memory? Compare its failure mode to <code>SequentialPuzzleSolver</code>.</summary>
-            <div class="qa-answer">
-              Because <code>SolverTask</code> does not block waiting for child tasks, it won't suffer thread starvation deadlock unless a caller-throttling policy blocks submission; however, because concurrent execution effectively performs a breadth-first search using the work queue and <code>seen</code> map, it trades <code>SequentialPuzzleSolver</code>'s stack-size limit (DFS) for heap-memory exhaustion if the state space is huge.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Sections in Ch 8 (5 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-8-1">
+          <span class="hub-num">8.1</span>
+          <a href="items/sec-8-1.html">Implicit Couplings Between Tasks and Execution Policies</a>
+          <span class="hub-meta">PDF p. 120</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-8-2">
+          <span class="hub-num">8.2</span>
+          <a href="items/sec-8-2.html">Sizing Thread Pools</a>
+          <span class="hub-meta">PDF p. 121</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-8-3">
+          <span class="hub-num">8.3</span>
+          <a href="items/sec-8-3.html">Configuring ThreadPoolExecutor</a>
+          <span class="hub-meta">PDF p. 122</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-8-4">
+          <span class="hub-num">8.4</span>
+          <a href="items/sec-8-4.html">Extending ThreadPoolExecutor</a>
+          <span class="hub-meta">PDF p. 127</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-8-5">
+          <span class="hub-num">8.5</span>
+          <a href="items/sec-8-5.html">Parallelizing Recursive Algorithms</a>
+          <span class="hub-meta">PDF p. 128</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
-      <a class="btn" href="07-cancellation-and-shutdown.html">&larr; Ch 7 (Cancellation &amp; Shutdown)</a>
-      <a class="btn btn-primary" href="09-gui-and-single-threaded-subsystems.html">Next: Ch 9 (Single-Threaded Subsystems) &rarr;</a>
+      <a class="btn" href="07-cancellation-and-shutdown.html">&larr; Ch 7</a>
+      <a class="btn" href="index.html">JCIP Hub</a>
+      <a class="btn btn-primary" href="items/sec-8-1.html">Start Section 8.1 &rarr;</a>
+      <a class="btn" href="09-gui-and-single-threaded-subsystems.html">Next: Ch 9 &rarr;</a>
     </div>
   </main>
 

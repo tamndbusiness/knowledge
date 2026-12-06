@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Bridge (Object Structural · Handle/Body) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../04-structural-patterns.html">Ch 4</a>
+        <span>/</span>
+        <strong>Bridge</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=171" target="_blank" rel="noopener">Open PDF (p. 171)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-bridge">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Structural Patterns &middot; Concept 19 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-bridge" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Bridge (Object Structural · Handle/Body)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=171" target="_blank" rel="noopener">PDF p. 171</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Decouple an abstraction from its implementation so that the two can vary independently. Using inheritance to bind an abstraction (<code>Window</code>, <code>IconWindow</code>, <code>TransientWindow</code>) directly to platform implementations (<code>XWindow</code>, <code>PMWindow</code>) causes a Cartesian <em>N &times; M</em> subclass explosion (<code>XIconWindow</code>, <code>PMIconWindow</code>, <code>MacIconWindow</code>...) and locks client code to a compile-time platform choice.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a universal TV remote control system. You can have different styles of remotes (<em>BasicRemote</em>, <em>VoiceRemote</em>, <em>HotelRemote</em>—the <strong>Abstraction</strong> hierarchy) and different brands of televisions (<em>SonyTV</em>, <em>LGPanel</em>—the <strong>Implementor</strong> hierarchy). Instead of manufacturing a separate <code>VoiceSonyRemote</code>, <code>VoiceLGRemote</code>, and <code>HotelSonyRemote</code>, every remote simply holds a wireless link ("bridge") to a <code>Device</code> interface of primitive commands (<code>tuneChannel</code>, <code>setPower</code>). You can invent a new remote type or support a new TV brand independently.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Abstraction</code> (<code>Window</code>) defines the client-facing interface and holds a reference to an <code>Implementor</code> (<code>WindowImp</code>); <code>RefinedAbstraction</code> (<code>ApplicationWindow</code>, <code>IconWindow</code>) extends <code>Abstraction</code>; <code>Implementor</code> defines low-level primitive operations; <code>ConcreteImplementor</code> (<code>XWindowImp</code>, <code>PMWindowImp</code>) implements those primitives per platform.</li>
+            <li><strong>Interface Granularity:</strong> Note that <code>Implementor</code>'s interface does <em>not</em> have to mirror <code>Abstraction</code>'s—<code>Implementor</code> typically supplies primitive operations (<code>deviceRect</code>, <code>deviceText</code>) while <code>Abstraction</code> builds richer operations (<code>drawRect</code>, <code>drawBorder</code>) on top.</li>
+            <li><strong>Wiring &amp; JDK Examples:</strong> The <code>Implementor</code> can be injected, chosen by threshold (e.g., linked list vs. hash table), or obtained from an <em>Abstract Factory</em> (<code>WindowSystemFactory</code>). Real JDK examples: <strong>JDBC</strong> (<code>java.sql.Connection</code>/<code>Statement</code> abstractions bridged to vendor <code>Driver</code> implementations) and <strong>AWT</strong> (<code>Component</code> bridged to platform <code>ComponentPeer</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// N * M subclass explosion: every new window kind or
+// new OS multiplies concrete subclasses!
+abstract class Window { abstract void drawRect(int x, int y, int w, int h); }
+class XWindow extends Window { ... }
+class PMWindow extends Window { ... }
+class XIconWindow extends XWindow { ... }
+class PMIconWindow extends PMWindow { ... }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Implementor hierarchy (primitive platform operations)
+public interface WindowImp {
+  void deviceRect(double x0, double y0, double x1, double y1);
+  void deviceText(String text, double x, double y);
+}
+
+// Abstraction hierarchy (varies independently from WindowImp)
+public abstract class Window {
+  protected final WindowImp imp;
+  protected Window(WindowImp imp) { this.imp = Objects.requireNonNull(imp); }
+  public void drawRect(Point p1, Point p2) {
+    imp.deviceRect(p1.x(), p1.y(), p2.x(), p2.y());
+  }
+  public abstract void drawContents();
+}
+
+public final class IconWindow extends Window {
+  private final String title;
+  public IconWindow(WindowImp imp, String title) { super(imp); this.title = title; }
+  @Override public void drawContents() {
+    imp.deviceRect(0, 0, 48, 48);
+    imp.deviceText(title, 4, 56);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Consequences:</strong> Decouples interface and implementation at runtime (can even swap implementors dynamically, e.g., switching a collection from list-backed to hash-backed above a size threshold), eliminates compile-time implementation dependencies, allows independent extension of both hierarchies, and hides sharing/reference-counting of implementor bodies.</li>
+            <li><strong>Degenerate Bridge (1 Implementor):</strong> Even when only one implementation exists, splitting Abstraction and Implementor hides representation details from clients ("Cheshire Cat" / Pimpl idiom in C++, or interface + package-private impl in Java).</li>
+            <li><strong>Over-Engineering Risk:</strong> Introducing a Bridge when an abstraction has only one stable implementation and no independent <code>RefinedAbstraction</code> hierarchy adds needless indirection and extra forwarding boilerplate.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Design a Bridge for notifications where <code>Notification</code> has refined abstractions (<code>AlertNotification</code>, <code>DigestNotification</code>) and <code>MessageSender</code> has implementors (<code>EmailSender</code>, <code>SlackSender</code>), avoiding 4 subclasses.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Define <code>interface MessageSender { void sendRaw(String subject, String body); }</code> with <code>EmailSender</code> and <code>SlackSender</code>. Define <code>abstract class Notification</code> holding <code>protected final MessageSender sender;</code> and a method <code>abstract void notifyUser(String msg);</code>. Subclass <code>AlertNotification</code> (prepends <code>"[URGENT] "</code> and calls <code>sender.sendRaw(...)</code>) and <code>DigestNotification</code> (formats summary and calls <code>sender.sendRaw(...)</code>).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You look at a class diagram where <code>Window</code> holds a reference to <code>WindowImp</code>, and <code>TextShape</code> holds a reference to <code>TextView</code>. Structurally both use composition + delegation. How do you tell Bridge from Object Adapter?</summary>
+            <div class="qa-answer">
+              Check <strong>intent and design timing</strong>: in Bridge, <code>Window</code> and <code>WindowImp</code> are designed together up-front so two hierarchies (abstractions and implementations) can evolve independently. In Adapter, <code>Target</code> and <code>Adaptee</code> existed separately with incompatible interfaces and <code>Adapter</code> reconciles them after the fact.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: How can <code>Window</code> instantiate the right <code>WindowImp</code> (e.g., <code>XWindowImp</code> vs. <code>PMWindowImp</code>) without hard-coding concrete platform classes inside <code>Window</code>'s constructor?</summary>
+            <div class="qa-answer">
+              Delegate <code>WindowImp</code> creation to an <strong>Abstract Factory</strong> (e.g., <code>WindowSystemFactory.getInstance().makeWindowImp()</code>), or inject the <code>WindowImp</code> via constructor from the application's composition root.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-adapter.html">&larr; Adapter</a>
+      <a class="btn" href="../04-structural-patterns.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="gof-composite.html">Next: Composite &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

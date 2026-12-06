@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>14.2: Using Condition Queues — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../14-building-custom-synchronizers.html">Ch 14</a>
+        <span>/</span>
+        <strong>14.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=199" target="_blank" rel="noopener">Open PDF (p. 199)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-14-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 14: Building Custom Synchronizers &middot; Concept 62 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-14-2" class="item-card">
+      <div class="item-header">
+        <h3>14.2: Using Condition Queues</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=199" target="_blank" rel="noopener">PDF p. 199</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>Object.wait</code>, <code>notify</code>, and <code>notifyAll</code> are deceptively error-prone because neither the Java compiler nor the JVM enforces the invisible contract binding a condition queue: the <strong>condition predicate</strong>. Without testing the predicate in a loop under the right lock and notifying on every relevant state transition, programs suffer missed signals, hijacked signals, and broken invariants.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An intrinsic condition queue is like having both your toaster and your coffee maker wired to the same single bell, plus a loose wire that sometimes rings the bell spuriously. When the bell rings (<code>wait()</code> returns), you still have to open your eyes and check whether <em>your</em> appliance is actually ready (<code>while (!predicate)</code>). If you walk into the kitchen and sit down listening for the bell without checking if the toast already finished while you were outside, you'll starve waiting for a bell that already rang (<em>missed signal</em>—notifications are not sticky!).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Three-way invariant:</strong> (a) The condition predicate is built from state variables guarded by a lock; (b) you must hold that lock to test the predicate and call <code>wait</code>/<code>notify</code>/<code>notifyAll</code>; (c) the lock object and condition-queue object must be the <em>same</em> object.</li>
+            <li><strong>Why <code>while (!conditionPredicate())</code> is mandatory:</strong> When <code>wait()</code> returns (with no priority over new callers in reacquiring the lock), the predicate might be false because: (1) another thread changed state between notification and lock reacquisition, (2) <code>notifyAll()</code> woke threads waiting on a <em>different</em> predicate sharing the queue, or (3) a <em>spurious wakeup</em> occurred.</li>
+            <li><strong>Missed signals vs. hijacked signals:</strong> Failing to test the predicate before calling <code>wait()</code> misses signals (notifications are not sticky). Calling single <code>notify()</code> when multiple predicates share one queue risks waking a waiter for predicate A when predicate B became true—a <em>hijacked signal</em>.</li>
+            <li><strong>When single <code>notify()</code> is safe:</strong> Only when <em>both</em> hold: (1) <strong>Uniform waiters</strong> (one condition predicate, identical post-wait logic) and (2) <strong>One-in, one-out</strong> (each notification enables at most one thread—unlike a broadcast gate).</li>
+            <li><strong>Conditional notification &amp; encapsulation:</strong> Notifying only on empty&rarr;nonempty transitions (<code>wasEmpty</code>, Listing 14.8) avoids wasted wakeups, and keeping the lock/condition queue <code>private</code> prevents alien code from hijacking signals—though it sacrifices client-side locking and complicates subclassing (<code>ThreadGate</code> uses a <code>generation</code> counter, Listing 14.9, so rapid <code>open(); close();</code> still releases waiting threads).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// BUG 1: 'if' instead of 'while' breaks on spurious wakeup / stolen state
+// BUG 2: notify() instead of notifyAll() hijacks signals between full/empty
+public synchronized void put(V v) throws InterruptedException {
+    if (isFull())
+        wait();
+    doPut(v);
+    notify(); // may wake another producer instead of a waiting consumer!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Canonical state-dependent form (Listing 14.7)
+void stateDependentMethod() throws InterruptedException {
+    synchronized (lock) {
+        while (!conditionPredicate())
+            lock.wait();
+        // lock still held; predicate guaranteed true right here!
+        actOnState();
+    }
+}
+
+// Recloseable gate with generation counter (Listing 14.9)
+public synchronized void await() throws InterruptedException {
+    int arrivalGeneration = generation;
+    while (!isOpen &amp;&amp; arrivalGeneration == generation)
+        wait();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Using <code>notifyAll()</code> conservatively guarantees safety when multiple predicates share a queue, but wakes all <em>n</em> waiters to contend for the lock only for one to proceed—causing up to <em>O(n<sup>2</sup>)</em> wakeups and heavy context-switch churn.</li>
+            <li><strong>When NOT to use:</strong> Conditional notification and single <code>notify()</code> are error-prone optimizations ("first make it right, then make it fast") and fragile under subclassing unless wait/notify protocols are documented and exposed—or subclassing is prohibited.</li>
+            <li><strong>How it breaks:</strong> Adding a new state-dependent method (e.g., <code>awaitClose()</code> on <code>ThreadGate</code>) without updating exit protocols in <code>close()</code> leaves new waiters stranded; exposing the intrinsic <code>this</code> lock lets external callers wait on it and hijack single notifications.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>ThreadGate</code> (Listing 14.9) need a <code>generation</code> counter instead of simply looping <code>while (!isOpen) wait();</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              If <code>open()</code> and <code>close()</code> are called in rapid succession, by the time threads awakened by <code>notifyAll()</code> reacquire the lock and re-test <code>isOpen</code>, the gate may already be closed again—trapping threads that were waiting when the gate opened. Capturing <code>int arrivalGeneration = generation;</code> and waiting <code>while (!isOpen &amp;&amp; arrivalGeneration == generation)</code> ensures any thread present during an open cycle passes.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A custom bounded stack uses single <code>notify()</code> safely because <code>push</code> never blocks and only <code>pop</code> waits on <code>!isEmpty()</code>. A teammate subclasses it and adds a blocking <code>popTwo()</code> method that waits until <code>size &gt;= 2</code>. What breaks?</summary>
+            <div class="qa-answer">
+              The <strong>uniform waiters</strong> requirement is now violated! If <code>push()</code> pushes the 1st item and calls single <code>notify()</code>, it might wake a <code>popTwo()</code> thread (which sees <code>size == 1</code> and goes back to sleep) instead of a single-item <code>pop()</code> thread—losing the signal. The subclass must override <code>push()</code> to call <code>notifyAll()</code> (if the base class documented and exposed its protocol).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You implement <code>BoundedBuffer</code> with conditional notification: <code>put()</code> only calls <code>notifyAll()</code> when <code>wasEmpty</code> is true, and <code>take()</code> only calls <code>notifyAll()</code> when <code>wasFull</code> is true. Why must <code>take()</code> use <code>notifyAll()</code> (not <code>notify()</code>) when <code>wasFull</code> is true, even if there are multiple waiting producers?</summary>
+            <div class="qa-answer">
+              Because consumers waiting on <code>!isEmpty()</code> share the same intrinsic condition queue! Also, if 2 producers are waiting and 2 <code>take()</code> calls happen rapidly before a producer wakes, only the first <code>take()</code> saw <code>wasFull</code>; if it used single <code>notify()</code> and woke a waiting consumer instead, neither producer would ever be woken. Using <code>notifyAll()</code> avoids hijacked signals.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-14-1.html">&larr; Section 14.1</a>
+      <a class="btn" href="../14-building-custom-synchronizers.html">Ch 14 Hub</a>
+      <a class="btn btn-primary" href="sec-14-3.html">Next: Section 14.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

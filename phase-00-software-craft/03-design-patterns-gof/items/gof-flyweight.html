@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Flyweight (Object Structural) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../04-structural-patterns.html">Ch 4</a>
+        <span>/</span>
+        <strong>Flyweight</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=215" target="_blank" rel="noopener">Open PDF (p. 215)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-flyweight">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Structural Patterns &middot; Concept 23 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-flyweight" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Flyweight (Object Structural)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=215" target="_blank" rel="noopener">PDF p. 215</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Use sharing to support large numbers of fine-grained objects efficiently. Representing every character in a 200,000-character document (or every particle/tree in a game) as an independent object carrying its own font, color, coordinates, and parent pointer wastes megabytes of heap and GC overhead—making fine-grained object modeling prohibitively expensive unless sharable intrinsic state is separated from context-dependent extrinsic state.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a physical Gutenberg printing press. A 500-page book contains a million letters, yet the typesetter does not carve a million metal letter blocks—they share one small rack of reusable metal molds ('a', 'b', 'c'...). Each metal mold stores only the <em>shape of the letter</em> (<strong>intrinsic state</strong>). Where that letter lands on page 42, line 7, in 12pt bold ink (<strong>extrinsic state</strong>) is supplied by the printing frame during the press run.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Flyweight</code> (<code>Glyph</code>) declares operations accepting extrinsic state; <code>ConcreteFlyweight</code> (<code>Character</code>) stores only immutable, context-independent <strong>intrinsic state</strong> (e.g., <code>char code</code>); <code>UnsharedConcreteFlyweight</code> (<code>Row</code>, <code>Column</code>) composes flyweights without needing to be shared itself; <code>FlyweightFactory</code> (<code>GlyphFactory</code>) pools and returns shared instances; <code>Client</code> stores or computes <strong>extrinsic state</strong> (e.g., <code>GlyphContext</code> tracking font runs in a compact map/B-tree) and passes it into every flyweight call.</li>
+            <li><strong>Applicability Checklist (GoF p. 197):</strong> All five should hold: (1) huge number of objects, (2) high storage cost, (3) most state can be made extrinsic, (4) many objects collapse into few shared instances, and (5) the app does <em>not</em> rely on object identity (<code>==</code>).</li>
+            <li><strong>JDK Examples:</strong> <code>Integer.valueOf(int)</code> cache (caches <code>-128..127</code>), <code>Boolean.TRUE</code>/<code>FALSE</code>, <code>String.intern()</code>, Java <code>enum</code> constants, and <code>Charset.forName()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Unshared fine-grained objects: 200,000 instances each
+// duplicating charCode, fontName, fontSize, and x/y coordinates!
+public final class RichChar {
+  private final char code;
+  private final Font font;
+  private final int x, y;
+  public RichChar(char code, Font font, int x, int y) { ... }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// ConcreteFlyweight: stores ONLY intrinsic, immutable state
+public final class CharGlyph implements Glyph {
+  private final char code;
+  CharGlyph(char code) { this.code = code; }
+  @Override public void draw(Canvas canvas, GlyphContext ctx) {
+    canvas.drawChar(code, ctx.currentFont(), ctx.x(), ctx.y());
+  }
+}
+
+// FlyweightFactory: guarantees sharing across contexts
+public final class GlyphFactory {
+  private final Map&lt;Character, CharGlyph&gt; pool = new ConcurrentHashMap&lt;&gt;();
+  public CharGlyph getChar(char c) {
+    return pool.computeIfAbsent(c, CharGlyph::new);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Space-for-Time Trade-off:</strong> Saves massive heap memory when many instances share intrinsic state and extrinsic state is computed or stored compactly (e.g., font runs in <code>GlyphContext</code>), at the cost of extra lookup/computation time to pass extrinsic state.</li>
+            <li><strong>Identity &amp; Parent-Pointer Trap:</strong> Logical occurrences share the same physical instance, so <code>==</code> checks return <code>true</code> for distinct occurrences in a document; similarly, shared Composite leaves <em>cannot</em> store a parent reference.</li>
+            <li><strong>Memory Leak &amp; Thread-Safety Failure:</strong> An unbounded <code>FlyweightFactory</code> map holding strong references to dynamically created flyweights leaks memory forever unless bounded or backed by weak references (e.g., <code>WeakHashMap</code>/cache eviction). Also, if a ConcreteFlyweight accidentally holds mutable state, concurrent contexts corrupt each other.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does GoF state that <strong>State</strong> and <strong>Strategy</strong> objects are often best implemented as Flyweights (p. 226), and what condition must they satisfy?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              If a <code>State</code> or <code>Strategy</code> object holds <strong>no per-context instance variables</strong> (all context data is passed as method parameters—i.e., extrinsic state), then it is pure stateless behavior. Sharing one singleton/flyweight instance per state or strategy across thousands of contexts eliminates repeated allocations.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You apply Flyweight to a tree-rendering system by sharing <code>TreeMesh</code> objects, but every single tree in the forest has a unique generated bark texture stored inside <code>TreeMesh</code>. Did Flyweight actually save memory?</summary>
+            <div class="qa-answer">
+              No! GoF warns (p. 200): removing extrinsic state does not reduce storage if there are as many distinct intrinsic configurations as objects before sharing. Flyweight works only when removing extrinsic state collapses millions of objects into a small pool of shared intrinsic variants.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does <code>Integer.valueOf(100) == Integer.valueOf(100)</code> evaluate to <code>true</code> in Java while <code>Integer.valueOf(1000) == Integer.valueOf(1000)</code> evaluates to <code>false</code>?</summary>
+            <div class="qa-answer">
+              <code>Integer.valueOf</code> implements the Flyweight pattern via <code>IntegerCache</code> for values in <code>-128..127</code> (returning the same pooled instance), whereas <code>1000</code> allocates distinct instances outside the default cache—a classic demonstration of GoF's rule that applications using Flyweights must never depend on object identity (<code>==</code>).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-facade.html">&larr; Facade</a>
+      <a class="btn" href="../04-structural-patterns.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="gof-proxy.html">Next: Proxy &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

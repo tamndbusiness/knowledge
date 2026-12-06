@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>13.3: Fairness — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../13-explicit-locks.html">Ch 13</a>
+        <span>/</span>
+        <strong>13.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=191" target="_blank" rel="noopener">Open PDF (p. 191)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-13-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 13: Explicit Locks &middot; Concept 58 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-13-3" class="item-card">
+      <div class="item-header">
+        <h3>13.3: Fairness</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=191" target="_blank" rel="noopener">PDF p. 191</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a lock becomes free while waiting threads are suspended, strictly enforcing FIFO acquisition forces the OS/JVM to suspend any newly arriving thread and wait for the head-of-queue thread to wake up and resume—leaving the lock idle during that wakeup latency. Non-fair locks permit <em>barging</em> to keep CPU cores productive, while <code>new ReentrantLock(true)</code> offers an explicit opt-in for rare algorithms that strictly require FIFO queuing to prevent starvation.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an airport check-in counter: thread B is waiting in a nap lounge across the terminal (suspended). When thread A finishes, a clerk calls B—who takes 30 seconds to wake up and walk over. Under a <strong>non-fair</strong> lock, if thread C walks right up to the empty counter, finishes a 2-second question, and leaves before B even arrives at the desk, B still gets served at the exact same moment while C got done early! Under a <strong>fair</strong> lock, C is forced to walk to the back of the nap lounge and go to sleep, leaving the counter empty while everyone waits for wakeups.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Non-fair (default <code>new ReentrantLock()</code>):</strong> A requesting thread is queued <em>only</em> if the lock is currently held; if it happens to be free at that instant, the caller barges ahead of sleeping waiters (it doesn't go out of its way to barge, it simply doesn't block barging).</li>
+            <li><strong>Fair (<code>new ReentrantLock(true)</code>):</strong> A requesting thread is queued if the lock is held <em>or</em> if other threads are already waiting in the queue, enforcing FIFO acquisition order.</li>
+            <li><strong>Critical exception — polled <code>tryLock()</code>:</strong> Calling zero-argument <code>tryLock()</code> <em>always barges</em>, even on a fair <code>ReentrantLock</code> (to avoid barging with a timeout, use <code>tryLock(0, TimeUnit.NANOSECONDS)</code> or timed <code>tryLock</code>).</li>
+            <li><strong>When fair locks help vs. hurt:</strong> Under heavy contention on short critical sections, fairness incurs up to ~2 orders of magnitude throughput loss (Figure 13.2). Fair locks work best when hold times or intervals between lock requests are relatively long.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Paying ~100x fairness penalty by default on short critical sections
+private final Lock lock = new ReentrantLock(true);
+
+// Also deceptive: thinking tryLock() respects fair ordering
+if (lock.tryLock()) { // ALWAYS barges even when fair == true!
+    try { ... } finally { lock.unlock(); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Default non-fair lock: statistical fairness + high throughput
+private final Lock lock = new ReentrantLock();
+
+// Only enable fairness when long hold times or strict FIFO correctness demand it
+private final Lock longWorkFairLock = new ReentrantLock(true);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Fair queuing causes dramatic context-switch and thread-suspension overhead—nearly two orders of magnitude slower than non-fair locking in JCIP's contested map benchmark (Figure 13.2).</li>
+            <li><strong>When NOT to use:</strong> Do not pay for fairness unless profiling shows actual thread starvation or your algorithm's correctness strictly requires FIFO lock acquisition. Intrinsic <code>synchronized</code> locks are non-fair and production JVMs provide statistical fairness, which suffices for almost all workloads.</li>
+            <li><strong>How it breaks:</strong> Using zero-argument <code>tryLock()</code> on a fair lock silently bypasses the queue (barging); conversely, turning on <code>fair=true</code> "just to be safe" on a hot shared lock can cripple application throughput.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why do non-fair locks outperform fair locks under heavy contention, and under what two workload characteristics do fair locks become competitive?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Resuming a suspended thread involves significant delay; non-fair locks allow an already-running thread to acquire, use, and release an unheld lock during that wakeup window, increasing total throughput without delaying the waking thread. Fair locks perform best when lock hold times are relatively long or the mean time between lock requests is relatively long (making the wakeup-window barging case rare).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An engineer creates <code>new ReentrantLock(true)</code> to guarantee strict FIFO entry, then uses <code>if (lock.tryLock())</code> in a fast-path method. Why can a newly arrived thread still jump ahead of queued threads?</summary>
+            <div class="qa-answer">
+              In <code>ReentrantLock</code> (and <code>Semaphore</code>), the zero-argument polled <code>tryLock()</code> intentionally <strong>always barges</strong>, even on a fair lock, because if the lock is currently unheld it takes it immediately without inspecting the wait queue.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Does switching from <code>synchronized</code> to default <code>new ReentrantLock()</code> worsen lock starvation risk?</summary>
+            <div class="qa-answer">
+              No. The JLS does not require <code>synchronized</code> to be fair, and production JVMs implement intrinsic locks non-fairly with only statistical fairness guarantees. Default non-fair <code>ReentrantLock</code> simply makes explicit the non-fairness that intrinsic locks always had.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-13-2.html">&larr; Section 13.2</a>
+      <a class="btn" href="../13-explicit-locks.html">Ch 13 Hub</a>
+      <a class="btn btn-primary" href="sec-13-4.html">Next: Section 13.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

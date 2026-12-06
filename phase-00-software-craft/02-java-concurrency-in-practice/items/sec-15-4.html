@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>15.4: Non-blocking Algorithms — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../15-atomic-variables-and-nonblocking.html">Ch 15</a>
+        <span>/</span>
+        <strong>15.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=217" target="_blank" rel="noopener">Open PDF (p. 217)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-15-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 15: Atomic Variables and Non-blocking Synchronization &middot; Concept 70 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-15-4" class="item-card">
+      <div class="item-header">
+        <h3>15.4: Non-blocking Algorithms</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=217" target="_blank" rel="noopener">PDF p. 217</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Lock-based data structures couple every thread's progress to the thread currently holding the lock: if the holder is preempted, page-faults, or crashes, everyone waits. <em>Non-blocking</em> algorithms guarantee that failure or suspension of any thread cannot stall other threads, and <em>lock-free</em> algorithms guarantee that at each step some thread makes progress—eliminating deadlocks and priority inversion using single-variable CAS transitions and inter-thread helping.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>In a locked relay race, if the runner holding the baton trips, the entire team freezes. In the <strong>Michael-Scott non-blocking queue</strong>, linking a new runner takes two baton-passes: (1) clip the new node onto <code>curTail.next</code>, then (2) move the <code>tail</code> flag forward. If runner A trips right between step 1 and step 2, runner B walks up, spots <code>tail.next != null</code> ("someone started pinning a node here!"), finishes moving the <code>tail</code> flag for A, and then appends B's own node—nobody ever waits on a stalled peer.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Treiber's non-blocking stack (<code>ConcurrentStack</code>, Listing 15.6):</strong> Uses <code>AtomicReference&lt;Node&lt;E&gt;&gt; top</code>. <code>push</code> allocates a <code>Node</code>, sets <code>newHead.next = oldHead</code>, and CASes <code>top</code> from <code>oldHead</code> to <code>newHead</code> (retrying on failure). <code>compareAndSet</code> writes with <code>volatile</code>-write semantics and <code>get()</code> reads with <code>volatile</code>-read semantics, safely publishing <code>Node</code> and its <code>item</code>.</li>
+            <li><strong>Michael-Scott non-blocking queue (<code>LinkedQueue</code>, Listing 15.7, Figures 15.3–15.5):</strong> Uses a sentinel/dummy node for empty state and two CAS steps for <code>put</code>: (C) <code>curTail.next.compareAndSet(null, newNode)</code>, then (D) <code>tail.compareAndSet(curTail, newNode)</code>. Because <code>curTail.next != null</code> unambiguously identifies the <em>intermediate state</em>, any thread observing it <em>helps</em> advance <code>tail</code> (step B) before trying its own insertion—and if cleanup CAS (D) fails, the inserting thread simply returns <code>true</code> because another thread already completed step D!</li>
+            <li><strong>Atomic field updaters (Listing 15.8):</strong> <code>ConcurrentLinkedQueue</code> replaces per-node <code>AtomicReference</code> objects with a plain <code>volatile Node&lt;E&gt; next</code> updated via reflection-based <code>AtomicReferenceFieldUpdater</code>, cutting per-node allocation cost (with weaker atomicity: safe only if all updates go through the updater).</li>
+            <li><strong>The ABA problem &amp; stamped references:</strong> If node <code>A</code> is popped, recycled, and pushed back as <code>A</code> while another thread paused mid-CAS, CAS sees <code>top == A</code> even though the list changed beneath it (rare with GC unless pooling nodes). Solve by pairing the reference with a version counter (<code>AtomicStampedReference</code>) or boolean mark (<code>AtomicMarkableReference</code>, used for logical deletion).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Naive two-CAS queue insertion without intermediate-state helping:
+// if thread A dies between step 1 &amp; step 2, tail stays stale forever!
+// Or in LinkedQueue, retrying step D after step C succeeded:
+if (curTail.next.compareAndSet(null, newNode)) {
+    while (!tail.compareAndSet(curTail, newNode)) { } // WRONG! Another thread may advance tail further!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Michael-Scott Queue insertion (Listing 15.7): help &amp; single cleanup CAS
+while (true) {
+    Node&lt;E&gt; curTail = tail.get();
+    Node&lt;E&gt; tailNext = curTail.next.get();
+    if (curTail == tail.get()) {
+        if (tailNext != null) {
+            tail.compareAndSet(curTail, tailNext); // help stalled writer
+        } else if (curTail.next.compareAndSet(null, newNode)) {
+            tail.compareAndSet(curTail, newNode); // cleanup; OK if this fails!
+            return true;
+        }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Non-blocking algorithms are dramatically harder to design and prove correct than lock-based ones (JCIP advises leaving novel algorithm design to experts and using <code>ConcurrentLinkedQueue</code>, etc.). Speculative work (like allocating <code>Node</code> in <code>push</code> or <code>put</code>) may be discarded and redone under contention.</li>
+            <li><strong>When NOT to use:</strong> Do not use <code>AtomicReferenceFieldUpdater</code> unless profiling proves per-node <code>AtomicReference</code> allocation is a bottleneck (or you must preserve serialized form).</li>
+            <li><strong>How it breaks:</strong> Recycling nodes manually (object pooling) with plain <code>AtomicReference</code> introduces the <strong>ABA problem</strong>; direct writes to a <code>volatile</code> field bypass <code>AtomicReferenceFieldUpdater</code>'s atomicity guarantees; and non-blocking algorithms can still suffer starvation/livelock if one thread repeatedly loses CAS races.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>LinkedQueue.put</code> (Listing 15.7), if <code>curTail.next.compareAndSet(null, newNode)</code> succeeds, why is it safe to return <code>true</code> even if the subsequent <code>tail.compareAndSet(curTail, newNode)</code> returns <code>false</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Once <code>curTail.next.compareAndSet(null, newNode)</code> succeeds, the new node is logically inserted into the queue, and the queue is in the intermediate state (<code>tail.next != null</code>). The only way the subsequent <code>tail.compareAndSet(curTail, newNode)</code> can fail is if another thread already saw <code>tailNext != null</code> and advanced <code>tail</code> on our behalf during its helping step—so retrying is unnecessary and harmful.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why is the ABA problem mainly a concern in manual-memory-management environments (or Java code that pools/recycles nodes), and how do <code>AtomicStampedReference</code> and <code>AtomicMarkableReference</code> differ?</summary>
+            <div class="qa-answer">
+              With garbage collection, a newly allocated <code>Node</code> cannot share the same object identity as an existing live reference, preventing <code>A &rarr; B &rarr; A</code> reuse while a thread still holds <code>A</code>. If nodes are recycled, <code>AtomicStampedReference&lt;V&gt;</code> pairs a reference with an integer version stamp to detect any change, whereas <code>AtomicMarkableReference&lt;V&gt;</code> pairs a reference with a boolean mark (e.g., marking a node logically deleted before unlinking).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Distinguish <em>non-blocking</em> from <em>lock-free</em>, and explain why non-blocking CAS algorithms are immune to deadlock yet not immune to starvation.</summary>
+            <div class="qa-answer">
+              An algorithm is <strong>non-blocking</strong> if failure or suspension of any thread cannot cause failure or suspension of another; it is <strong>lock-free</strong> if at each step some thread can make progress. Because no thread holds a lock or blocks waiting for another, deadlock and priority inversion cannot occur; however, an unlucky thread can still starve or livelock if other threads keep winning every CAS race.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-15-3.html">&larr; Section 15.3</a>
+      <a class="btn" href="../15-atomic-variables-and-nonblocking.html">Ch 15 Hub</a>
+      <a class="btn btn-primary" href="sec-16-1.html">Next: Section 16.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

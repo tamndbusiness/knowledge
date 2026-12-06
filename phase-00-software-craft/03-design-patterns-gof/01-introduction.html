@@ -14,535 +14,67 @@
         <span>/</span>
         <a href="index.html">Design Patterns (GoF)</a>
         <span>/</span>
-        <strong>Ch 1 (Introduction)</strong>
+        <strong>Ch 1 (5 Concepts)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="03-design-patterns-gof.pdf#page=21" target="_blank" rel="noopener">Open PDF (p. 21)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="gof-ch01">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="03-design-patterns-gof.pdf#page=21" target="_blank" rel="noopener">Open PDF (p. 21)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 1 &middot; 5 Core Concepts</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 1 &middot; 5 Concepts</span>
       <h1>Introduction &amp; Core OOP Design Principles</h1>
       <p>Why reusable object-oriented design is hard, what makes a design pattern a pattern, and the foundational GoF principles—interface-driven programming, composition over inheritance, delegation, and designing for change—expressed in idiomatic Java.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="concepts">0 / 5 concepts completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Concept</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to concept">
-        <a href="#gof-1-1">1.1 What Is a Pattern</a>
-        <a href="#gof-1-2">1.2 Program to Interface</a>
-        <a href="#gof-1-3">1.3 Composition vs Inheritance</a>
-        <a href="#gof-1-4">1.4 Delegation &amp; Change</a>
-        <a href="#gof-1-5">1.5 Selecting &amp; Applying</a>
-      </nav>
-    </div>
-
-    <!-- CONCEPT 1.1 -->
-    <article id="gof-1-1" class="item-card">
-      <div class="item-header">
-        <h3>1.1 What Is a Design Pattern &amp; The Four Essential Elements</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=22" target="_blank" rel="noopener">PDF p. 22</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Novice object-oriented designers often solve every problem from scratch and fall back on rigid, procedural habits, experiencing "design d&eacute;j&agrave;-vu" without knowing how to transfer proven structure across systems. Meanwhile, raw language mechanisms (classes, inheritance) and UML diagrams only show the final static snapshot—not the recurring problem, the forces behind the design, or the trade-offs. Design patterns systematically capture battle-tested arrangements of communicating objects and classes so teams can reuse design experience and communicate intent at a higher level of abstraction.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Adapted from architect Christopher Alexander's building patterns ("use this solution a million times over, without ever doing it the same way twice"), a software design pattern is like a named architectural blueprint—say, "load-bearing arch"—rather than a pre-cast brick or an entire city plan. A linked list or hash table is too small (a ready-made brick you reuse as-is), and a full banking system architecture is too large and domain-specific. Patterns sit right in the middle: reusable templates of collaborating objects. Look at Smalltalk's classic <strong>Model/View/Controller (MVC)</strong>: it isn't one monolithic trick, it's three patterns working together—<strong>Observer</strong> (decoupling model state changes from multiple views), <strong>Composite</strong> (nesting views inside <code>CompositeView</code>), and <strong>Strategy</strong> (swapping how a <code>Controller</code> handles input), plus <strong>Factory Method</strong> and <strong>Decorator</strong>.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>The Four Essential Elements:</strong> Every pattern consists of (1) <strong>Pattern Name</strong> (a shared handle that expands design vocabulary), (2) <strong>Problem</strong> (when to apply it, context, and symptoms of inflexibility), (3) <strong>Solution</strong> (abstract arrangement of classes, responsibilities, and collaborations—not a fixed concrete implementation), and (4) <strong>Consequences</strong> (space/time costs and impact on flexibility, extensibility, and portability).</li>
-            <li><strong>Catalog Organization (Purpose &times; Scope):</strong> The 23 GoF patterns are classified by <strong>Purpose</strong>—<em>Creational</em> (object creation), <em>Structural</em> (composing classes/objects), <em>Behavioral</em> (distributing responsibility and interaction)—and by <strong>Scope</strong>: <em>Class</em> patterns use static compile-time inheritance (<code>Factory Method</code>, class <code>Adapter</code>, <code>Interpreter</code>, <code>Template Method</code>), whereas <em>Object</em> patterns compose objects dynamically at run-time (the remaining 19).</li>
-            <li><strong>Consistent 13-Section Description:</strong> GoF documents every pattern uniformly (Name/Classification, Intent, Also Known As, Motivation, Applicability, Structure in OMT, Participants, Collaborations, Consequences, Implementation, Sample Code, Known Uses, Related Patterns) so you can compare alternatives systematically.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Tangles Model data, View rendering, and Controller input
-// into one concrete class—impossible to reuse or swap views.
-public class PortfolioScreen {
-  private final Map&lt;String, Double&gt; holdings = new HashMap&lt;&gt;();
-
-  public void onPriceUpdate(String ticker, double price) {
-    holdings.put(ticker, price);
-    redrawPieChart();   // hard-wired presentation
-    redrawTable();      // hard-wired presentation
-  }
-  public void onKeyPressed(char key) {
-    if (key == 'r') refreshFromNetwork();
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Named MVC collaboration: Observer + Strategy decoupling
-public interface PortfolioObserver {
-  void onModelChanged(PortfolioModel model);
-}
-public interface InputStrategy {
-  void handleKey(char key, PortfolioModel model);
-}
-public final class PortfolioView {
-  private InputStrategy controller;
-  public PortfolioView(PortfolioModel model, InputStrategy controller) {
-    this.controller = controller;
-    model.subscribe(m -&gt; render(m)); // Observer
-  }
-  public void setController(InputStrategy next) {
-    this.controller = next;          // Strategy swap at runtime
-  }
-  private void render(PortfolioModel m) { /* redraw only */ }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Language Dependence:</strong> GoF targets C++/Smalltalk-era OOP features. Languages with multi-methods (like CLOS) reduce the need for Visitor; modern Java features (lambdas, generics, <code>ServiceLoader</code>) simplify Strategy, Command, and Factory boilerplate—yet the underlying design intent stays identical.</li>
-            <li><strong>Level-of-Abstraction Confusion:</strong> Treating library primitives (e.g., <code>HashMap</code>) or entire domain architectures as "GoF patterns" misses the point; GoF patterns must be tailored to your problem each time rather than copy-pasted verbatim.</li>
-            <li><strong>Ignoring Consequences:</strong> Evaluating a pattern solely by its UML structure diagram without reading its Consequences hides extra indirection, allocation overhead, or rigidities (such as Visitor's cost when adding new element types).</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>From memory, name the <strong>four essential elements</strong> of a design pattern, state the <strong>two classification axes</strong> of the GoF catalog, and identify the <strong>three primary patterns</strong> inside Smalltalk MVC.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <strong>Four elements:</strong> Pattern Name, Problem, Solution, Consequences.<br>
-              <strong>Two classification axes:</strong> Purpose (Creational, Structural, Behavioral) and Scope (Class vs. Object).<br>
-              <strong>Three main MVC patterns:</strong> <code>Observer</code> (Model notifies Views), <code>Composite</code> (nested <code>CompositeView</code> hierarchy), and <code>Strategy</code> (<code>View</code> delegates input handling to swappable <code>Controller</code> objects).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A teammate proposes adding a "CustomLinkedList" class to your team's design-pattern catalog and pasting the exact same <code>Strategy</code> boilerplate into every service. Why do both violate GoF Section 1.1?</summary>
-            <div class="qa-answer">
-              First, a linked list is a reusable data structure encoded in a class and reused as-is, not a design pattern describing customized collaborating objects and classes. Second, a pattern is an abstract template ("used a million times without ever doing it the same way twice")—each use must adapt participant names and structure to its context rather than blindly copying identical code.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You need to classify <code>Factory Method</code>, <code>Adapter (class)</code>, <code>Template Method</code>, and <code>Interpreter</code> in Table 1.1. What single property do these four patterns share that separates them from the other 19 patterns?</summary>
-            <div class="qa-answer">
-              All four have <strong>Class</strong> scope rather than <strong>Object</strong> scope: their primary relationships are established statically at compile-time through class inheritance rather than dynamically at run-time through object composition.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- CONCEPT 1.2 -->
-    <article id="gof-1-2" class="item-card">
-      <div class="item-header">
-        <h3>1.2 Program to an Interface, Not an Implementation</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=38" target="_blank" rel="noopener">PDF p. 38</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>When client code declares variables, parameters, and return types using concrete classes (e.g., <code>ArrayList</code> or <code>MySqlOrderRepo</code>), every caller becomes coupled to a specific internal representation and implementation. Changing data structures, swapping a test double, or adding a new variant forces cascading edits across clients. GoF emphasizes that objects should only be known by their <strong>interface</strong>—the set of operation signatures they accept—so dynamic binding and polymorphism let different implementations be substituted transparently at run-time.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a wall electrical outlet as an <strong>interface</strong> (a type) and a power plant (coal, solar, nuclear) as a <strong>class</strong> (an implementation). Your laptop charger doesn't wire directly into a specific solar inverter; it expects the standard outlet interface. Because the outlet defines the contract—not how the electrons are generated—you can swap power sources seamlessly. GoF draws a sharp line between <strong>class</strong> (how an object stores state and implements operations) and <strong>type</strong> (the interface a client can send requests to). In Java, <code>interface</code> inheritance gives pure subtyping without tying you to a parent's internal fields.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Interface vs. Implementation Inheritance:</strong> <em>Class inheritance</em> defines an object's implementation in terms of another's (code and representation sharing). <em>Interface inheritance</em> (subtyping) specifies when one object can be used in place of another. In Java, prefer <code>interface</code> (or pure <code>abstract</code> types with no representation) to define subtypes, and ensure subclasses never hide or break parent operations.</li>
-            <li><strong>Two Core Benefits:</strong> (1) Clients remain unaware of the specific concrete types of objects they use, as long as objects adhere to the expected interface; (2) Clients remain unaware of the concrete classes implementing those objects—they depend solely on the abstract interface.</li>
-            <li><strong>Creational Indirection:</strong> Somewhere in the system a concrete class must still be instantiated (<code>new</code>). Creational patterns (<code>Abstract Factory</code>, <code>Builder</code>, <code>Factory Method</code>, <code>Prototype</code>, <code>Singleton</code>) isolate <code>new</code> so clients receive an interface reference without naming the concrete class.</li>
-            <li><strong>Interface Design Granularity:</strong> Patterns also shape what goes <em>into</em> or stays <em>out</em> of an interface—for example, <code>Facade</code> wraps a whole subsystem behind one object, <code>Flyweight</code> supports massive numbers of fine-grained objects, and <code>Memento</code> splits into a narrow opaque interface for caretakers and a privileged interface for the originator.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Locks callers and fields to concrete implementations
-public class CheckoutService {
-  private final StripePaymentClient gateway = new StripePaymentClient();
-
-  public ArrayList&lt;Receipt&gt; settle(LinkedList&lt;Order&gt; orders) {
-    ArrayList&lt;Receipt&gt; receipts = new ArrayList&lt;&gt;();
-    for (Order o : orders) {
-      receipts.add(gateway.chargeStripe(o.totalCents()));
-    }
-    return receipts;
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Variables, parameters, and dependencies use interfaces;
-// concrete instantiation is delegated to a factory/injector.
-public interface PaymentGateway {
-  Receipt charge(long amountCents);
-}
-public class CheckoutService {
-  private final PaymentGateway gateway;
-
-  public CheckoutService(Supplier&lt;PaymentGateway&gt; gatewayFactory) {
-    this.gateway = gatewayFactory.get();
-  }
-  public List&lt;Receipt&gt; settle(Collection&lt;Order&gt; orders) {
-    List&lt;Receipt&gt; receipts = new ArrayList&lt;&gt;();
-    for (Order o : orders) {
-      receipts.add(gateway.charge(o.totalCents()));
-    }
-    return receipts;
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Over-Abstraction (Speculative Interfaces):</strong> Creating an <code>IFoo</code> interface for every single concrete class (like <code>OrderDto</code> or a simple value record) adds navigation noise without buying substitutability.</li>
-            <li><strong>Leaky Interfaces:</strong> Exposing implementation details in method signatures (e.g., returning <code>HashMap</code> or throwing <code>SQLException</code> from a domain repository interface) defeats programming to an interface.</li>
-            <li><strong>Concrete Creation Leak:</strong> Declaring <code>PaymentGateway g = new StripeGateway();</code> inside business logic still hard-couples the caller to <code>StripeGateway</code>—pair interface types with dependency injection or a creational pattern.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain the exact difference between an object's <strong>class</strong> and its <strong>type</strong>, and explain why Creational patterns are essential to upholding "Program to an interface, not an implementation."</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              An object's <strong>class</strong> defines its internal state and implementation; its <strong>type</strong> refers solely to its interface (the requests it can respond to). One object can have many types, and unrelated classes can share a type. Because calling <code>new ConcreteClass()</code> still names an implementation, Creational patterns (<code>Abstract Factory</code>, <code>Factory Method</code>, <code>Builder</code>, <code>Prototype</code>, <code>Singleton</code>) abstract instantiation so the rest of the codebase deals exclusively with interfaces.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A C++ colleague says "inheritance and subtyping are the same thing." How does GoF Section 1.6 distinguish them, and how does Java express that distinction?</summary>
-            <div class="qa-answer">
-              GoF distinguishes <strong>class inheritance</strong> (reusing another object's internal representation and code) from <strong>interface inheritance / subtyping</strong> (guaranteeing one object can substitute for another polymorphically). In C++, both are approximated via public/private inheritance from classes; in Java, <code>implements Interface</code> expresses pure subtyping, while <code>extends ConcreteClass</code> brings implementation inheritance.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You design a <code>GameEngine</code> snapshot feature where a <code>HistoryManager</code> holds snapshots without reading or mutating internal player coordinates. How does GoF's interface advice apply?</summary>
-            <div class="qa-answer">
-              Apply the <strong>Memento</strong> dual-interface rule: expose a narrow marker/opaque interface to <code>HistoryManager</code> (so it can store and pass snapshots around) while keeping the state-reading interface visible only to <code>GameEngine</code> (the originator).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- CONCEPT 1.3 -->
-    <article id="gof-1-3" class="item-card">
-      <div class="item-header">
-        <h3>1.3 Favor Object Composition Over Class Inheritance</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=40" target="_blank" rel="noopener">PDF p. 40</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Class inheritance is the most tempting reuse tool because languages bake it directly into syntax, letting subclasses inherit parent code with minimal typing. Yet GoF warns that subclassing is <strong>white-box reuse</strong>: it exposes the parent's internal representation to subclasses, freezes the relationship at compile-time, and tightly binds subclass correctness to parent implementation details. As Snyder noted, "inheritance breaks encapsulation"—changing a parent method's internal call pattern can silently break subclasses, and combining multiple independent features via subclassing triggers a combinatorial class explosion.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Class inheritance is like welding a custom turbocharger directly onto a car's engine block at the factory: you get reuse quickly, but the internals are fused together—you can't swap the turbo out while driving, and any factory redesign of the engine block breaks your weld. Object composition is <strong>black-box reuse</strong>, like building with standardized USB-C or LEGO bricks: each component hides its internals behind a clean plug (interface). You assemble behaviors at run-time by plugging objects together, keeping each class small, single-purpose, and swappable.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>White-Box Reuse (Class Inheritance):</strong> Statically bound at compile-time; parent internals (protected fields, self-calls between overridden methods) leak to subclasses; cannot swap the inherited parent implementation at run-time.</li>
-            <li><strong>Black-Box Reuse (Object Composition):</strong> Dynamically wired at run-time via object references to well-defined interfaces; internals remain hidden ("black boxes"); any collaborator sharing the interface can be swapped at run-time.</li>
-            <li><strong>How They Work Together:</strong> Pure composition alone rarely covers every need because existing component libraries aren't always rich enough. Use <strong>interface/abstract-class inheritance</strong> to define small, composable building blocks (which expose little or no implementation), and use <strong>object composition</strong> to assemble complex behaviors without hierarchy bloat.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// White-box inheritance: breaks if HashSet.addAll() changes
-// whether it calls add() internally, and freezes behavior at compile time.
-public class CountingHashSet&lt;E&gt; extends HashSet&lt;E&gt; {
-  private int addCount = 0;
-
-  @Override public boolean add(E e) {
-    addCount++;
-    return super.add(e);
-  }
-  @Override public boolean addAll(Collection&lt;? extends E&gt; c) {
-    addCount += c.size();
-    return super.addAll(c); // double-counts if HashSet.addAll calls add()!
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Black-box composition: wraps ANY Set&lt;E&gt; at runtime without relying
-// on HashSet internals (Decorator / Forwarding pattern).
-public class CountingSet&lt;E&gt; implements Set&lt;E&gt; {
-  private final Set&lt;E&gt; delegate;
-  private int addCount = 0;
-
-  public CountingSet(Set&lt;E&gt; delegate) { this.delegate = delegate; }
-
-  @Override public boolean add(E e) {
-    addCount++;
-    return delegate.add(e);
-  }
-  @Override public boolean addAll(Collection&lt;? extends E&gt; c) {
-    addCount += c.size();
-    return delegate.addAll(c); // safe: delegate.addAll doesn't call this.add()
-  }
-  // Forward remaining Set&lt;E&gt; methods to delegate...
-  @Override public int size() { return delegate.size(); }
-  // ...
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>More Objects, More Indirection:</strong> A composition-heavy design has fewer classes and shallower hierarchies, but creates more runtime objects whose behavior depends on object interconnections rather than one file—making static reading harder unless standard patterns are used.</li>
-            <li><strong>Forwarding Boilerplate:</strong> Wrapping wide interfaces requires forwarding methods in Java (mitigated by a reusable abstract forwarding class like <code>MonoGlyph</code> in Lexi or Guava's <code>ForwardingSet</code>).</li>
-            <li><strong>Self-Use Trap:</strong> Subclasses that override one method without knowing another inherited method calls it internally break silently when the parent evolves; composition avoids this completely by forwarding across a public interface.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Contrast <strong>white-box reuse</strong> and <strong>black-box reuse</strong> on three dimensions: binding time, encapsulation, and class-hierarchy size. What rule does GoF give if you must use inheritance?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <strong>White-box (inheritance):</strong> static compile-time binding, exposes parent representation/internals ("breaks encapsulation"), tends to produce deep or exploding class hierarchies.<br>
-              <strong>Black-box (composition):</strong> dynamic run-time wiring, preserves encapsulation behind interfaces, keeps classes small and focused (more objects, fewer classes).<br>
-              <strong>GoF cure for inheritance fragility:</strong> Inherit only from abstract classes (or interfaces), since they provide little or no implementation to break.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You need text streams that optionally compress, buffer, and encrypt in any combination. Why does subclassing <code>FileStream</code> fail, and what happens under composition?</summary>
-            <div class="qa-answer">
-              Subclassing creates a combinatorial explosion (<code>BufferedCompressedStream</code>, <code>BufferedEncryptedStream</code>, <code>CompressedEncryptedBufferedStream</code>...) and locks the pipeline at compile-time. Composing wrappers that implement a shared <code>Stream</code> interface (Decorator) lets you assemble any combination and order at run-time with just one class per feature.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A teammate asks, "If we favor composition, should we ban <code>extends</code> completely?" How does GoF Section 1.6 answer?</summary>
-            <div class="qa-answer">
-              No. Inheritance and composition work together: available components are rarely rich enough to solve every problem by composition alone. You use inheritance (especially from abstract classes/interfaces) to create new compatible components that can then be composed flexibly with existing ones.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- CONCEPT 1.4 -->
-    <article id="gof-1-4" class="item-card">
-      <div class="item-header">
-        <h3>1.4 Delegation, Parameterized Types &amp; Designing for Change</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=40" target="_blank" rel="noopener">PDF p. 40</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Object composition often feels weaker than inheritance if the helper object needs access back to the receiving object (what <code>this</code> gives subclasses automatically). Meanwhile, static code structure rarely matches the dynamic object network at run-time, and unanticipated requirement changes force expensive cascades of class redefinition and retesting. GoF addresses all three: <strong>delegation</strong> makes composition as powerful as inheritance; distinguishing <strong>aggregation vs. acquaintance</strong> and <strong>generics vs. composition</strong> clarifies binding trade-offs; and <strong>designing for change</strong> isolates the 8 common causes of redesign behind patterns.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine a store manager (<code>Window</code>) who delegates geometry math to a specialist contractor (<code>Rectangle</code> or <code>Circle</code>). In simple <em>forwarding</em>, the manager just hands over a blank task; in true <strong>delegation</strong>, the manager hands over a badge pointing back to <code>this</code> ("call me back if you need window context"), matching how a subclass's <code>this</code> accesses the whole object—except now the manager can fire <code>Rectangle</code> and hire <code>Circle</code> at run-time! Similarly, knowing the difference between a <em>toolkit</em> (you call the library, like <code>java.util</code>) and a <em>framework</em> (inversion of control: the framework calls your subclasses) tells you why frameworks rely heavily on design patterns to absorb change.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Delegation:</strong> Two objects handle a request: the receiver delegates to a delegate and passes <code>this</code> if the delegate needs a reference back to the receiver. Used heavily by <code>State</code>, <code>Strategy</code>, and <code>Visitor</code>, and selectively by <code>Mediator</code>, <code>Chain of Responsibility</code>, and <code>Bridge</code>. Proves composition can replace inheritance.</li>
-            <li><strong>Three Composition Techniques (e.g., Sorting Comparison):</strong> (1) <em>Inheritance</em> (<code>Template Method</code>—subclass overrides compare); (2) <em>Object Composition</em> (<code>Strategy</code>—pass a <code>Comparator</code> object, swappable at run-time); (3) <em>Parameterized Types / Generics</em> (C++ templates / Java generics—compile-time type parameterization, cannot swap at run-time).</li>
-            <li><strong>Run-Time vs. Compile-Time Structures:</strong> Code structure is frozen at compile-time, whereas run-time structure is a changing web of objects. Distinguish <strong>Aggregation</strong> (one object owns/shares lifetime with another) from <strong>Acquaintance</strong> (association/using—weaker, looser coupling, often only knowing an interface).</li>
-            <li><strong>8 Causes of Redesign &amp; Software Categories:</strong> GoF lists 8 redesign triggers—explicit class creation, dependence on specific operations, platform dependence, representation dependence, algorithmic dependence, tight coupling, extending via subclassing, and inability to alter classes—and maps each to patterns. Patterns matter in <em>Applications</em> (internal reuse), <em>Toolkits</em> (general-purpose libraries), and <em>Frameworks</em> (inverted control architectures; patterns are more abstract, smaller, and less domain-specific than frameworks).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Inheritance misuse: Window IS-A Rectangle.
-// Locked to rectangular geometry at compile time.
-public class Rectangle {
-  protected double width, height;
-  public double area() { return width * height; }
-}
-public class Window extends Rectangle {
-  public void resize(double w, double h) {
-    this.width = w; this.height = h;
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Delegation: Window HAS-A Shape and can pass 'this' when needed.
-// Shape can be swapped from Rectangle to Circle at runtime.
-public interface Shape {
-  double area(Window owner);
-}
-public final class Window {
-  private Shape shape;
-  private final double scaleFactor = 1.0;
-
-  public Window(Shape initial) { this.shape = initial; }
-  public void setShape(Shape next) { this.shape = next; }
-  public double scaleFactor() { return scaleFactor; }
-
-  public double area() {
-    return shape.area(this); // true delegation passes receiver 'this'
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Comprehension Cost of Delegation:</strong> GoF cautions that highly dynamic, parameterized delegation is harder to read statically than inheritance; "the human inefficiencies are more important in the long run" than small runtime indirection costs. Use delegation when it simplifies more than it complicates, ideally in well-known pattern roles.</li>
-            <li><strong>Generics vs. Strategy Confusion:</strong> Java generics parameterize <em>types</em> at compile time (and undergo type erasure), whereas <code>Strategy</code> composes interchangeable <em>algorithms</em> at run-time.</li>
-            <li><strong>Mistaking Patterns for Frameworks:</strong> Frameworks are executable code dictating an application's architecture and inversion of control; patterns are smaller, abstract, domain-agnostic building blocks inside frameworks.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the <strong>three ways</strong> GoF shows a sorting routine can parameterize its comparison operation, and list the <strong>three major differences</strong> between design patterns and frameworks.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <strong>Three ways to parameterize comparison:</strong> (1) Subclassing / <code>Template Method</code>, (2) Passing a strategy object / <code>Strategy</code> (<code>Comparator</code>), (3) Parameterized types (C++ templates / Java generics).<br>
-              <strong>Patterns vs. Frameworks:</strong> (1) Patterns are more abstract (only examples are embodied in code, whereas frameworks are executable code); (2) Patterns are smaller architectural elements (a framework contains many patterns, never the reverse); (3) Patterns are less specialized (frameworks target a specific domain like CAD or web apps).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: An app breaks whenever you swap database vendors, hardcodes button click actions inside UI widgets, and relies on a vendor class whose source you cannot edit. Map each cause of redesign from GoF p. 44–45 to its patterns.</summary>
-            <div class="qa-answer">
-              1. <strong>Platform/representation dependence:</strong> <code>Abstract Factory</code>, <code>Bridge</code> (plus <code>Memento</code>, <code>Proxy</code> for representation).<br>
-              2. <strong>Dependence on specific operations:</strong> <code>Command</code>, <code>Chain of Responsibility</code>.<br>
-              3. <strong>Inability to alter classes conveniently (no source code):</strong> <code>Adapter</code>, <code>Decorator</code>, <code>Visitor</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A <code>Document</code> owns a list of <code>Page</code> objects (created and destroyed with it) and temporarily passes itself to a <code>SpellChecker</code> service. Which relationship is <em>aggregation</em> and which is <em>acquaintance</em>?</summary>
-            <div class="qa-answer">
-              <code>Document &rarr; Page</code> is <strong>aggregation</strong> (ownership and shared lifetime). <code>Document &rarr; SpellChecker</code> is <strong>acquaintance</strong> (association/using relationship with looser coupling and independent lifetimes), even though both appear as object references in Java.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- CONCEPT 1.5 -->
-    <article id="gof-1-5" class="item-card">
-      <div class="item-header">
-        <h3>1.5 Selecting &amp; Applying a Design Pattern Without Over-Engineering</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=48" target="_blank" rel="noopener">PDF p. 48</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Knowing 23 pattern names creates two opposite hazards: paralysis when choosing the right pattern for a messy requirement, and "pattern fever"—stuffing indirection layers into simple code that has no genuine axis of variation. GoF Sections 1.7 and 1.8 give a disciplined workflow for <em>selecting</em> a pattern by isolating what varies, <em>applying</em> it with clear application-domain naming, and knowing when <em>not</em> to apply a pattern at all.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of the GoF catalog like a surgeon's instrument tray, not a checklist of tools you must use on every patient. You don't open the tray and force a pattern onto healthy code. Instead, you ask: <em>"What part of this design is likely to change independently without forcing a rewrite?"</em> (GoF Table 1.2: <strong>encapsulate the concept that varies</strong>). Once you identify that axis of change—say, an algorithm vs. a product family vs. traversal—you narrow down from the 23 intents, verify the trade-offs in <em>Consequences</em>, and name your classes after both the domain and the pattern role (like <code>TeXLayoutStrategy</code>) so future readers immediately see the architecture.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Six Ways to Select a Pattern (§1.7):</strong> (1) Review how patterns solve design problems (§1.6); (2) Scan the 23 <em>Intent</em> statements (§1.4) narrowed by Table 1.1 (Purpose &times; Scope); (3) Follow pattern interrelationships (Figure 1.1); (4) Compare patterns of like purpose in Ch. 3–5; (5) Identify your <em>cause of redesign</em>; (6) Ask <em>"What must vary independently without redesign?"</em> (Table 1.2—e.g., product families &rarr; <code>Abstract Factory</code>, algorithm &rarr; <code>Strategy</code>, object state &rarr; <code>State</code>, operations on a stable hierarchy &rarr; <code>Visitor</code>).</li>
-            <li><strong>Seven Steps to Apply a Pattern (§1.8):</strong> (1) Read overview, <em>Applicability</em>, and <em>Consequences</em> first; (2) Study <em>Structure</em>, <em>Participants</em>, and <em>Collaborations</em>; (3) Study <em>Sample Code</em>; (4) Choose meaningful names that blend domain and pattern role (e.g., <code>TeXLayoutStrategy</code>); (5) Define classes/interfaces and update affected collaborators; (6) Use consistent operation names (e.g., <code>create*</code> for factory methods); (7) Implement operations using <em>Implementation</em> hints.</li>
-            <li><strong>The Golden Guardrail (§1.8, p. 51):</strong> Never apply patterns indiscriminately. Flexibility comes via extra levels of indirection, which complicate designs and can hurt performance. Apply a pattern only when the flexibility it provides is actually needed.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Speculative over-engineering: 4 layers of indirection for a
-// single fixed discount formula that has zero variation axis.
-public interface DiscountFactory { DiscountStrategy create(); }
-public class DefaultDiscountFactory implements DiscountFactory {
-  public DiscountStrategy create() { return new FlatDiscountProxy(); }
-}
-// Unclear generic names hide domain intent and bloat every call site.</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Keep it direct while there is one rule; introduce Strategy
-// only when multiple pricing rules actually vary independently,
-// and name participants after both domain + pattern role.
-public interface PricingStrategy {
-  Money totalFor(Order order);
-}
-public final class SeasonalDiscountStrategy implements PricingStrategy {
-  @Override public Money totalFor(Order order) {
-    return order.subtotal().times(0.90);
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Indirection Tax:</strong> Every pattern adds classes, interfaces, or message hops. In performance-critical inner loops or tiny CRUD modules, premature patterns double code volume without paying rent.</li>
-            <li><strong>Wrong Axis of Variation:</strong> Choosing <code>Visitor</code> when you frequently add new element classes (instead of new operations), or <code>Abstract Factory</code> when only a single product varies (instead of <code>Factory Method</code>), makes future changes <em>harder</em> than no pattern at all.</li>
-            <li><strong>Opaque Naming:</strong> Naming classes <code>MyStrategy</code> or <code>Handler1</code> hides domain meaning; conversely, hiding pattern intent completely makes onboarding harder—combining domain + role (<code>TeXLayoutStrategy</code>) gives clarity for both.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>According to Table 1.2 ("Aspect(s) That Can Vary"), match these four varying axes to their exact GoF pattern: (a) families of product objects, (b) responsibilities of an object without subclassing, (c) how an aggregate's elements are traversed, (d) operations applied to objects without changing their classes.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              (a) Families of product objects &rarr; <strong>Abstract Factory</strong><br>
-              (b) Responsibilities of an object without subclassing &rarr; <strong>Decorator</strong><br>
-              (c) How an aggregate's elements are accessed/traversed &rarr; <strong>Iterator</strong><br>
-              (d) Operations applied to objects without changing their classes &rarr; <strong>Visitor</strong>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A junior developer reads Chapter 3 and wraps a single-implementation <code>ConfigLoader</code> in an <code>AbstractFactory</code>, a <code>Builder</code>, and a <code>Proxy</code> "for future-proofing." What specific GoF Section 1.8 rule did they violate?</summary>
-            <div class="qa-answer">
-              They applied patterns indiscriminately without checking <em>Applicability</em> and <em>Consequences</em>: GoF explicitly warns that patterns achieve flexibility through extra indirection that complicates designs and costs performance, so a pattern should only be applied when its specific flexibility is actually needed.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You decide to apply <code>Strategy</code> for text layout in a Java editor. Should you name your class <code>Strategy1</code>, <code>TeXFormatter</code>, or <code>TeXLayoutStrategy</code> according to GoF Section 1.8?</summary>
-            <div class="qa-answer">
-              <code>TeXLayoutStrategy</code>: GoF recommends choosing names meaningful in the application domain while incorporating the pattern participant name so the pattern's role remains explicit in the codebase.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
+    <section class="section-card">
+      <h2>Concepts in Ch 1 (5 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="gof-1-1">
+          <span class="hub-num">1.1</span>
+          <a href="items/gof-1-1.html">What Is a Design Pattern &amp; The Four Essential Elements</a>
+          <span class="hub-meta">PDF p. 22</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-1-2">
+          <span class="hub-num">1.2</span>
+          <a href="items/gof-1-2.html">Program to an Interface, Not an Implementation</a>
+          <span class="hub-meta">PDF p. 38</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-1-3">
+          <span class="hub-num">1.3</span>
+          <a href="items/gof-1-3.html">Favor Object Composition Over Class Inheritance</a>
+          <span class="hub-meta">PDF p. 40</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-1-4">
+          <span class="hub-num">1.4</span>
+          <a href="items/gof-1-4.html">Delegation, Parameterized Types &amp; Designing for Change</a>
+          <span class="hub-meta">PDF p. 40</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-1-5">
+          <span class="hub-num">1.5</span>
+          <a href="items/gof-1-5.html">Selecting &amp; Applying a Design Pattern Without Over-Engineering</a>
+          <span class="hub-meta">PDF p. 48</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
     <div class="footer-nav">
-      <a class="btn" href="index.html">&larr; Chapter Hub</a>
-      <a class="btn btn-primary" href="02-case-study-lexi.html">Next: Ch 2 (Lexi Case Study) &rarr;</a>
+      <a class="btn" href="index.html">&larr; GoF Hub</a>
+      <a class="btn" href="index.html">GoF Hub</a>
+      <a class="btn btn-primary" href="items/gof-1-1.html">Start First Concept &rarr;</a>
+      <a class="btn" href="02-case-study-lexi.html">Next: Ch 2 &rarr;</a>
     </div>
   </main>
 

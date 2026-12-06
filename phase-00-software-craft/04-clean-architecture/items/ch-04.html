@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 4: Structured Programming — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../02-part-ii-paradigms.html">Part II</a>
+        <span>/</span>
+        <strong>Ch 4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=50" target="_blank" rel="noopener">Open PDF (p. 50)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch04">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part II: Programming Paradigms &middot; Chapter 4 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch04" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 4: Structured Programming</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=50" target="_blank" rel="noopener">PDF p. 50</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Edsger Dijkstra recognized early that programs contain too many details for human brains to manage reliably. He originally set out to build a Euclidean hierarchy of formal mathematical proofs for programs, but found that arbitrary <code>goto</code> statements prevented modules from being recursively decomposed into small provable units. Böhm and Jacopini had proved that all programs can be constructed from just three control structures—<strong>sequence, selection, and iteration</strong>—which happened to be the exact structures amenable to proof by enumeration and induction. Although formal Euclidean proofs proved impractical and never caught on, structured programming survived for a deeper reason: <strong>software is like a science, driven by falsifiability</strong>. Small decomposed units built from sequence, selection, and iteration are <em>testable</em> (falsifiable), whereas spaghetti jumps are not.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Mathematics proves statements <em>true</em>; science tries hard to prove statements <em>false</em> (like testing $F = ma$ until we deem it reliable enough to bet our lives on). As Dijkstra put it: <em>"Testing shows the presence, not the absence, of bugs."</em> No test suite can ever mathematically prove your program 100% bug-free, just like no experiment proves Newton's laws forever. Instead, we break a large problem into tiny, clean, single-entry/single-exit rooms (functional decomposition) and try to break each room with tests. If a function is tangled with arbitrary jumps or giant state machines, you cannot isolate a room to try to falsify it—so you can never trust it.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Construct every algorithm strictly from the three Böhm–Jacopini structures: <strong>sequence</strong>, <strong>selection</strong> (<code>if/else</code>, <code>switch</code>), and <strong>iteration</strong> (<code>for</code>, <code>while</code>); avoid unrestricted jumps (Java's scoped labeled <code>break</code> and exceptions are disciplined compared to Fortran/COBOL <code>goto</code>, yet still require restraint).</li>
+            <li>Apply <strong>functional decomposition</strong> (Yourdon, Constantine, DeMarco, Page-Jones): recursively split high-level problems into small, cohesive functions with clear inputs and outputs.</li>
+            <li>Ensure every decomposed unit—and at the architectural level, every module, component, and service—is <strong>falsifiable</strong>: easy to exercise with targeted automated tests that try to prove it wrong.</li>
+            <li>When tests fail to disprove a small structured unit across edge cases, deem it "correct enough for our purposes."</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Tangled multi-loop jump &amp; mutable flags: hard to decompose or falsify
+public String classifyBatch(List&lt;Item&gt; items) {
+  boolean flagged = false;
+  retry: for (int attempt = 0; attempt &lt; 2; attempt++) {
+    for (Item item : items) {
+      if (item.isCorrupt()) { flagged = true; break retry; }
+      if (item.isSkip()) continue;
+      // 40 more lines of nested state mutations...
+    }
+  }
+  return flagged ? "REJECT" : "OK";
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Functionally decomposed, falsifiable units using sequence/selection/iteration
+public String classifyBatch(List&lt;Item&gt; items) {
+  if (hasCorruptItem(items)) {
+    return "REJECT";
+  }
+  return items.stream().anyMatch(Item::needsReview) ? "REVIEW" : "OK";
+}
+
+private boolean hasCorruptItem(List&lt;Item&gt; items) {
+  for (Item item : items) {
+    if (item.isCorrupt()) return true;
+  }
+  return false;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Functional decomposition produces more small helper methods and clear module boundaries rather than one compact inline routine, requiring thoughtful naming.</li>
+            <li><strong>When NOT to use:</strong> Do not over-fragment a trivial 4-line loop into five single-use one-liner functions that obscure linear readability; decompose where distinct sub-behaviors or testability boundaries exist.</li>
+            <li><strong>How it breaks:</strong> Overusing Java exceptions as hidden <code>goto</code> control flow across distant layers, or writing 300-line monolithic methods with deeply nested conditionals and shared flags, destroys falsifiability—making unit tests brittle or impossible.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Explain why Dijkstra originally sought structured programming (what failed about that dream?) and how Karl Popper–style scientific falsifiability rescues the value of structured programming at both function and architectural levels.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Dijkstra wanted formal Euclidean proofs of every function using enumeration (sequence/selection) and induction (iteration), which arbitrary <code>goto</code> blocked. Formal proofs proved too laborious and never materialized. Instead, structured programming lets us decompose programs into small units that can be tested using the <strong>scientific method</strong>: tests cannot prove correctness, only try to prove incorrectness (falsifiability). Architects apply the same restrictive discipline to make modules, components, and services easily testable/falsifiable.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer says, "Java doesn't even have a working <code>goto</code> keyword, so Chapter 4's lesson about structured programming is obsolete history." What is the modern architectural takeaway they are missing?</summary>
+            <div class="qa-answer">
+              Even though modern languages removed unrestrained <code>goto</code>, the architectural goal of Chapter 4 is <strong>falsifiability via recursive decomposition</strong>. Monolithic services, untestable callbacks, or exception-driven control flow create un-falsifiable units just as surely as <code>goto</code> did—violating the core mandate to keep modules, components, and services testable.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Your team celebrates "100% unit test pass rate" and claims, "Our billing engine is mathematically proven bug-free." How does Dijkstra's famous quote correct that assumption?</summary>
+            <div class="qa-answer">
+              <em>"Testing shows the presence, not the absence, of bugs."</em> Tests operate like scientific experiments: they can only prove a program false, never prove it true. Passing tests simply means we failed to falsify the decomposed units after sufficient effort, so we deem them reliable enough for our purposes.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-03.html">&larr; Ch 3</a>
+      <a class="btn" href="../02-part-ii-paradigms.html">Part II Hub</a>
+      <a class="btn btn-primary" href="ch-05.html">Next: Ch 5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

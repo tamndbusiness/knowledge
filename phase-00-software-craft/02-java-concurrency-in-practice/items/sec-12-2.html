@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>12.2: Testing for Performance — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../12-testing-concurrent-programs.html">Ch 12</a>
+        <span>/</span>
+        <strong>12.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=176" target="_blank" rel="noopener">Open PDF (p. 176)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-12-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Testing Concurrent Programs &middot; Concept 53 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-12-2" class="item-card">
+      <div class="item-header"><h3>12.2: Testing for Performance</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=176" target="_blank" rel="noopener">PDF p. 176</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Timing a single concurrent operation is distorted by thread startup, barrier arrival skew, and coarse clock ticks, while reporting only mean throughput hides catastrophic tail-latency variance caused by lock/semaphore scheduling policies. Performance tests must measure aggregate throughput across synchronized start/stop barriers, validate correctness simultaneously, and measure service-time histograms when responsiveness matters.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Timing one sprint with a manual stopwatch while runners are still tying their shoes measures shoe-tying, not sprinting. Instead, attach a precision photo-finish clock (<code>BarrierTimer</code>) to the starting pistol and the finish tape (a reusable <code>CyclicBarrier</code>): the clock starts only after all runners reach the line, stops only after the last runner crosses, and dividing by total laps gives true throughput. Then check the histogram of individual lap times to see whether everyone finished smoothly or if one runner waited 80&times; longer than another.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Always verify correctness inside performance tests:</strong> Keep <code>assertEquals(putSum.get(), takeSum.get())</code> in <code>TimedPutTakeTest</code> so you never benchmark broken code.</li>
+            <li><strong>Barrier-based timer (<code>BarrierTimer</code>):</strong> Pass a <code>Runnable</code> timer as the barrier action to <code>new CyclicBarrier(npairs * 2 + 1, timer)</code>. The first <code>barrier.await()</code> records <code>startTime = System.nanoTime()</code> once all workers are ready; the second records <code>endTime</code> when all finish. Compute <code>timer.getTime() / (nPairs * (long) nTrials)</code> for ns/item.</li>
+            <li><strong>Comparing queues &amp; capacities:</strong> Buffer capacity 1 destroys throughput (threads block every item); capacity 10 improves dramatically, with diminishing returns past 10. Comparing 256-slot buffers shows <code>LinkedBlockingQueue</code> outscales <code>ArrayBlockingQueue</code> and <code>BoundedBuffer</code>: despite allocating a node per insert (thread-local and cheap), linked queues let head and tail update independently with lower contention.</li>
+            <li><strong>Measuring responsiveness (variance histograms):</strong> Track completion times of small batches (avoiding timer-tick artifacts). On 256-task runs with capacity 1000, non-fair semaphores varied 104–8,714 ms (>80&times; range) with high throughput, whereas fair semaphores shrank variance to 38,194–38,207 ms at a severe throughput penalty.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Measuring around pool.execute(...) includes thread startup
+// and finishes before workers synchronize properly
+long start = System.nanoTime();
+for (int i = 0; i &lt; nPairs; i++) {
+    pool.execute(new Producer());
+    pool.execute(new Consumer());
+}
+// Uncoordinated start + no correctness check!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// CyclicBarrier action records exact window between start &amp; end
+public class BarrierTimer implements Runnable {
+    private boolean started;
+    private long startTime, endTime;
+
+    public synchronized void run() {
+        long t = System.nanoTime();
+        if (!started) {
+            started = true;
+            startTime = t;
+        } else {
+            endTime = t;
+        }
+    }
+    public synchronized void clear() { started = false; }
+    public synchronized long getTime() { return endTime - startTime; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Fair semaphores/locks deliver predictable, narrow service-time variance at the expense of dramatically lower overall throughput; non-fair modes maximize throughput with wider tail latency (except at capacity=1, where threads block constantly anyway so fair and non-fair perform similarly).</li>
+            <li><strong>When NOT to use:</strong> Do not conclude from artificial <code>TimedPutTakeTest</code> runs (where adding 128 thread pairs barely degrades throughput because producers/consumers do trivial work and leave CPU slack) that real applications with nontrivial per-item work can add threads freely without thrashing.</li>
+            <li><strong>How it breaks:</strong> Measuring single operations individually hits OS timer granularity limits; measure small batches when building responsiveness histograms.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>LinkedBlockingQueue</code> scale better than <code>ArrayBlockingQueue</code> in Figure 12.2 even though <code>LinkedBlockingQueue</code> allocates a new node object on every <code>put</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Because object allocation is mostly thread-local and cheap on modern JVMs, whereas lock contention is expensive: <code>LinkedBlockingQueue</code>'s two-lock algorithm lets producers update the tail independently of consumers updating the head, reducing contention compared to a single-lock array buffer.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>TimedPutTakeTest</code>, buffer capacity 1 yields terrible throughput compared to capacity 10, yet capacity 1000 offers little extra gain over 10. Why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> At capacity 1, nearly every put or take forces a blocking handoff and context switch; increasing to 10 lets producers and consumers run ahead without blocking on every item, after which contention/handoff stops being the bottleneck.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Switching <code>BoundedBuffer</code>'s semaphores to fair mode dropped batch completion range from 104–8,714 ms to 38,194–38,207 ms. Was this a pure win?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> No—it drastically reduced variance (improving predictability), but at the cost of a huge drop in aggregate throughput (mean completion time jumped roughly 4&times;+ in the histogram).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-12-1.html">&larr; Section 12.1</a>
+      <a class="btn" href="../12-testing-concurrent-programs.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="sec-12-3.html">Next: Section 12.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

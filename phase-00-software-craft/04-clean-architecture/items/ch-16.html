@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 16: Independence — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 16</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=158" target="_blank" rel="noopener">Open PDF (p. 158)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch16">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 16 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch16" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 16: Independence</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=158" target="_blank" rel="noopener">PDF p. 158</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Use cases, operational scale (100k req/sec vs. single-process), team structure (<strong>Conway's law</strong>), and deployment constraints are all <em>indistinct and inconstant</em>—they shift throughout a system's lifetime. A good architecture keeps those dimensions independent by decoupling both <strong>horizontal layers</strong> and <strong>vertical use cases</strong>, while leaving the <strong>decoupling mode</strong> (source, binary/deployment, or service) open so the system can evolve smoothly from a monolith to services and even back again.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Picture a grid of Lego plates: <em>horizontal layers</em> separate UI, application rules, domain rules, and database (things that change for different reasons), while <em>vertical slices</em> keep each use case (<code>addOrder</code> vs. <code>deleteOrder</code>) separate down the full height of the stack. The tricky trap is <strong>accidental duplication</strong>: two use cases might have nearly identical screens or a database row that looks identical to a view model today. Merging them feels DRY, but because they evolve for different reasons, fusing them glues two independent slices together. And just like shipping goods, you can pack those slices in one truck (<em>source-level monolith</em>), separate pallets (<em>JARs/DLLs</em>), or separate trucks over highways (<em>services</em>)—design the boundaries so you can switch modes without rewriting the domain.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Decouple Horizontal Layers (SRP + CCP):</strong> Separate UI, application-specific rules (e.g., input validation), application-independent domain rules (e.g., interest calculation, inventory), and database/query details.</li>
+            <li><strong>Decouple Vertical Use Cases:</strong> Keep each use case (e.g., <code>AddOrder</code> vs. <code>DeleteOrder</code>) separate from UI down to persistence so new use cases don't break existing ones and teams avoid stepping on each other.</li>
+            <li><strong>Distinguish True vs. Accidental Duplication:</strong> Eliminate <em>true</em> duplication (where every change to one forces the exact same change to all copies), but preserve <em>accidental</em> duplication (similar UI screens or DB records vs. view models that will diverge over time).</li>
+            <li><strong>Leave Decoupling Mode Open:</strong>
+              <ul>
+                <li><em>Source level:</em> Single executable/monolith communicating via function calls.</li>
+                <li><em>Deployment level:</em> Independently deployable <code>.jar</code>/<code>.dll</code> units (same address space or IPC).</li>
+                <li><em>Service level:</em> Separate processes communicating solely via network packets and data structures.</li>
+              </ul>
+              Decouple far enough that a service <em>could</em> be extracted, yet keep components in the same address space as long as possible.
+            </li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Prematurely unifying accidental duplication couples
+// DB schema, domain rules, and two diverging UI use cases
+public class SharedOrderRecord {
+  public long id;
+  public String customerName;
+  public BigDecimal total; // passed from JDBC straight to Add &amp; Edit UI!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Separate vertical slices &amp; layers: simple DTOs copy fields
+// across boundaries so AddOrder and DeleteOrder evolve alone
+public record AddOrderRequest(String customerId, List&lt;LineItem&gt; items) {}
+public record AddOrderViewModel(String orderCode, String formattedTotal) {}
+
+public interface AddOrderUseCase {
+  AddOrderViewModel execute(AddOrderRequest request);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Keeping vertical slices and separate layer models (e.g., copying fields from a DB row into a response model and view model) requires small amounts of boilerplate mapping code.</li>
+            <li><strong>Why service-level-by-default fails:</strong> Decoupling everything into micro-services upfront is expensive in development time, memory, and latency, and often yields coarse-grained boundaries that are still not decoupled finely enough internally.</li>
+            <li><strong>How it breaks:</strong> Knee-jerk DRY refactoring of accidental duplication welds independent use cases or layers together, making later separation—or scaling one high-throughput slice independently—painful.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Contrast Martin's preferred progression of decoupling modes with "micro-services by default," and explain why both directions (up and down) matter.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Martin recommends pushing decoupling to the point where a service <em>could</em> be formed, while keeping components in the same address space (source-level monolith) as long as possible. As development, deployment, or operational pressure rises, specific slices promote to deployment-level units (<code>.jar</code>s) and then to network services—and if operational load later drops, the architecture allows sliding all the way back down to a monolith without rewriting the bulk of the source code.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: During a code review, a developer spots that <code>OrderRow</code> (returned from PostgreSQL) and <code>OrderSummaryView</code> (rendered on screen) have the exact same 6 fields, and suggests deleting <code>OrderSummaryView</code> to eliminate duplication. How do you respond?</summary>
+            <div class="qa-answer">
+              That similarity is <strong>accidental (false) duplication</strong>. Database schemas and UI views change for different reasons and at different rates. Returning the DB row directly to the UI couples horizontal layers together; keeping a separate view model costs very little and preserves layer independence.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: How does Conway's Law influence component partitioning in a multi-team organization?</summary>
+            <div class="qa-answer">
+              Conway's Law states that a system's design mirrors the organization's communication structure. By decoupling both horizontal layers and vertical use cases behind clean boundaries, feature teams, component teams, or layer teams can work independently without colliding—leaving the architecture resilient regardless of how teams are organized.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-15.html">&larr; Ch 15</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-17.html">Next: Ch 17 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

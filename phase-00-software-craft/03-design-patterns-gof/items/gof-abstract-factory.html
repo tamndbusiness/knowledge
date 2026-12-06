@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Abstract Factory (Object Creational · Kit) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../03-creational-patterns.html">Ch 3</a>
+        <span>/</span>
+        <strong>Abstract Factory</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=107" target="_blank" rel="noopener">Open PDF (p. 107)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-abstract-factory">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Creational Patterns &middot; Concept 13 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-abstract-factory" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Abstract Factory (Object Creational · Kit)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=107" target="_blank" rel="noopener">PDF p. 107</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Provide an interface for creating families of related or dependent objects without specifying their concrete classes. When a system must support multiple product families (such as Motif vs. Presentation Manager UI widgets, or standard vs. enchanted vs. bombed mazes), scattering <code>new MotifScrollBar()</code> or <code>new BombedWall()</code> across application logic hard-codes a single family and invites catastrophic mismatches where components from incompatible families are mixed together.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of furnishing a room from a single brand catalog—say, selecting either the <em>Nordic Oak Kit</em> or the <em>Industrial Steel Kit</em>. Your room-layout code only asks the catalog for a "chair," a "table," and a "lamp." Because every item comes from the same chosen kit, you never accidentally pair a sleek steel desk with a rustic log chair, and re-theming the entire room means swapping one catalog object at startup.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>AbstractFactory</code> (<code>MazeFactory</code> / <code>WidgetFactory</code>) declares creation methods for each abstract product; <code>ConcreteFactory</code> (<code>BombedMazeFactory</code>, <code>EnchantedMazeFactory</code>) implements them for one family; <code>AbstractProduct</code> (<code>Room</code>, <code>Wall</code>, <code>Door</code>) and <code>ConcreteProduct</code> define the product contracts and variants; <code>Client</code> (<code>MazeGame</code>) depends only on the abstract interfaces.</li>
+            <li><strong>Collaborations:</strong> Typically one concrete factory instance is configured at startup or runtime, and the client obtains every related product exclusively through that factory.</li>
+            <li><strong>Implementation &amp; JDK Examples:</strong> Concrete factories are commonly implemented via <em>Factory Methods</em> (one per product) or via <em>Prototypes</em> (a registry of prototypes cloned by key), and concrete factories are often Singletons. In the JDK: <code>javax.xml.parsers.DocumentBuilderFactory</code>, <code>javax.xml.transform.TransformerFactory</code>, and <code>java.sql.Connection</code> (producing vendor-matched <code>Statement</code>, <code>PreparedStatement</code>, and <code>DatabaseMetaData</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Hard-coded concrete classes; impossible to swap
+// families without rewriting MazeGame
+public Maze createMaze(String theme) {
+  Maze maze = new Maze();
+  if ("bombed".equals(theme)) {
+    Room r1 = new RoomWithABomb(1);
+    r1.setSide(Direction.NORTH, new BombedWall());
+    maze.addRoom(r1);
+  } else {
+    Room r1 = new Room(1); // easy to mix wrong Wall!
+    r1.setSide(Direction.NORTH, new BombedWall());
+    maze.addRoom(r1);
+  }
+  return maze;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface MazeFactory {
+  Maze makeMaze();
+  Wall makeWall();
+  Room makeRoom(int n);
+  Door makeDoor(Room r1, Room r2);
+}
+
+public final class BombedMazeFactory implements MazeFactory {
+  public Maze makeMaze() { return new Maze(); }
+  public Wall makeWall() { return new BombedWall(); }
+  public Room makeRoom(int n) { return new RoomWithABomb(n); }
+  public Door makeDoor(Room r1, Room r2) { return new Door(r1, r2); }
+}
+
+// Client uses only AbstractFactory &amp; AbstractProduct
+public Maze createMaze(MazeFactory factory) {
+  Maze maze = factory.makeMaze();
+  Room r1 = factory.makeRoom(1);
+  Room r2 = factory.makeRoom(2);
+  Door door = factory.makeDoor(r1, r2);
+  r1.setSide(Direction.NORTH, factory.makeWall());
+  r1.setSide(Direction.EAST, door);
+  maze.addRoom(r1);
+  maze.addRoom(r2);
+  return maze;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Consequences:</strong> Isolates concrete classes from clients, makes swapping entire product families trivial (change the concrete factory in one place), and enforces consistency across dependent products.</li>
+            <li><strong>Major Liability — Adding New Product Kinds:</strong> The <code>AbstractFactory</code> interface fixes the set of product kinds. Adding a new product (e.g., <code>makeTrapDoor()</code>) forces changes to <code>AbstractFactory</code> and <em>every</em> concrete factory subclass.</li>
+            <li><strong>Parameterized Factory Trap:</strong> GoF notes an extensible alternative using one <code>make(ProductKey)</code> method, but in statically typed languages like Java this collapses return types to a common supertype or <code>Object</code>, forcing unsafe downcasts if clients need product-specific APIs.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, sketch a Java <code>UIFactory</code> for two look-and-feel families (<code>LightTheme</code> and <code>DarkTheme</code>) that each produce a consistent <code>Button</code> and <code>Checkbox</code>, and show how a <code>Dialog</code> class consumes it without referencing concrete widget classes.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Define interfaces <code>Button</code>, <code>Checkbox</code>, and <code>UIFactory</code> with <code>Button createButton();</code> and <code>Checkbox createCheckbox();</code>. Implement <code>LightUIFactory</code> (returning <code>LightButton</code>, <code>LightCheckbox</code>) and <code>DarkUIFactory</code> (returning <code>DarkButton</code>, <code>DarkCheckbox</code>). Inject <code>UIFactory</code> into <code>Dialog(UIFactory factory)</code> and build the dialog using only <code>factory.createButton()</code> and <code>factory.createCheckbox()</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your team has 6 concrete <code>CloudInfraFactory</code> implementations (AWS, GCP, Azure, etc.). Product asks to add a brand-new <code>Queue</code> resource across all clouds, and next month a <code>Cache</code> resource. Why does Abstract Factory hurt here, and what GoF alternative helps if you must keep adding product kinds?</summary>
+            <div class="qa-answer">
+              Adding new <em>product kinds</em> breaks the <code>AbstractFactory</code> interface and forces updates across all 6 subclasses. GoF notes two options: implement factories with a <strong>Prototype-based catalog</strong> (<code>Map&lt;Key, Prototype&gt;</code>) or a parameterized creation method—trading compile-time type specificity for runtime extensibility—or re-evaluate whether a single factory per independent product (or Builder/DI container) fits better than a rigid multi-product interface.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A single <code>EnchantedMazeFactory</code> only needs one instance per running application, and you already have 12 subtle variations of maze styles differing only in a few component classes. Which two other GoF creational patterns pair naturally with Abstract Factory here?</summary>
+            <div class="qa-answer">
+              <strong>Singleton</strong> (one instance per product family) and <strong>Prototype</strong> (initializing a single <code>MazePrototypeFactory</code> with different prototype instances instead of writing 12 nearly identical <code>ConcreteFactory</code> subclasses).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-2-7.html">&larr; 2.7</a>
+      <a class="btn" href="../03-creational-patterns.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="gof-builder.html">Next: Builder &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

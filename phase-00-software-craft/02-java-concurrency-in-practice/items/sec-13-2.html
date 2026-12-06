@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>13.2: Performance Considerations — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../13-explicit-locks.html">Ch 13</a>
+        <span>/</span>
+        <strong>13.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=190" target="_blank" rel="noopener">Open PDF (p. 190)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-13-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 13: Explicit Locks &middot; Concept 57 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-13-2" class="item-card">
+      <div class="item-header">
+        <h3>13.2: Performance Considerations</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=190" target="_blank" rel="noopener">PDF p. 190</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>In Java 5.0, intrinsic locking suffered severe throughput collapse under multi-thread contention compared to <code>ReentrantLock</code>, leading some developers to treat <code>ReentrantLock</code> as universally faster. Understanding why contended lock performance depends on JVM and hardware implementation—fewer system calls, fewer context switches, and less memory-bus synchronization traffic—prevents locking in risky complexity for temporary JVM microbenchmark wins.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Choosing a lock solely because a 2005 benchmark said it was faster is like buying a manual-transmission race car because automatic transmissions slipped ten years ago. By the next model year (Java 6), the automatic transmission got the exact same shift logic under the hood—and now both cars post nearly identical lap times on the same track, except the manual car stalls if you ever forget to release the clutch in <code>finally</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>What makes a lock fast under contention:</strong> Minimizing OS system calls, avoiding thread suspension/context switches, and reducing cache-coherence traffic on the shared memory bus.</li>
+            <li><strong>Java 5.0 vs. Java 6 shift:</strong> On Java 5.0, intrinsic lock throughput plummeted going from 1 thread to 2+ threads while <code>ReentrantLock</code> scaled smoothly. Java 6 upgraded intrinsic monitor management to use an algorithm similar to <code>ReentrantLock</code>, closing most of the scalability gap.</li>
+            <li><strong>Benchmarking lesson:</strong> "X is faster than Y" is short-lived and sensitive to CPU architecture, core count, cache size, and JVM release.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Rewriting clean synchronized code to ReentrantLock purely on hearsay:
+private final Lock lock = new ReentrantLock();
+public V get(K k) {
+    lock.lock();
+    try { return map.get(k); }
+    finally { lock.unlock(); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Keep synchronized unless profiling on your target JVM proves a gap
+// or you need an explicit Lock feature (tryLock, interruptibility, fairness)
+public synchronized V get(K k) {
+    return map.get(k);
+}
+// Or use ConcurrentHashMap to eliminate the single-lock bottleneck altogether</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Prematurely replacing <code>synchronized</code> with <code>ReentrantLock</code> trades automatic JVM cleanup and lock elision/coarsening opportunities for manual <code>finally</code> risk with negligible gain on modern JVMs.</li>
+            <li><strong>When NOT to use:</strong> Do not switch from <code>synchronized</code> to <code>ReentrantLock</code> for performance reasons without profiling on your actual production JVM and workload (unless stuck on Java 5.0 with proven monitor contention).</li>
+            <li><strong>How it breaks:</strong> Measuring single-threaded or outdated-JVM lock benchmarks leads teams to adopt verbose explicit locking across codebases where lock contention isn't even the bottleneck—or where reducing lock scope/granularity (e.g., <code>ConcurrentHashMap</code>) is what actually fixes scalability.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Explain the three low-level resource costs that determine contended lock scalability, and why Java 5.0's gap between <code>synchronized</code> and <code>ReentrantLock</code> largely disappeared in Java 6.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Contended lock overhead comes from (1) OS system calls, (2) thread suspension and context switches, and (3) memory-synchronization traffic on the shared memory bus. In Java 5.0, <code>ReentrantLock</code> minimized these far better than intrinsic monitors, whereas Java 6 adopted an improved intrinsic-lock management algorithm similar to <code>ReentrantLock</code>'s, closing the scalability gap.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: During a code review on Java 17, an engineer proposes replacing all <code>synchronized</code> blocks in a service with <code>ReentrantLock</code> citing JCIP Figure 13.1's 4x speedup. How do you respond?</summary>
+            <div class="qa-answer">
+              Point out that Figure 13.1 showed that speedup only on <strong>Java 5.0</strong>; even by Java 6 the two curves converged, and modern JVMs further optimize intrinsic locks (biased/adaptive locking, lock coarsening, lock elision). Without a profiler showing lock-feature needs or monitor contention, keep <code>synchronized</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A 4-thread benchmark of a synchronized <code>HashMap</code> saturates on a 4-core server. Why is switching to <code>ReentrantLock</code> rarely the right architectural fix?</summary>
+            <div class="qa-answer">
+              Both still serialize all threads onto a single mutual-exclusion lock. Real scalability comes from reducing lock contention (lock striping/splitting as in <code>ConcurrentHashMap</code>, shorter hold times, or non-blocking algorithms), not swapping one single mutex for another.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-13-1.html">&larr; Section 13.1</a>
+      <a class="btn" href="../13-explicit-locks.html">Ch 13 Hub</a>
+      <a class="btn btn-primary" href="sec-13-3.html">Next: Section 13.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

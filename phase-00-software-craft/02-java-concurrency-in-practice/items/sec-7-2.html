@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>7.2: Stopping a Thread-based Service — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../07-cancellation-and-shutdown.html">Ch 7</a>
+        <span>/</span>
+        <strong>7.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=109" target="_blank" rel="noopener">Open PDF (p. 109)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-7-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 7: Cancellation and Shutdown &middot; Concept 30 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-7-2" class="item-card">
+      <div class="item-header">
+        <h3>7.2: Stopping a Thread-based Service</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=109" target="_blank" rel="noopener">PDF p. 109</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Services that own threads (like a logging service or thread pool) outlive the method that creates them; if they are not shut down cleanly, non-daemon worker threads prevent JVM exit, while abruptly interrupting the consumer thread drops queued work and leaves producers permanently blocked on a full <code>BlockingQueue</code>. Meanwhile, a naive <code>if (!shutdownRequested) queue.put(msg)</code> check-then-act races with shutdown and can still wedge producers.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Thread ownership is like a chain of command: the general (application) orders the captain (service) to stand down, and only the captain tells the soldiers (worker threads) to pack up. For a producer-consumer conveyor belt, simply locking the warehouse door leaves forklifts stuck holding pallets unless you either (a) stamp atomic reservation tickets as items enter so the loader finishes every reserved ticket before leaving (<code>LogService</code>), or (b) drop a bright red "END OF SHIFT" box (a poison pill) onto the FIFO belt after the last real item.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Expose explicit lifecycle methods (<code>start</code>, <code>stop</code>, <code>awaitTermination</code>) whenever a thread-owning service outlives its creator; never interrupt worker threads owned by another service directly.</li>
+            <li>For custom producer-consumer shutdown without losing queued work (<code>LogService</code>, Listing 7.15), synchronize only the check-and-increment of <code>isShutdown</code> and <code>reservations</code> (never hold the lock across blocking <code>queue.put</code>), and have the consumer exit only when <code>isShutdown &amp;&amp; reservations == 0</code>; or better yet, delegate to a single-threaded <code>ExecutorService</code> (Listing 7.16).</li>
+            <li>When producer/consumer counts are known and the queue is unbounded, use a <strong>poison pill</strong> sentinel (<code>IndexingService</code>, Listings 7.17–7.19): producers put <code>POISON</code> in a <code>finally</code> block (retrying on interrupt) and consumers stop upon taking it.</li>
+            <li>For batch work inside a single method (<code>checkMail</code>, Listing 7.20), create a private local <code>ExecutorService</code> and pair <code>exec.shutdown()</code> with <code>exec.awaitTermination(timeout, unit)</code> in <code>finally</code>; to identify in-progress tasks interrupted by <code>shutdownNow()</code>, wrap execution with <code>TrackingExecutor</code> (Listing 7.21), checking <code>isShutdown() &amp;&amp; Thread.currentThread().isInterrupted()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Check-then-act race: producer sees !shutdownRequested,
+// pauses, consumer shuts down, producer blocks forever in put()
+public void log(String msg) throws InterruptedException {
+  if (!shutdownRequested)
+    queue.put(msg);
+  else
+    throw new IllegalStateException("logger is shut down");
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Atomic reservation without holding lock during blocking put()
+public void log(String msg) throws InterruptedException {
+  synchronized (this) {
+    if (isShutdown) throw new IllegalStateException("shut down");
+    ++reservations;
+  }
+  queue.put(msg); // consumer drains until reservations == 0
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>shutdown()</code> is safer (drains all queued tasks) but slower; <code>shutdownNow()</code> is faster but returns only unstarted tasks—it cannot tell you which already-started tasks did not finish unless you instrument them with <code>TrackingExecutor</code> or task checkpointing.</li>
+            <li><strong>When NOT to use poison pills:</strong> On bounded queues (a producer might block trying to insert the pill after cancellation, or deadlock if consumers already exited) or when producer/consumer counts are dynamic and unbounded.</li>
+            <li><strong>How it breaks:</strong> <code>TrackingExecutor</code> has an unavoidable false-positive race: if <code>shutdownNow()</code> fires right after a task's last instruction finishes but before the pool marks it complete, <code>getCancelledTasks()</code> reports an already-completed task as cancelled—tasks must therefore be idempotent (like web crawling) or callers must tolerate duplicates.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>How do you generalize the poison-pill shutdown pattern from 1 producer and 1 consumer to <em>P</em> producers and <em>C</em> consumers, and why does <code>checkMail</code> (Listing 7.20) use an <code>AtomicBoolean</code> instead of a <code>volatile boolean</code> local variable?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Each of the <em>P</em> producers puts <em>C</em> poison pills (or each producer puts 1 pill and consumers stop after receiving <em>P</em> pills, when there is 1 consumer; with multiple consumers, each producer enqueues <em>C</em> pills, though large <em>P &times; C</em> becomes unwieldy). <code>checkMail</code> uses <code>final AtomicBoolean hasNewMail</code> because an anonymous inner <code>Runnable</code> can capture only <code>final</code> (or effectively final) local variables—a primitive <code>volatile boolean</code> local cannot be reassigned from inside <code>run()</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You shut down a bounded-queue producer-consumer service with <code>IndexingService</code>'s poison pill, and when the producer is interrupted in <code>finally</code> it tries <code>queue.put(POISON)</code>—and hangs forever. Why?</summary>
+            <div class="qa-answer">
+              Because the queue is bounded and full! Poison pills work reliably only with unbounded queues (or if consumers are guaranteed never to exit before draining). If the queue is full and consumers exited early on interrupt, <code>queue.put(POISON)</code> blocks indefinitely.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You build <code>TrackingExecutor</code> to record unfinished tasks after <code>shutdownNow()</code>, but one task swallows <code>InterruptedException</code> without calling <code>Thread.currentThread().interrupt()</code> before returning. What breaks?</summary>
+            <div class="qa-answer">
+              In <code>TrackingExecutor</code>'s <code>finally</code> block, <code>isShutdown() &amp;&amp; Thread.currentThread().isInterrupted()</code> evaluates to <code>false</code>, so the cancelled task is silently omitted from <code>getCancelledTasks()</code> and lost across restarts.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-7-1.html">&larr; Section 7.1</a>
+      <a class="btn" href="../07-cancellation-and-shutdown.html">Ch 7 Hub</a>
+      <a class="btn btn-primary" href="sec-7-3.html">Next: Section 7.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

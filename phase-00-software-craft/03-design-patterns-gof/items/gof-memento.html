@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Memento — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Memento</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=303" target="_blank" rel="noopener">Open PDF (p. 303)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-memento">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 30 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-memento" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Memento</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=303" target="_blank" rel="noopener">PDF p. 303</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Token):</strong> Without violating encapsulation, capture and externalize an object's internal state so that the object can be restored to this state later. Checkpoints and undo mechanisms need to store snapshots outside the target object, yet exposing private fields via public getters/setters breaks encapsulation and couples the undo history to internal data structures.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a sealed tamper-evident envelope handed to a coat-check clerk: you (<code>Originator</code>) pack your private belongings into a locked box, seal it, and hand the box (<code>Memento</code>) to the clerk (<code>Caretaker</code>). The clerk can hold ten boxes on a shelf and hand one back to you later, but the clerk has no key to open or inspect what's inside—only you have the key to unpack the box and restore yourself to that exact moment.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Originator</code> (creates a memento snapshot and restores from it), <code>Memento</code> (stores internal state passively), and <code>Caretaker</code> (holds mementos for safekeeping without inspecting or mutating their contents).</li>
+            <li><strong>Dual interfaces (Narrow vs. Wide):</strong> GoF emphasizes that a Memento has two logical interfaces: a <strong>narrow interface</strong> for the <code>Caretaker</code> (opaque token—can only pass/store it) and a <strong>wide interface</strong> for the <code>Originator</code> (full access to stored fields).</li>
+            <li><strong>Idiomatic Java encapsulation (no C++ <code>friend</code>):</strong> Expose a <code>public</code> opaque marker interface (or <code>public static final class Snapshot</code>) whose fields and constructor are <code>private</code> inside the enclosing <code>Originator</code> class—the outer <code>Originator</code> can read/write private members of its nested class while external <code>Caretaker</code> code sees zero state fields!</li>
+            <li><strong>Incremental mementos:</strong> When checkpoints are restored in strict LIFO order (like an undo stack), store only incremental deltas rather than copying the entire object graph.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Breaks encapsulation: exposes internal solver equations to Caretaker
+public class ConstraintSolver {
+  public Map&lt;Id, Equation&gt; getInternalEquations() { return equations; }
+  public void setInternalEquations(Map&lt;Id, Equation&gt; eq) { this.equations = eq; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class EditorBuffer {
+  private String text = "";
+  private int cursor = 0;
+
+  // Narrow public token; wide access stays private to EditorBuffer
+  public static final class Memento {
+    private final String text;
+    private final int cursor;
+    private Memento(String text, int cursor) {
+      this.text = text;
+      this.cursor = cursor;
+    }
+  }
+
+  public Memento save() { return new Memento(text, cursor); }
+
+  public void restore(Memento m) {
+    this.text = m.text;
+    this.cursor = m.cursor;
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Memory &amp; copy cost:</strong> Taking full snapshots of large mutable structures on every edit consumes heavy RAM and CPU; mitigate with incremental diffs or persistent/immutable data structures.</li>
+            <li><strong>Hidden Caretaker bloat:</strong> Because the memento is opaque, the <code>Caretaker</code> cannot tell how many megabytes each token holds—unbounded undo stacks easily cause <code>OutOfMemoryError</code> unless bounded.</li>
+            <li><strong>Shallow copy bug:</strong> Storing a mutable list or array reference inside the <code>Memento</code> without defensive copying lets subsequent edits silently mutate the saved snapshot!</li>
+            <li><strong>Related Patterns:</strong> <strong>Command</strong> (commands hold mementos for exact undo), <strong>Iterator</strong> (cursor/iteration-state mementos).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose your <code>Originator</code> holds a mutable <code>List&lt;Node&gt; nodes</code> and you pass <code>Memento</code> through a public <code>History</code> caretaker. How do you enforce both encapsulation (narrow vs. wide interface) and snapshot immutability in Java?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Define <code>public static final class Memento</code> nested inside <code>Originator</code> with a <code>private</code> constructor and <code>private final List&lt;Node&gt; snapshot</code>. Inside the constructor, make a defensive deep copy (or copy immutable <code>Node</code> records via <code>List.copyOf(nodes)</code>). External callers only see the opaque <code>Memento</code> type with no getters, while <code>Originator.restore(Memento m)</code> reads <code>m.snapshot</code> directly and copies/restores it.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What are the "narrow" and "wide" interfaces in GoF's Memento pattern, and why can't a Caretaker inspect the Memento?</summary>
+            <div class="qa-answer">
+              The <strong>narrow interface</strong> is exposed to the <code>Caretaker</code>—it allows only holding and passing the memento back to the <code>Originator</code>. The <strong>wide interface</strong> is restricted to the <code>Originator</code> so only it can read/write internal state, preventing clients from coupling to private representations.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer stores a <code>ConstraintSolver</code>'s full equation table in a Memento on every 1-pixel mouse drag, exhausting heap memory. What GoF optimization applies?</summary>
+            <div class="qa-answer">
+              When mementos are created and restored in a predictable sequence (such as an undo/redo history list), store <strong>incremental changes</strong> (only the equations/variables modified since the previous step) instead of full-state snapshots.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-mediator.html">&larr; Mediator</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-observer.html">Next: Observer &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

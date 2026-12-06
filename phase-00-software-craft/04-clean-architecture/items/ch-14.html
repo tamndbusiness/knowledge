@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 14: Component Coupling — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../04-part-iv-component-principles.html">Part IV</a>
+        <span>/</span>
+        <strong>Ch 14</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=124" target="_blank" rel="noopener">Open PDF (p. 124)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch14">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part IV: Component Principles &middot; Chapter 14 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch14" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 14: Component Coupling</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=124" target="_blank" rel="noopener">PDF p. 124</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When multiple developers edit shared code, teams suffer the <strong>"morning after syndrome"</strong>: code that worked yesterday breaks overnight because someone else modified a dependency. Weekly builds merely delay integration until Friday collapses into Thursday and biweekly crises. Partitioning into versioned components eliminates that chaos only if the dependency graph follows three coupling principles: <strong>ADP</strong> (Acyclic Dependencies), <strong>SDP</strong> (Stable Dependencies), and <strong>SAP</strong> (Stable Abstractions).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <strong>ADP</strong> as a one-way waterfall: water flows from top components down to foundational ones, so teams can build bottom-up and adopt upstream releases at their own pace. A single cycle turns two teams into conjoined twins forced onto the exact same build. <strong>SDP</strong> defines stability like a heavy oak table versus a coin balanced on its edge: a component with many incoming dependents (<em>Fan-in</em>) and zero outgoing dependencies (<em>Fan-out</em>) is hard to move (<code>I = 0</code>), whereas an edge component with no dependents (<code>I = 1</code>) is easy to change—arrows must point toward lower <code>I</code>. <strong>SAP</strong> adds the rule that hard-to-move components (<code>I = 0</code>) must be abstract (<code>A = 1</code>) so they can still be extended without modification, keeping components on the <strong>Main Sequence</strong> away from the rigid <em>Zone of Pain</em> <code>(0, 0)</code> and dead <em>Zone of Uselessness</em> <code>(1, 1)</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>ADP (Acyclic Dependencies Principle):</strong> <em>Allow no cycles in the component dependency graph.</em> Keep it a Directed Acyclic Graph (DAG). Break any cycle in two ways: (a) apply <strong>DIP</strong> by putting an interface in the depended-on component and implementing it in the caller, or (b) extract the shared classes into a new component that both depend on.</li>
+            <li><strong>SDP (Stable Dependencies Principle):</strong> <em>Depend in the direction of stability.</em> Compute positional instability <code>I = Fan-out / (Fan-in + Fan-out)</code> in <code>[0, 1]</code>, where <code>Fan-in</code> counts external classes depending on classes inside the component and <code>Fan-out</code> counts external classes depended on by classes inside it. Every dependency edge must satisfy <code>I(caller) &gt; I(callee)</code>.</li>
+            <li><strong>SAP (Stable Abstractions Principle):</strong> <em>A component should be as abstract as it is stable.</em> Measure abstractness <code>A = Na / Nc</code> (abstract classes + interfaces divided by total classes). Together, SDP + SAP are DIP for components.</li>
+            <li><strong>Main Sequence &amp; Distance Metric:</strong> Ideal components sit near <code>(I=0, A=1)</code> or <code>(I=1, A=0)</code> along the Main Sequence <code>A + I = 1</code>. Measure deviation with <code>D = |A + I - 1|</code> in <code>[0, 1]</code> (<code>0</code> is optimal; track spikes over releases, e.g., <code>D &gt; 0.1</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Cycle &amp; SDP violation: stable Entities depends on Authorizer
+// (Entities &lt;-&gt; Authorizer, plus Interactors in the cycle)
+package com.app.entities;
+
+import com.app.authorizer.Permissions; // pulls Authorizer into Entities!
+
+public class User {
+  public boolean canEdit(Permissions p) {
+    return p.allows("EDIT");
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Break cycle with DIP: interface lives in Entities (stable, abstract),
+// Authorizer (unstable) implements it -&gt; DAG restored, I decreases along arrow
+package com.app.entities;
+
+public interface PermissionPolicy {
+  boolean allows(String action);
+}
+
+public class User {
+  public boolean canEdit(PermissionPolicy policy) {
+    return policy.allows("EDIT");
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> In statically typed languages like Java, enforcing SDP/SAP often creates pure-interface "abstract components" containing zero executable code (unlike Ruby/Python where duck typing needs no interface declarations). Also, component dependency graphs cannot be designed top-down at project start—they evolve and "jitter" as classes emerge because they map buildability/maintainability, not business features.</li>
+            <li><strong>Nuance on the Zone of Pain <code>(0, 0)</code>:</strong> Not every concrete, heavily depended-on component is painful—Martin notes <em>volatility</em> is an implicit third axis. Java's <code>String</code> sits near <code>(0, 0)</code> yet is harmless because it almost never changes; a volatile relational DB schema sitting near <code>(0, 0)</code> causes severe pain.</li>
+            <li><strong>Zone of Uselessness <code>(1, 1)</code>:</strong> Components packed with leftover abstract classes/interfaces that nobody implements or depends on become dead architectural detritus.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>A Java component <code>OrderCore</code> has <code>Nc = 10</code> classes (<code>4</code> are interfaces/abstract classes). Outside components have <code>6</code> classes importing from <code>OrderCore</code>, and <code>OrderCore</code> classes import <code>2</code> external classes. Compute <code>I</code>, <code>A</code>, and <code>D</code>, and interpret the result.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Fan-in = 6</code>, <code>Fan-out = 2</code> &rArr; <code>I = 2 / (6 + 2) = 0.25</code>. <code>A = 4 / 10 = 0.40</code>. Distance from the Main Sequence <code>D = |0.40 + 0.25 - 1| = 0.35</code>. Since <code>D = 0.35</code> is noticeably above 0 (well past a typical <code>0.1</code> threshold), <code>OrderCore</code> leans toward the Zone of Pain—either extract concrete helpers out (raising <code>A</code>) or invert its outgoing/incoming dependencies to align stability and abstractness.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Component <code>FlexibleUI</code> (<code>I = 0.9</code>) is meant to change daily, while <code>CoreBilling</code> (<code>I = 0.1</code>) is heavily depended on. A developer adds an import from <code>CoreBilling</code> to a helper class in <code>FlexibleUI</code>. What happens to <code>FlexibleUI</code>?</summary>
+            <div class="qa-answer">
+              Even without changing a single line inside <code>FlexibleUI</code>, it immediately becomes hard to change because <code>CoreBilling</code> and all of <code>CoreBilling</code>'s dependents are now coupled to it (violating <strong>SDP</strong>). Fix it by inverting the dependency with an interface in an abstract component (<code>I = 0</code>) that both depend on.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Before writing a single class for a greenfield product, an architect draws a complete 12-box component dependency diagram based on functional use cases. Why does Ch 14 warn against this?</summary>
+            <div class="qa-answer">
+              Component dependency diagrams are <strong>not</strong> functional decompositions—they are a map of buildability, reusability, and volatility isolation. Before classes exist, you don't yet know common closure (CCP), reusable clusters (CRP), or emerging cycles (ADP); component structure evolves bottom-up alongside the logical design.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-13.html">&larr; Ch 13</a>
+      <a class="btn" href="../04-part-iv-component-principles.html">Part IV Hub</a>
+      <a class="btn btn-primary" href="ch-15.html">Next: Ch 15 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

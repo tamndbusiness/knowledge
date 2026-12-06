@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4.2: Instance Confinement — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../04-composing-objects.html">Ch 4</a>
+        <span>/</span>
+        <strong>4.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=55" target="_blank" rel="noopener">Open PDF (p. 55)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-4-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Composing Objects &middot; Concept 16 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-4-2" class="item-card">
+      <div class="item-header">
+        <h3>4.2: Instance Confinement</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=55" target="_blank" rel="noopener">PDF p. 55</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Many useful classes (<code>HashSet</code>, <code>ArrayList</code>, <code>MutablePoint</code>) are not thread-safe. By encapsulating an un-thread-safe object privately inside a wrapper class so no reference to it can ever escape—and guarding all access paths with one consistent lock—we achieve thread safety locally without inspecting the rest of the program.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <code>PersonSet</code> or <code>MonitorVehicleTracker</code> like a museum curator locking a fragile, unarmored painting (<code>HashSet</code> or <code>MutablePoint</code>) inside a guarded vault. Nobody outside ever touches the original painting; visitors who ask for vehicle coordinates receive a photocopy (<code>deepCopy</code> / copy constructor), never the original mutable object—and if you use a <code>PrivateLock</code> instead of <code>this</code>, outsiders can't even tamper with your vault door lock.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Instance confinement (<code>PersonSet</code>):</strong> Keep <code>private final Set&lt;Person&gt; mySet = new HashSet&lt;&gt;()</code> private and guard every method touching it with <code>synchronized</code>; Decorator wrappers like <code>Collections.synchronizedList</code> use the same confinement trick.</li>
+            <li><strong>The Java Monitor Pattern:</strong> Encapsulate all mutable state and guard it with the object's own intrinsic lock (<code>this</code>), as in <code>Counter</code>, <code>Vector</code>, and <code>MonitorVehicleTracker</code>.</li>
+            <li><strong>Private lock object (<code>PrivateLock</code>):</strong> Guard state with <code>private final Object myLock = new Object()</code> instead of <code>this</code> so external clients cannot acquire your lock and interfere or cause deadlock.</li>
+            <li><strong>Defensive copying on return (<code>MonitorVehicleTracker</code>):</strong> Because <code>MutablePoint</code> is mutable and not thread-safe, <code>getLocations()</code> runs <code>deepCopy</code> (creating new <code>MutablePoint</code> copies inside an <code>unmodifiableMap</code>) and <code>getLocation()</code> returns <code>new MutablePoint(loc)</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Wrapping with unmodifiableMap alone leaks mutable MutablePoint references!
+public synchronized Map&lt;String, MutablePoint&gt; getLocations() {
+    return Collections.unmodifiableMap(new HashMap&lt;&gt;(locations));
+    // Caller can mutate loc.x directly without holding tracker's lock!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class MonitorVehicleTracker {
+    @GuardedBy("this")
+    private final Map&lt;String, MutablePoint&gt; locations;
+
+    public synchronized Map&lt;String, MutablePoint&gt; getLocations() {
+        return deepCopy(locations); // copies both map AND MutablePoint values
+    }
+    public synchronized void setLocation(String id, int x, int y) {
+        MutablePoint loc = locations.get(id);
+        if (loc == null) throw new IllegalArgumentException("No such ID: " + id);
+        loc.x = x; loc.y = y;
+    }
+}
+
+// Or encapsulate the lock itself so clients cannot lock on 'this':
+public class PrivateLock {
+    private final Object myLock = new Object();
+    @GuardedBy("myLock") Widget widget;
+    void someMethod() { synchronized (myLock) { /* access widget */ } }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>MonitorVehicleTracker.getLocations()</code> returns a consistent snapshot of the fleet, but holds the tracker's intrinsic lock for the entire <code>deepCopy</code>—degrading responsiveness if the fleet is very large—and callers don't see live updates without re-fetching.</li>
+            <li><strong>When NOT to use:</strong> Do not return shallow copies or expose iterators/inner classes of confined collections, and avoid intrinsic <code>this</code> locking if untrusted or external callers might lock on your instance (use <code>PrivateLock</code>).</li>
+            <li><strong>How it breaks:</strong> In <code>PersonSet</code>, <code>mySet</code> is safely confined, <em>but</em> if <code>Person</code> itself is mutable and returned/shared, callers still need synchronization around <code>Person</code>; similarly, <code>Collections.synchronizedList(list)</code> breaks confinement if the caller retains and mutates the original unwrapped <code>list</code> reference.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, give two advantages of using a <code>private final Object myLock = new Object()</code> over synchronizing on <code>this</code>, and explain why <code>deepCopy</code> in <code>MonitorVehicleTracker</code> cannot just use <code>new HashMap&lt;&gt;(m)</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Advantages of a private lock: (1) external client code cannot acquire the lock (preventing liveness bugs/deadlocks from misbehaving clients), and (2) you can verify the locking policy locally within the class without examining the entire program (plus different state variables can use different private locks). <code>new HashMap&lt;&gt;(m)</code> only copies references to the underlying <code>MutablePoint</code> objects; callers could still mutate <code>x</code> and <code>y</code> without holding the tracker's lock, so <code>deepCopy</code> must copy each <code>MutablePoint</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You create <code>List&lt;String&gt; raw = new ArrayList&lt;&gt;(); List&lt;String&gt; safe = Collections.synchronizedList(raw);</code> and later call <code>raw.add("x")</code> in another thread. Why did thread safety break?</summary>
+            <div class="qa-answer">
+              Because the Decorator wrapper only achieves thread safety when the underlying <code>ArrayList</code> is <strong>strictly confined</strong> to the wrapper. Accessing <code>raw</code> directly bypasses the wrapper's lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Is returning a snapshot from <code>MonitorVehicleTracker.getLocations()</code> a bug or a feature compared to a live view?</summary>
+            <div class="qa-answer">
+              It depends on requirements: a snapshot is a <strong>benefit</strong> when callers need a globally consistent point-in-time view of all vehicles, and a <strong>drawback</strong> when callers need continuously up-to-date individual locations without repeated deep copies.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-4-1.html">&larr; Section 4.1</a>
+      <a class="btn" href="../04-composing-objects.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="sec-4-3.html">Next: Section 4.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

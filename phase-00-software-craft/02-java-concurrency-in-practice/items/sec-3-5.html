@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3.5: Safe Publication — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../03-sharing-objects.html">Ch 3</a>
+        <span>/</span>
+        <strong>3.5</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=49" target="_blank" rel="noopener">Open PDF (p. 49)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-3-5">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Sharing Objects &middot; Concept 14 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-3-5" class="item-card">
+      <div class="item-header">
+        <h3>3.5: Safe Publication</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=49" target="_blank" rel="noopener">PDF p. 49</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Storing a newly constructed object into a shared non-volatile field (<code>public Holder holder = new Holder(42);</code>) is <strong>unsafe publication</strong>: another thread can observe the up-to-date <code>holder</code> reference while simultaneously observing <em>stale default values</em> (<code>0</code>) for <code>holder.n</code>—even causing <code>if (n != n)</code> in <code>Holder.assertSanity()</code> to evaluate to <code>true</code> and throw <code>AssertionError</code>! Safe publication ensures both the object reference and its as-published state become visible together.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of publishing an object like mailing a newly furnished house key. Without safe publication, the postal service can deliver the key to Thread B before the furniture inside (<code>this.n = 42</code>) finishes moving in—Thread B walks in, sees <code>n == 0</code> on the first glance and <code>n == 42</code> a nanosecond later, so <code>n != n</code> triggers! Either make the furniture bolted down at birth (true <strong>immutability</strong> with <code>final</code> fields = JMM initialization safety), or hand the key across one of Java's four synchronized courier channels.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Initialization safety (Immutable objects):</strong> Properly constructed objects with all <code>final</code> fields and unmodified state can be safely accessed by any thread <em>even if published unsafely</em> without synchronization.</li>
+            <li><strong>Four Safe Publication Idioms (for non-immutable objects):</strong> (1) Initialize in a <code>static</code> initializer (<code>public static Holder holder = new Holder(42);</code>—JVM class-init synchronization); (2) store the reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) store it in a <code>final</code> field of a properly constructed object; or (4) store it in a field properly guarded by a lock (including inserting into <code>ConcurrentMap</code>, <code>synchronizedMap</code>, <code>BlockingQueue</code>, <code>CopyOnWriteArrayList</code>, <code>Future</code>, or <code>Exchanger</code>).</li>
+            <li><strong>Publication requirements by mutability:</strong> <em>Immutable</em> &rarr; any publication mechanism; <em>Effectively immutable</em> (not modified after publication, like <code>Date</code> stored in a <code>synchronizedMap</code>) &rarr; must be safely published, then no further locking needed; <em>Mutable</em> &rarr; must be safely published <strong>and</strong> thread-safe or guarded by a lock on every access.</li>
+            <li><strong>Document sharing rules of engagement:</strong> Thread-confined, Shared read-only, Shared thread-safe, or Guarded.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Unsafe publication: reader can observe n == 0 then n == 42!
+public Holder holder;
+public void initialize() { holder = new Holder(42); }
+
+public class Holder {
+    private int n; // non-final!
+    public Holder(int n) { this.n = n; }
+    public void assertSanity() {
+        if (n != n) throw new AssertionError("This statement is false.");
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Option A: Static initializer (safe publication via JVM class init)
+public static Holder holder = new Holder(42);
+
+// Option B: Immutable class (initialization safety even across plain fields)
+@Immutable
+public final class ImmutableHolder {
+    private final int n;
+    public ImmutableHolder(int n) { this.n = n; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Static initializers and <code>final</code>-field immutables have zero runtime synchronization overhead; <em>effectively immutable</em> objects allow using legacy mutable types like <code>Date</code> safely without ongoing locks once safely published.</li>
+            <li><strong>When NOT to use:</strong> Safe publication <em>only</em> guarantees visibility of the object's state as of publication time—never treat safe publication as sufficient if the object is mutated afterward.</li>
+            <li><strong>How it breaks:</strong> Mutating an "effectively immutable" object after publication breaks lock-free readers; failing to safely publish a mutable or effectively immutable object exposes partially constructed default-initialized fields (from <code>Object</code>'s constructor).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the 4 safe publication idioms and state the exact publication + access rules for (a) immutable, (b) effectively immutable, and (c) mutable objects.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Four idioms: (1) static initializer; (2) storing reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) storing reference in a <code>final</code> field of a properly constructed object; (4) storing reference in a field properly guarded by a lock (including thread-safe collections). Rules: <strong>Immutable</strong> &rarr; publish any way; <strong>Effectively immutable</strong> &rarr; safely publish only; <strong>Mutable</strong> &rarr; safely publish AND be thread-safe or guarded by a lock on every access.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How can <code>if (n != n)</code> inside <code>Holder.assertSanity()</code> possibly be <code>true</code> when <code>n</code> is never modified after the constructor?</summary>
+            <div class="qa-answer">
+              Because <code>Holder</code> was published unsafely and <code>n</code> is non-<code>final</code>. The <code>Object</code> superclass constructor writes default <code>0</code> to <code>n</code> before <code>Holder</code>'s constructor writes <code>42</code>. Without synchronization, another thread can read <code>n</code> twice and see stale <code>0</code> on the first read and <code>42</code> on the second read!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A servlet stores immutable-by-convention <code>java.util.Date</code> values into <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> and never modifies a <code>Date</code> after inserting it. Do reader threads need to lock when calling <code>date.getTime()</code>?</summary>
+            <div class="qa-answer">
+              No. <code>Date</code> is used as an <strong>effectively immutable</strong> object, and placing it into a <code>synchronizedMap</code> safely publishes its state to any thread that retrieves it from the map. No further synchronization is needed for read-only access.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-3-4.html">&larr; Section 3.4</a>
+      <a class="btn" href="../03-sharing-objects.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="sec-4-1.html">Next: Section 4.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

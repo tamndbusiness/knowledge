@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>9.4: Shared Data Models — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../09-gui-and-single-threaded-subsystems.html">Ch 9</a>
+        <span>/</span>
+        <strong>9.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=139" target="_blank" rel="noopener">Open PDF (p. 139)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-9-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: Single-Threaded Subsystems &amp; Event Loops &middot; Concept 41 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-9-4" class="item-card">
+      <div class="item-header">
+        <h3>9.4: Shared Data Models</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=139" target="_blank" rel="noopener">PDF p. 139</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a presentation model (like a table, tree, or live UI dashboard) is a view onto data updated asynchronously by background threads (filesystems, databases, telemetry streams), confining the model solely to the event thread becomes awkward—yet making the model naively synchronized risks blocking the event thread on lock contention or exposing inconsistent partial views mid-update.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Suppose a fleet-tracking map runs on a single UI/event thread while GPS receivers stream updates from background threads. You have two clean architectures: (1) a <strong>thread-safe non-blocking/versioned model</strong> (like a copy-on-write snapshot) so the event thread reads a consistent frame without waiting on locks; or (2) a <strong>split-model design</strong>—keeping a fast, thread-safe <em>shared domain model</em> in the backend and a separate <em>presentation model</em> confined to the event thread, connected by immutable snapshots or incremental diff events pushed onto the event queue.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Option A — Push/pull with thread-safe data model:</strong> Use fine-grained concurrency (<code>ConcurrentHashMap</code>, as in <code>DelegatingVehicleTracker</code>, if consistent point-in-time snapshots aren't needed) or a versioned/copy-on-write structure (<code>CopyOnWriteArrayList</code> when reads/traversals vastly outnumber writes), and emit model-update events onto the event thread.</li>
+            <li><strong>Option B — Split-model design (Fowler):</strong> Split state into a thread-safe <em>shared application model</em> (accessed by background threads and event thread) and a thread-confined <em>presentation model</em> (accessed solely by the event thread).</li>
+            <li>Bridge updates from the shared model to the presentation model by posting immutable <strong>snapshots</strong> (simple when state is small and updates are infrequent) or <strong>incremental update deltas</strong> (efficient when models are large, updates are high-frequency, or partial UI/view repaints matter).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Coarse lock shared between slow background DB writer
+// and the event thread: event thread stalls waiting to paint!
+synchronized (sharedTableModel) {
+  List&lt;Row&gt; rows = db.fetchThousandsOfRows(); // holds lock across I/O!
+  sharedTableModel.replaceAll(rows);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Split-model: background computes immutable snapshot or delta,
+// then posts update to the event-thread presentation model
+List&lt;Row&gt; snapshot = Collections.unmodifiableList(db.fetchRows());
+sharedModel.update(snapshot);
+GuiExecutor.instance().execute(() -&gt; {
+  presentationModel.applySnapshot(snapshot); // EDT-confined!
+});</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Copy-on-write models give lock-free consistent snapshot iteration, but degrade terribly if writes are frequent (e.g., high-rate vehicle telemetry). Split models duplicate some state in memory, but eliminate blocking on the event thread.</li>
+            <li><strong>When NOT to use full snapshots in a split-model:</strong> When the dataset is huge or updates arrive rapidly (e.g., one vehicle moving per tick), sending whole snapshots wastes bandwidth/memory and forces full repaints—send incremental change events instead.</li>
+            <li><strong>How it breaks:</strong> Building custom versioned/MVCC data structures that don't leak old versions is notoriously subtle—avoid rolling your own unless simpler approaches fail. Also, a <code>ConcurrentHashMap</code>-backed model gives high concurrency but <em>not</em> a consistent multi-key snapshot across an iteration.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Compare the three ways of keeping a presentation view synchronized with background data (thread-safe shared model, split-model with snapshots, split-model with incremental updates), and state when each breaks down.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              (1) <strong>Thread-safe shared model</strong> works when fine-grained concurrency avoids blocking the event thread (e.g., <code>ConcurrentHashMap</code> or <code>CopyOnWriteArrayList</code>), but breaks down if locks block the EDT, writes are too frequent for copy-on-write, or a consistent snapshot is needed. (2) <strong>Split-model with snapshots</strong> keeps the presentation model EDT-confined and pushes snapshots from the shared model; simple for small, infrequently changing models, but breaks down under large models or rapid updates. (3) <strong>Split-model with incremental updates</strong> sends fine-grained deltas to the EDT; scales to large/frequent updates and allows partial repaints, at the cost of extra delta-serialization logic.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You build a live telemetry dashboard tracking 5,000 vehicles updating 20 times/second using <code>CopyOnWriteArrayList</code> so the UI thread gets a consistent snapshot. CPU and GC spike to 100%. Why?</summary>
+            <div class="qa-answer">
+              <code>CopyOnWriteArrayList</code> copies the entire backing array on <em>every</em> modification. At 5,000 &times; 20 = 100,000 writes/sec, it allocates and discards 100,000 array copies per second. Copy-on-write works only when traversals vastly outnumber modifications; switch to a split-model pushing incremental updates onto the event thread.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In a split-model design, does the <em>presentation</em> model need internal synchronization if the <em>shared</em> model is thread-safe?</summary>
+            <div class="qa-answer">
+              No. The presentation model remains strictly confined to the event thread; only the shared model needs to be thread-safe, and updates cross into the presentation model via events posted to the event thread (safe publication).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-9-3.html">&larr; Section 9.3</a>
+      <a class="btn" href="../09-gui-and-single-threaded-subsystems.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="sec-9-5.html">Next: Section 9.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

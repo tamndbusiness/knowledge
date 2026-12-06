@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Chain of Responsibility — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Chain of Responsibility</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=243" target="_blank" rel="noopener">Open PDF (p. 243)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-chain-of-responsibility">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 25 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-chain-of-responsibility" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Chain of Responsibility</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=243" target="_blank" rel="noopener">PDF p. 243</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral):</strong> Avoid coupling the sender of a request to its receiver by giving more than one object a chance to handle the request. Chain the receiving objects and pass the request along the chain until an object handles it. Without this pattern, a sender (like a UI button asking for context-sensitive help) must hard-code references to every potential handler or embed brittle conditional logic to decide which context owns the request.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of calling customer support or escalating an approval expense: you hand the ticket to the Level-1 desk; if they have the authority and knowledge to resolve it, they handle it and stop the escalation. If not, they forward the exact same ticket up to their supervisor, who either resolves it or passes it to the director. You—the caller—only ever talked to the first desk; the ultimate receiver stays completely implicit.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Handler</code> (declares request-handling interface and optional successor link), <code>ConcreteHandler</code> (handles requests it owns or forwards to successor), and <code>Client</code> (initiates the request on any node in the chain).</li>
+            <li><strong>Linking the chain:</strong> Define an explicit <code>successor</code> reference in <code>Handler</code> whose default implementation forwards unconditionally, or reuse existing structural links (such as a parent pointer in a <strong>Composite</strong> tree).</li>
+            <li><strong>Representing requests:</strong> Pass a typed method call (e.g., <code>handleHelp()</code>) when the request set is fixed, or bundle parameters into a <code>Request</code> object when handlers need an open-ended set of requests.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> Classic single-handler termination appears in <code>java.util.logging.Logger</code> (delegating up the parent logger hierarchy). An intercepting pipeline variant—where handlers process and pass through via <code>chain.doFilter(req, res)</code>—appears in <code>jakarta.servlet.Filter</code> / <code>FilterChain</code> and Netty <code>ChannelPipeline</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Sender tightly coupled to every possible handler
+void onHelpClick(Widget source) {
+  if (source.hasHelp()) {
+    source.showHelp();
+  } else if (parentDialog != null &amp;&amp; parentDialog.hasHelp()) {
+    parentDialog.showHelp();
+  } else {
+    application.showGeneralHelp();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public abstract class HelpHandler {
+  private final HelpHandler successor;
+  private final String topic;
+
+  protected HelpHandler(HelpHandler successor, String topic) {
+    this.successor = successor;
+    this.topic = topic;
+  }
+
+  public void handleHelp() {
+    if (topic != null) {
+      display(topic);
+    } else if (successor != null) {
+      successor.handleHelp();
+    }
+  }
+  protected abstract void display(String topic);
+}
+
+// Button -&gt; PrintDialog -&gt; Application (last handler or null)
+HelpHandler chain = new HelpButton(
+    new PrintDialog(new ApplicationHandler("APP_INDEX"), "PRINT"), null);
+chain.handleHelp();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Reduced coupling &amp; dynamic routing:</strong> Each object keeps at most one successor link instead of references to all candidate receivers, and chain order can be reconfigured at run time.</li>
+            <li><strong>Liability — Receipt isn't guaranteed:</strong> Because there is no explicit receiver, a request can silently fall off the end of the chain unhandled if no terminal fallback handler exists.</li>
+            <li><strong>How it breaks:</strong> Cycles in successor links cause infinite recursion (<code>StackOverflowError</code>); also, using generic <code>Request</code> dispatch codes (<code>switch (req.getKind())</code>) sacrifices compile-time type safety for flexibility.</li>
+            <li><strong>Related Patterns:</strong> Frequently paired with <strong>Composite</strong> (parent acts as successor), <strong>Command</strong> (encapsulating the request being passed), and <strong>Template Method</strong> (structuring check-then-forward).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at the code above, design a Java <code>AuthHandler</code> chain for an HTTP request (<code>RateLimitHandler</code> &rarr; <code>JwtAuthHandler</code> &rarr; <code>RoleCheckHandler</code>) that guarantees unhandled requests fail loudly rather than falling off silently.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Define <code>abstract class AuthHandler</code> with <code>protected final AuthHandler next</code> and <code>public final boolean handle(Request req)</code> (a Template Method) or <code>protected boolean passToNext(Request req)</code>. If <code>next == null</code> at the end without an explicit handler claiming or approving the request, throw an <code>UnauthenticatedException</code> or install a terminal <code>RejectAllHandler</code> at the tail of the chain so receipt is guaranteed.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does GoF's original Chain of Responsibility differ from a Servlet <code>FilterChain</code>?</summary>
+            <div class="qa-answer">
+              In classic GoF Chain of Responsibility, <em>at most one</em> handler claims and handles the request, stopping propagation (like event bubbling or context help). In a Servlet <code>FilterChain</code> (intercepting filter pipeline), each filter performs pre/post work and explicitly delegates onward via <code>chain.doFilter(req, res)</code> until the target servlet runs.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A UI framework already maintains <code>parent</code> references between <code>Widget</code> nodes in a Composite tree. Should you add a separate <code>_successor</code> field to implement Chain of Responsibility?</summary>
+            <div class="qa-answer">
+              Not if the Composite hierarchy matches the desired handling order—GoF explicitly recommends reusing existing <code>parent</code> links to save memory and avoid redundant wiring, introducing separate successor links only when the forwarding path differs from the structural tree.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-proxy.html">&larr; Proxy</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-command.html">Next: Command &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

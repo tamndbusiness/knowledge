@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2.5: Liveness and Performance — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../02-thread-safety.html">Ch 2</a>
+        <span>/</span>
+        <strong>2.5</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=36" target="_blank" rel="noopener">Open PDF (p. 36)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-2-5">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Thread Safety &middot; Concept 9 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-2-5" class="item-card">
+      <div class="item-header">
+        <h3>2.5: Liveness and Performance</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=36" target="_blank" rel="noopener">PDF p. 36</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Synchronizing an entire method like <code>SynchronizedFactorizer.service</code> guarantees safety, but holds the lock during slow operations that touch no shared state (e.g., <code>factor(i)</code> or I/O), forcing all threads to queue sequentially and leaving extra CPU cores idle. Narrowing synchronized blocks to just the short critical sections that access shared state restores concurrency without sacrificing atomicity.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a bank teller who locks the entire bank lobby while spending 10 minutes verifying a single customer's 500-digit math problem on scratch paper. Nobody else can even ask if their answer is already posted on the bulletin board! Instead, lock the bulletin board for two microseconds to check/update the cache (<code>CachedFactorizer</code>), and do the heavy math at your own desk with the lobby doors wide open.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Exclude stateless/long-running work:</strong> Extract request parameters, run <code>factor(i)</code>, and encode the response outside <code>synchronized</code> blocks using stack-local variables.</li>
+            <li><strong>Block 1 (Check-then-act on cache + counters):</strong> Inside <code>synchronized (this)</code>, increment <code>hits</code>, test <code>i.equals(lastNumber)</code>, increment <code>cacheHits</code>, and clone <code>lastFactors</code> if hit.</li>
+            <li><strong>Compute on miss:</strong> If <code>factors == null</code>, release the lock and compute <code>factors = factor(i)</code> concurrently with other requests.</li>
+            <li><strong>Block 2 (Atomic cache update):</strong> Re-acquire <code>synchronized (this)</code> briefly to update both <code>lastNumber = i</code> and <code>lastFactors = factors.clone()</code> together.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@ThreadSafe
+public class SynchronizedFactorizer implements Servlet {
+    @GuardedBy("this") private BigInteger lastNumber;
+    @GuardedBy("this") private BigInteger[] lastFactors;
+
+    // Coarse-grained: holds lock during expensive factor(i) &amp; I/O!
+    public synchronized void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        if (i.equals(lastNumber))
+            encodeIntoResponse(resp, lastFactors);
+        else {
+            BigInteger[] factors = factor(i);
+            lastNumber = i;
+            lastFactors = factors;
+            encodeIntoResponse(resp, factors);
+        }
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class CachedFactorizer implements Servlet {
+    @GuardedBy("this") private BigInteger lastNumber;
+    @GuardedBy("this") private BigInteger[] lastFactors;
+    @GuardedBy("this") private long hits;
+    @GuardedBy("this") private long cacheHits;
+
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = null;
+        synchronized (this) {
+            ++hits;
+            if (i.equals(lastNumber)) {
+                ++cacheHits;
+                factors = lastFactors.clone();
+            }
+        }
+        if (factors == null) {
+            factors = factor(i); // outside lock!
+            synchronized (this) {
+                lastNumber = i;
+                lastFactors = factors.clone();
+            }
+        }
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Narrowing lock scope balances simplicity and concurrency, but splitting blocks <em>too</em> finely (e.g., putting <code>++hits</code> in its own separate lock block) wastes lock-acquisition overhead and risks breaking atomicity.</li>
+            <li><strong>When NOT to use:</strong> Do not mix two synchronization mechanisms unnecessarily (e.g., <code>AtomicLong</code> for <code>hits</code> inside a class already synchronizing on <code>this</code>), and never prematurely sacrifice safety for micro-optimizations.</li>
+            <li><strong>How it breaks:</strong> Holding locks during lengthy computations or potentially blocking operations (network or console I/O) causes severe latency spikes, poor CPU utilization, and liveness hazards (deadlock/starvation).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain why <code>CachedFactorizer</code> switched <code>hits</code> back from <code>AtomicLong</code> to a <code>synchronized</code>-guarded <code>long</code>, and why it calls <code>lastFactors.clone()</code> inside the synchronized blocks.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>CachedFactorizer</code> already acquires <code>this</code>'s lock to check and update the cache, so using <code>AtomicLong</code> alongside <code>synchronized</code> would mix two synchronization mechanisms with no safety or performance benefit (and <code>getCacheHitRatio()</code> needs <code>cacheHits</code> and <code>hits</code> read together). Cloning <code>lastFactors</code> prevents callers or other threads from mutating the cached array reference after the lock is released.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>CachedFactorizer</code>, two threads simultaneously request factorization for the same uncached 200-digit number. What happens?</summary>
+            <div class="qa-answer">
+              Both miss the cache in the first synchronized block, both compute <code>factor(i)</code> concurrently outside the lock, and then each updates <code>lastNumber</code> and <code>lastFactors</code> atomically in the second block. Correctness and invariants are preserved, though the same number is factored twice (a benign duplicate computation solved by <code>Memorizer</code> in Ch 5).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer logs every incoming request to a remote network syslog socket inside a <code>synchronized (this)</code> cache lookup block. What hazard does this introduce?</summary>
+            <div class="qa-answer">
+              Holding a lock during potentially blocking network I/O stalls every other thread needing that lock if the network slows or hangs, creating severe performance degradation and liveness risk.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-2-4.html">&larr; Section 2.4</a>
+      <a class="btn" href="../02-thread-safety.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="sec-3-1.html">Next: Section 3.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

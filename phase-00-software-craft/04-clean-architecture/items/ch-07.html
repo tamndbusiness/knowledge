@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 7: SRP: The Single Responsibility Principle — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../03-part-iii-solid-principles.html">Part III</a>
+        <span>/</span>
+        <strong>Ch 7</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=80" target="_blank" rel="noopener">Open PDF (p. 80)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch07">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part III: Design Principles (SOLID) &middot; Chapter 7 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch07" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 7: SRP: The Single Responsibility Principle</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=80" target="_blank" rel="noopener">PDF p. 80</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>SRP is the most misunderstood SOLID principle because its name sounds like "every module should do just one thing" (which is actually the low-level refactoring rule for <em>functions</em>, not SOLID's SRP). Historically stated as <em>"A module should have one, and only one, reason to change,"</em> its final, precise form is: <strong>"A module should be responsible to one, and only one, actor."</strong> An <em>actor</em> is a group of one or more users/stakeholders who require the same kind of change; a <em>module</em> is typically a source file or cohesive set of functions and data structures. Violating SRP produces two damaging symptoms: <strong>Accidental Duplication</strong> (changing shared helper logic for one actor silently breaks another actor) and <strong>Merges</strong> (unrelated teams collide in the same source file).</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an <code>Employee</code> file with three methods serving three executives: <code>calculatePay()</code> (for the CFO's Accounting team), <code>reportHours()</code> (for the COO's HR team), and <code>save()</code> (for the CTO's DBAs). A well-meaning developer notices both <code>calculatePay()</code> and <code>reportHours()</code> compute non-overtime hours, so they DRY it up into a shared <code>regularHours()</code> helper. Months later, Accounting tweaks overtime rules; the developer edits <code>regularHours()</code>, Accounting signs off, and HR's reports quietly output wrong numbers—costing the COO millions. Meanwhile, DBAs and HR collide on Git merges in <code>Employee.java</code>. SRP is an active corollary to Conway's Law: keep each actor's code in its own room so one boss's request never ambushes another.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Identify every distinct <strong>actor</strong> (stakeholder group) whose change requests could alter a module—not by counting methods, but by asking <em>who asks for changes</em>.</li>
+            <li>Separate the functions belonging to different actors into distinct classes (e.g., <code>PayCalculator</code>, <code>HourReporter</code>, <code>EmployeeSaver</code>) that do not know about one another, sharing only a plain data-only structure (<code>EmployeeData</code>).</li>
+            <li>Notice this does <em>not</em> mean one-method classes: each actor-aligned class holds a cohesive family of private methods supporting that single actor.</li>
+            <li>If callers dislike tracking three separate objects, introduce a thin <code>EmployeeFacade</code> (or keep the primary business class as a facade delegating lesser actor responsibilities) to instantiate and delegate cleanly.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Three actors (CFO, COO, CTO) coupled in one class + shared helper trap
+public class Employee {
+  public Money calculatePay() { return Money.of(regularHours() * rate); } // CFO
+  public int reportHours() { return regularHours(); }                     // COO
+  public void save() { /* JDBC update to EMPLOYEE table */ }              // CTO
+
+  private int regularHours() { /* shared! CFO tweak breaks COO */ return 40; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Actor-segregated classes over shared data + thin Facade
+public record EmployeeData(String id, int workedHours, BigDecimal hourlyRate) {}
+
+public class PayCalculator {
+  public Money calculatePay(EmployeeData e) { /* CFO rules &amp; private helpers */ return Money.ZERO; }
+}
+public class HourReporter {
+  public int reportHours(EmployeeData e) { /* COO rules &amp; private helpers */ return 0; }
+}
+public class EmployeeSaver {
+  public void save(EmployeeData e) { /* CTO persistence */ }
+}
+
+public class EmployeeFacade {
+  private final PayCalculator pay = new PayCalculator();
+  private final HourReporter hours = new HourReporter();
+  private final EmployeeSaver saver = new EmployeeSaver();
+  public Money calculatePay(EmployeeData e) { return pay.calculatePay(e); }
+  public int reportHours(EmployeeData e) { return hours.reportHours(e); }
+  public void save(EmployeeData e) { saver.save(e); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Splitting by actor multiplies the number of classes to instantiate and wire, and intentionally duplicates small algorithms (like <code>regularHours</code>) when two actors only <em>coincidentally</em> use the same formula today.</li>
+            <li><strong>When NOT to use:</strong> Do not split methods that belong to the <em>same</em> actor into tiny one-method classes just because they perform different steps of one workflow; SRP splits along <em>actors</em>, not verbs.</li>
+            <li><strong>How it breaks:</strong> Over-zealous DRY across actor boundaries re-introduces Accidental Duplication (e.g., factoring <code>regularHours()</code> back into a shared static utility called by both CFO and COO code), recreating the exact coupling SRP was meant to eliminate.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Give the exact final wording of SRP, explain the difference between SRP and "a function should do one thing," name the two symptoms shown in Martin's <code>Employee</code> example, and note what SRP evolves into at the Component and Architecture levels.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Final SRP:</strong> "A module should be responsible to one, and only one, actor." (Functions do one thing; modules serve one actor.) <strong>Two symptoms:</strong> (1) <em>Accidental Duplication</em>—sharing <code>regularHours()</code> lets a CFO change corrupt COO HR reports; (2) <em>Merges</em>—CTO schema changes collide with COO report edits in the same file. <strong>Higher levels:</strong> At the component level SRP becomes the <em>Common Closure Principle (CCP)</em>; at the architectural level it becomes the <em>Axis of Change</em> creating Architectural Boundaries.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In a code review, a developer spots identical tax-rounding logic inside <code>PayrollService</code> (Finance) and <code>AnalyticsExportJob</code> (Marketing) and proposes extracting a shared <code>TaxUtils.round()</code> helper. Should you approve?</summary>
+            <div class="qa-answer">
+              No—test whether Finance and Marketing are the <em>same actor</em>. If they are separate actors whose rules evolve independently, sharing <code>TaxUtils.round()</code> creates <strong>Accidental Duplication</strong>: a future Finance tweak will silently corrupt Marketing's analytics (or vice versa). Keep separate implementations per actor.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You split <code>Employee</code> into <code>PayCalculator</code>, <code>HourReporter</code>, and <code>EmployeeSaver</code>, and a teammate complains that callers now have to manage three dependencies everywhere. What Chapter 7 pattern solves the ergonomics without re-coupling the actors?</summary>
+            <div class="qa-answer">
+              Use the <strong>Facade pattern</strong> (<code>EmployeeFacade</code>) containing minimal delegation code that instantiates and forwards to the three independent classes—or keep the highest-priority business method inside <code>Employee</code> and delegate the lesser methods from it—while ensuring the three underlying classes remain unaware of one another.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-06.html">&larr; Ch 6</a>
+      <a class="btn" href="../03-part-iii-solid-principles.html">Part III Hub</a>
+      <a class="btn btn-primary" href="ch-08.html">Next: Ch 8 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

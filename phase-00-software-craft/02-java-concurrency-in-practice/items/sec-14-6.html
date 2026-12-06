@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>14.6: AQS in Java.util.concurrent Synchronizer Classes — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../14-building-custom-synchronizers.html">Ch 14</a>
+        <span>/</span>
+        <strong>14.6</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=208" target="_blank" rel="noopener">Open PDF (p. 208)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-14-6">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 14: Building Custom Synchronizers &middot; Concept 66 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-14-6" class="item-card">
+      <div class="item-header">
+        <h3>14.6: AQS in Java.util.concurrent Synchronizer Classes</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=208" target="_blank" rel="noopener">PDF p. 208</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Studying how production <code>java.util.concurrent</code> classes encode their state inside AQS's single <code>int state</code> reveals the real-world idioms—CAS loops, volatile-state piggybacking, and bit-packing—that let one minimal framework power exclusive locks, counting semaphores, latches, futures, and read-write locks alike.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of AQS's single 32-bit <code>int state</code> like a compact dashboard meter used differently by four vehicles: <code>ReentrantLock</code> uses it as a reentrancy clicker (0 = unlocked, 1+ = hold depth); <code>Semaphore</code> and <code>CountDownLatch</code> use it as a countdown/permit display; <code>FutureTask</code> uses it as a 3-way traffic light (running / ran / cancelled); and <code>ReentrantReadWriteLock</code> splits the 32-bit meter in half—16 bits for the writer's hold count and 16 bits for the reader count!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>ReentrantLock</code> (Listing 14.15):</strong> Uses exclusive AQS mode; <code>state</code> = hold count (0 if unheld). Tracks <code>owner</code> thread, reading it only after <code>getState()</code> and writing it before <code>setState()</code> to piggyback on AQS's volatile state semantics. <code>newCondition()</code> returns an AQS <code>ConditionObject</code>.</li>
+            <li><strong><code>Semaphore</code> &amp; <code>CountDownLatch</code> (Listing 14.16):</strong> Use shared mode. <code>Semaphore.tryAcquireShared</code> loops reading <code>available = getState()</code>, computing <code>remaining = available - acquires</code>, and returning <code>remaining</code> if <code>&lt; 0</code> or <code>compareAndSetState(available, remaining)</code> succeeds. <code>CountDownLatch</code> starts at count <code>N</code>; <code>countDown</code> calls <code>releaseShared</code>, unblocking <code>await</code>ers when count reaches 0.</li>
+            <li><strong><code>FutureTask</code>:</strong> Stores task lifecycle (running, completed, cancelled) in AQS <code>state</code>, plus computation <code>result</code>/<code>exception</code> and running-thread reference (for cancellation interruption).</li>
+            <li><strong><code>ReentrantReadWriteLock</code>:</strong> Uses one AQS subclass splitting the 32-bit <code>state</code> into 16 bits for write-lock count (exclusive) and 16 bits for read-lock count (shared). When the lock frees, if the queue head wants write access it gets it; if the queue head wants read access, all queued readers up to the first writer are admitted.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Non-atomic check-then-set in Semaphore's tryAcquireShared
+protected int tryAcquireShared(int acquires) {
+    int available = getState();
+    int remaining = available - acquires;
+    if (remaining &gt;= 0)
+        setState(remaining); // RACE! Overwrites concurrent acquire/release!
+    return remaining;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// CAS retry loop in Semaphore (Listing 14.16)
+protected int tryAcquireShared(int acquires) {
+    while (true) {
+        int available = getState();
+        int remaining = available - acquires;
+        if (remaining &lt; 0 || compareAndSetState(available, remaining))
+            return remaining;
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Packing both read and write counts into one 32-bit AQS <code>state</code> caps each count at 65,535 (16 bits), and sharing one FIFO AQS queue means <code>ReentrantReadWriteLock</code> cannot offer strict reader-preference or writer-preference policies (though fair mode prevents starvation of both).</li>
+            <li><strong>When NOT to use:</strong> Piggybacking extra non-volatile fields (like <code>ReentrantLock.owner</code> or <code>FutureTask.result</code>) on AQS's volatile <code>state</code> is extremely fragile—do not do it casually unless you prove happens-before ordering for every read/write path.</li>
+            <li><strong>How it breaks:</strong> Using <code>setState(...)</code> instead of <code>compareAndSetState(...)</code> when multiple threads can contend on state updates (e.g., <code>Semaphore</code> acquire/release or unheld <code>ReentrantLock</code> acquisition) causes lost updates and broken mutual exclusion.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>How does <code>ReentrantLock.tryAcquire</code> (Listing 14.15) handle both uncontended initial acquisition and reentrant acquisition without using a separate lock to protect the <code>owner</code> field?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              When <code>getState() == 0</code>, it uses <code>compareAndSetState(0, 1)</code>; only the single thread winning the CAS sets <code>owner = Thread.currentThread()</code>. When <code>getState() != 0</code>, it checks <code>current == owner</code>; only the already-owning thread can match <code>owner</code> (and it updates <code>setState(c + 1)</code> without CAS since no other thread can hold the lock). Reads/writes of <code>owner</code> piggyback on the volatile semantics of <code>getState</code>/<code>setState</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does <code>ReentrantReadWriteLock</code> represent both read and write lock state inside AQS's single <code>int state</code>, and why doesn't it provide a strict writer-preference toggle?</summary>
+            <div class="qa-answer">
+              It splits the 32-bit <code>int</code> into 16 bits for the write-lock hold count (exclusive methods) and 16 bits for the read-lock hold count (shared methods). Because AQS uses a single FIFO wait queue rather than separate reader and writer queues, it cannot implement arbitrary reader-preference or writer-preference policies.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>Semaphore.tryAcquireShared(int acquires)</code>, why does <code>if (remaining &lt; 0 || compareAndSetState(available, remaining)) return remaining;</code> return immediately when <code>remaining &lt; 0</code> without calling CAS?</summary>
+            <div class="qa-answer">
+              When <code>remaining &lt; 0</code>, there aren't enough permits available, so acquisition fails without modifying the permit count; returning the negative <code>remaining</code> value tells AQS to fail/block the thread.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-14-5.html">&larr; Section 14.5</a>
+      <a class="btn" href="../14-building-custom-synchronizers.html">Ch 14 Hub</a>
+      <a class="btn btn-primary" href="sec-15-1.html">Next: Section 15.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

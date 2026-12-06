@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>8.1: Implicit Couplings Between Tasks and Execution Policies — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../08-applying-thread-pools.html">Ch 8</a>
+        <span>/</span>
+        <strong>8.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=120" target="_blank" rel="noopener">Open PDF (p. 120)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-8-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Applying Thread Pools &middot; Concept 33 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-8-1" class="item-card">
+      <div class="item-header">
+        <h3>8.1: Implicit Couplings Between Tasks and Execution Policies</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=120" target="_blank" rel="noopener">PDF p. 120</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Although <code>Executor</code> aims to decouple task submission from execution policy, not every task works safely under every pool configuration. If tasks wait on subtasks queued to the same bounded pool (<code>ThreadDeadlock</code>, Listing 8.1), rely on single-threaded confinement, store cross-task state in <code>ThreadLocal</code>, or mix long blocking tasks with latency-sensitive short tasks, changing the pool breaks liveness, safety, or responsiveness.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an emergency room with 4 doctors (a bounded pool) and a waiting room (work queue). If Doctor #1 examines a patient, puts a lab-order ticket in the waiting room for another doctor to run, and refuses to leave the exam room until that lab ticket comes back—while Doctors #2, #3, and #4 do the exact same thing—all 4 exam rooms are occupied by waiting doctors and nobody is left to pick up the lab tickets in the queue. That is <strong>thread starvation deadlock</strong>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Submit only <strong>independent</strong> tasks to bounded thread pools; if a task submits dependent subtasks and blocks waiting for their <code>Future.get()</code> (or coordinates with peers via a <code>CyclicBarrier</code>), either use an unbounded pool (<code>newCachedThreadPool</code>) or a bounded pool with <code>SynchronousQueue</code> and <code>CallerRunsPolicy</code>, or split parent/child tasks across distinct pools.</li>
+            <li>Recognize implicit resource bounds: if each task holds one JDBC connection from a 10-connection pool, the effective concurrency is capped at 10 regardless of thread pool size.</li>
+            <li>Never rely on <code>ThreadLocal</code> in pool threads to pass state <em>across</em> tasks (workers are reaped, replaced, or reused arbitrarily); use <code>ThreadLocal</code> only when the value's lifetime is bounded to a single task.</li>
+            <li>Mitigate pool clogging from long-running tasks by using timed waits (<code>join</code>, <code>await</code>, <code>poll</code>) or isolating long-running and short-running tasks in separate pools; document any single-threaded confinement requirements explicitly.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// ThreadDeadlock (Listing 8.1): parent task waits for
+// subtasks queued behind it in the same single-thread executor!
+ExecutorService exec = Executors.newSingleThreadExecutor();
+Future&lt;String&gt; header = exec.submit(new LoadFileTask("header.html"));
+Future&lt;String&gt; footer = exec.submit(new LoadFileTask("footer.html"));
+String page = renderBody();
+return header.get() + page + footer.get(); // deadlocks!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Isolate dependent stages in separate pools (or use
+// non-blocking composition / unbounded pool for leaf subtasks)
+ExecutorService pageExec = Executors.newFixedThreadPool(8);
+ExecutorService ioExec = Executors.newCachedThreadPool();
+Future&lt;String&gt; header = ioExec.submit(new LoadFileTask("header.html"));
+Future&lt;String&gt; footer = ioExec.submit(new LoadFileTask("footer.html"));
+String page = renderBody();
+return header.get() + page + footer.get();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Maintaining separate thread pools per task class (e.g., short vs. long, parent vs. leaf) prevents starvation and clogging, at the cost of slightly more threads and configuration to tune.</li>
+            <li><strong>When NOT to use a bounded pool:</strong> When tasks coordinate via barriers or recursively submit subtasks and block on <code>Future.get()</code> within the same pool—any pool smaller than the active dependency fan-in deadlocks deterministically under load.</li>
+            <li><strong>How it breaks:</strong> Swapping a <code>newSingleThreadExecutor</code> for a multi-thread pool silently breaks thread-safety for tasks that omitted synchronization by assuming sequential execution; conversely, shrinking an unbounded pool to a fixed pool turns working dependent tasks into a production deadlock.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Name the four categories of tasks from Section 8.1 that have implicit couplings to execution policy, and explain why <code>ThreadLocal</code> is unsafe for sharing state across tasks in a thread pool.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              The four categories are: (1) <strong>Dependent tasks</strong> (risk thread starvation deadlock in bounded pools); (2) <strong>Tasks exploiting thread confinement</strong> (require single-threaded sequential execution); (3) <strong>Response-time-sensitive tasks</strong> (degrade when mixed with long-running tasks in small pools); (4) <strong>Tasks using <code>ThreadLocal</code></strong>. <code>ThreadLocal</code> is unsafe across tasks because pools freely reuse worker threads across unrelated callers, reap idle threads, and replace threads that die on uncaught exceptions—so values neither stay isolated per caller nor survive reliably across tasks.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A 4-thread pool runs 4 parent tasks concurrently. Each parent submits 2 child tasks to the same pool and calls <code>childFuture.get()</code>, while 20 other parent tasks wait in the queue. What happens?</summary>
+            <div class="qa-answer">
+              <strong>Thread starvation deadlock.</strong> All 4 worker threads are blocked inside <code>childFuture.get()</code> waiting for child tasks sitting behind 20 queued requests in the FIFO work queue, so no thread is ever freed to run the children.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A service configures a 100-thread pool, but every task holds a connection from a 10-connection JDBC pool for 90% of its runtime. Why does throughput plateau at 10 concurrent tasks?</summary>
+            <div class="qa-answer">
+              Scarcity of a pooled downstream resource creates an implicit pool bound: up to 90 threads simply block waiting for a JDBC connection, making the effective pool size 10 while wasting 90 threads' worth of stack memory.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-7-4.html">&larr; Section 7.4</a>
+      <a class="btn" href="../08-applying-thread-pools.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="sec-8-2.html">Next: Section 8.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

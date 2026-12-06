@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>14.5: AbstractQueuedSynchronizer — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../14-building-custom-synchronizers.html">Ch 14</a>
+        <span>/</span>
+        <strong>14.5</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=206" target="_blank" rel="noopener">Open PDF (p. 206)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-14-5">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 14: Building Custom Synchronizers &middot; Concept 65 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-14-5" class="item-card">
+      <div class="item-header">
+        <h3>14.5: AbstractQueuedSynchronizer</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=206" target="_blank" rel="noopener">PDF p. 206</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Writing a lock-free wait queue with cancellation, timeouts, interruption, fairness, and condition variables from scratch is extraordinarily subtle and bug-prone. <code>AbstractQueuedSynchronizer</code> (AQS) encapsulates all wait-queue mechanics around a single <code>volatile int</code> state manipulated via <code>getState</code>, <code>setState</code>, and <code>compareAndSetState</code>, asking subclasses only to define the domain-specific <code>tryAcquire*</code>/<code>tryRelease*</code> transitions.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>AQS is like a standardized DMV waiting room with an electronic scoreboard (the <code>int state</code>) and a ticket-queue kiosk. As a synchronizer author, you don't build the waiting chairs, call-up screens, or timeout alarms—you only write two tiny rules on a card: "Looking at the scoreboard number, can this visitor pass right now (<code>tryAcquire</code>)?" and "When a visitor leaves, update the scoreboard and tell the kiosk whether someone in the waiting room might now pass (<code>tryRelease</code>)."</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>State management:</strong> AQS holds one <code>int</code> accessed via protected <code>getState()</code>, <code>setState(int)</code>, and <code>compareAndSetState(expect, update)</code>, all carrying <code>volatile</code> memory semantics.</li>
+            <li><strong>Acquire &amp; release template methods (Listing 14.13):</strong> Blocking <code>acquire</code> loops calling <code>tryAcquire</code>; on failure it enqueues and parks the thread. Non-blocking <code>release</code> calls <code>tryRelease</code> and unblocks queued threads if <code>tryRelease</code> returns <code>true</code> (AQS's explicit <em>exit protocol</em>).</li>
+            <li><strong>Exclusive vs. shared hooks:</strong> Exclusive synchronizers implement <code>tryAcquire</code>, <code>tryRelease</code>, and <code>isHeldExclusively</code>. Shared synchronizers implement <code>tryAcquireShared</code> (returns <code>&lt; 0</code> on failure, <code>0</code> if acquired with no more shared acquires possible, <code>&gt; 0</code> if acquired and subsequent shared acquires may also succeed) and <code>tryReleaseShared</code> (returns <code>true</code> if waiting threads may be unblocked).</li>
+            <li><strong>Delegate, never subclass publicly (<code>OneShotLatch</code>, Listing 14.14):</strong> Always wrap a <code>private final Sync extends AbstractQueuedSynchronizer</code> inner class so callers cannot invoke AQS's public acquire/release methods directly.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Publicly extending AQS exposes dangerous raw AQS methods to callers
+public class OneShotLatch extends AbstractQueuedSynchronizer {
+    // Callers can accidentally call release(99) or acquireInterruptibly(1)!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Private inner Sync delegates cleanly (Listing 14.14)
+@ThreadSafe
+public class OneShotLatch {
+    private final Sync sync = new Sync();
+    public void signal() { sync.releaseShared(0); }
+    public void await() throws InterruptedException {
+        sync.acquireSharedInterruptibly(0);
+    }
+    private class Sync extends AbstractQueuedSynchronizer {
+        protected int tryAcquireShared(int ignored) {
+            return (getState() == 1) ? 1 : -1;
+        }
+        protected boolean tryReleaseShared(int ignored) {
+            setState(1);
+            return true;
+        }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> AQS gives you single-point blocking, cancellation, timed waits, and <code>ConditionObject</code> out of the box, but restricts primary atomic state to a single 32-bit <code>int</code> (or 64-bit <code>long</code> in <code>AbstractQueuedLongSynchronizer</code>).</li>
+            <li><strong>When NOT to use:</strong> If an existing <code>java.util.concurrent</code> synchronizer already solves your problem, or if your state transitions don't map cleanly to acquire/release on a single atomic state word.</li>
+            <li><strong>How it breaks:</strong> Returning <code>false</code> from <code>tryRelease</code> / <code>tryReleaseShared</code> when threads could actually proceed causes silent missed unblocks (AQS relies on the return value as an exit protocol). Directly extending AQS publicly breaks encapsulation.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>What do the three return-value ranges of AQS's <code>tryAcquireShared(int arg)</code> mean: negative, zero, and positive?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              A <strong>negative</strong> value means acquisition failed (the thread must block/fail). <strong>Zero</strong> means acquisition succeeded for this thread, but no further shared acquisitions can succeed right now (do not propagate wakeup). A <strong>positive</strong> value means acquisition succeeded and subsequent shared acquisitions might also succeed (AQS propagates wakeup to queued shared waiters).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>OneShotLatch</code>, why does <code>tryReleaseShared</code> call <code>setState(1)</code> unconditionally without a CAS loop, and why is that safe here?</summary>
+            <div class="qa-answer">
+              Because <code>OneShotLatch</code> only ever transitions one way from <code>0</code> (closed) to <code>1</code> (open) and never closes or decrements; <code>setState(1)</code> writes a <code>volatile</code>-semantic state variable, and returning <code>true</code> tells AQS to wake all waiting threads, which then re-check <code>getState() == 1</code> and pass.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: None of the synchronizers in <code>java.util.concurrent</code> extend <code>AbstractQueuedSynchronizer</code> directly. Why do they all use a private inner subclass instead?</summary>
+            <div class="qa-answer">
+              Extending AQS publicly would pollute the synchronizer's public API with AQS's raw <code>acquire</code>/<code>release</code>/<code>acquireShared</code> methods, allowing callers to misuse them or bypass the synchronizer's intended contract (e.g., calling <code>releaseShared</code> on an exclusive lock).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-14-4.html">&larr; Section 14.4</a>
+      <a class="btn" href="../14-building-custom-synchronizers.html">Ch 14 Hub</a>
+      <a class="btn btn-primary" href="sec-14-6.html">Next: Section 14.6 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

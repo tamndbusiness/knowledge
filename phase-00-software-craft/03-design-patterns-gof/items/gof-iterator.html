@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Iterator — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Iterator</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=277" target="_blank" rel="noopener">Open PDF (p. 277)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-iterator">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 28 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-iterator" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Iterator</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=277" target="_blank" rel="noopener">PDF p. 277</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Cursor):</strong> Provide a way to access the elements of an aggregate object sequentially without exposing its underlying representation. Putting traversal state inside the collection itself bloats its API, prevents multiple simultaneous traversals on the same collection, and couples clients to concrete storage details (array vs. linked list vs. skip list).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine a bookshelf (Aggregate) and a bookmark (<code>Iterator</code>). If the bookshelf itself tried to remember "what book am I currently reading?", two readers couldn't read from the same shelf at different paces, and every shelf design (rotating rack vs. flat stack) would require a different reading technique. Giving each reader their own bookmark—obtained via a standard "hand me a bookmark" slot (<code>iterator()</code>)—lets multiple readers traverse the shelf independently at their own pace without knowing how the shelf stores books internally.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Iterator</code> (access/traversal interface), <code>ConcreteIterator</code> (tracks current position), <code>Aggregate</code> (declares factory method <code>createIterator()</code>), and <code>ConcreteAggregate</code> (returns its matching iterator).</li>
+            <li><strong>External vs. Internal iterators:</strong> An <em>external</em> (active) iterator lets the client drive stepping (<code>hasNext()</code> / <code>next()</code>), making parallel comparisons of two collections easy. An <em>internal</em> (passive) iterator lets the aggregate control the loop and apply a callback (<code>forEach</code> / <code>Stream</code>).</li>
+            <li><strong>Robust iteration under mutation:</strong> Modifying a collection mid-traversal risks skipping or duplicating elements. Options: snapshot-copy (expensive, e.g., <code>CopyOnWriteArrayList</code>), registered observer adjustment (robust iterator), or fail-fast detection (<code>modCount</code> throwing <code>ConcurrentModificationException</code>).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.lang.Iterable&lt;E&gt;</code> is GoF's <code>Aggregate</code> (<code>iterator()</code> is the <strong>Factory Method</strong>), <code>java.util.Iterator&lt;E&gt;</code> is the external iterator powering Java's <code>for (E item : collection)</code> loop, <code>ListIterator&lt;E&gt;</code> adds bidirectional stepping, and <code>Iterable.forEach</code> / <code>Stream</code> provide internal iteration.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Exposes internal array/index representation &amp; breaks on LinkedList/Set
+void printAll(CustomArrayBag bag) {
+  for (int i = 0; i &lt; bag.internalCount(); i++) {
+    System.out.println(bag.rawArray()[i]);
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class RingBuffer&lt;T&gt; implements Iterable&lt;T&gt; {
+  private final Object[] items;
+  private int size, head, modCount;
+  // ... constructor, add(), etc.
+
+  @Override public Iterator&lt;T&gt; iterator() {
+    return new Iterator&lt;&gt;() {
+      private int visited = 0;
+      private final int expectedModCount = modCount;
+
+      @Override public boolean hasNext() { return visited &lt; size; }
+
+      @Override @SuppressWarnings("unchecked")
+      public T next() {
+        if (modCount != expectedModCount) throw new ConcurrentModificationException();
+        if (!hasNext()) throw new NoSuchElementException();
+        T val = (T) items[(head + visited) % items.length];
+        visited++;
+        return val;
+      }
+    };
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Polymorphic allocation cost:</strong> Creating a heap-allocated iterator per loop adds a small allocation (mitigated by JVM escape analysis, though still noticeable in ultra-hot primitive loops).</li>
+            <li><strong>Structural modification bug:</strong> Removing an element directly from a <code>List</code> inside a <code>for-each</code> loop triggers <code>ConcurrentModificationException</code> (fail-fast) or silently skips elements in naive custom iterators—use <code>iterator.remove()</code> or <code>removeIf(...)</code>.</li>
+            <li><strong>Tree / Composite complexity:</strong> External iterators over deep recursive Composites must maintain an explicit stack of child iterators (or use a <code>NullIterator</code> whose <code>hasNext()</code> is always <code>false</code> for leaves); internal recursion is far simpler when parallel stepping isn't needed.</li>
+            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (<code>iterator()</code>), <strong>Composite</strong> (tree traversal), <strong>Memento</strong> (cursor storing opaque iteration state).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why is comparing two arbitrary collections for element-by-element equality easy with an external <code>Iterator</code> but awkward with an internal <code>forEach(Consumer)</code> iterator?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              With external iterators, the client controls both loops simultaneously: fetch <code>itA = a.iterator()</code> and <code>itB = b.iterator()</code>, and inside a single <code>while (itA.hasNext() &amp;&amp; itB.hasNext())</code> compare <code>Objects.equals(itA.next(), itB.next())</code>, returning early on mismatch. Internal iterators invert control and trap each collection inside its own callback, making lockstep advancement impossible without threads or buffering.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What is a GoF <code>NullIterator</code>, and where does it simplify code?</summary>
+            <div class="qa-answer">
+              A degenerate iterator whose <code>hasNext()</code> / <code>isDone()</code> always indicates completion (empty). Returning <code>Collections.emptyIterator()</code> from leaf nodes in a <strong>Composite</strong> lets traversal algorithms ask every node for its child iterator uniformly without null checks or <code>instanceof</code> leaf branches.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Compare GoF's "robust iterator" with Java's standard <code>ArrayList</code> iterator when an item is removed mid-iteration.</summary>
+            <div class="qa-answer">
+              GoF's robust iterator registers with the aggregate so insertions/deletions adjust active cursors without copying. Java's <code>ArrayList</code> uses a cheaper <em>fail-fast</em> cursor (checking <code>modCount</code> and throwing <code>ConcurrentModificationException</code> on external mutation, while permitting mutation solely through <code>it.remove()</code>); for lock-free robust snapshots, Java offers <code>CopyOnWriteArrayList</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-interpreter.html">&larr; Interpreter</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-mediator.html">Next: Mediator &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

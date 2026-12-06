@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>9.3: Long-running GUI Tasks — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../09-gui-and-single-threaded-subsystems.html">Ch 9</a>
+        <span>/</span>
+        <strong>9.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=137" target="_blank" rel="noopener">Open PDF (p. 137)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-9-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: Single-Threaded Subsystems &amp; Event Loops &middot; Concept 40 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-9-3" class="item-card">
+      <div class="item-header">
+        <h3>9.3: Long-running GUI Tasks</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=137" target="_blank" rel="noopener">PDF p. 137</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Long-running work (network RPCs, filesystem scans, compilation, heavy parsing) cannot run on the event loop without freezing responsiveness. Yet simply firing work to a background pool (<code>Executors.newCachedThreadPool()</code>) creates a three-way coordination problem: updating UI/loop state before start, returning results/errors back onto the event loop safely ("thread hopping"), and supporting user-driven cancellation and progress updates without race conditions.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Running a long job from an event loop is a relay race between the front-desk receptionist (event loop) and a back-office specialist (background thread): (1) the receptionist puts up a "Working..." sign, disables the Start button, and hands the baton to the specialist; (2) the specialist does the slow heavy lifting in the back room—occasionally sliding progress notes under the reception door (<code>setProgress</code> &rarr; <code>onProgress</code> on EDT) and checking whether the receptionist rang the cancellation bell (<code>Future.cancel(true)</code>); (3) when done, the specialist drops the finished packet in the reception inbox (<code>FutureTask.done()</code> &rarr; <code>GuiExecutor</code> &rarr; <code>onCompletion</code> on EDT) so the receptionist updates the screen cleanly.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Offload blocking or CPU-heavy work from the event handler to a background <code>ExecutorService</code> (e.g., cached or dedicated worker pool; never block a Netty/UI event loop).</li>
+            <li>Use "thread hopping" for lifecycle feedback: disable controls on the event thread, run computation in the background thread, and hop back onto the event thread in <code>finally</code> (via <code>GuiExecutor.instance().execute(...)</code>) to re-enable controls and render results or errors.</li>
+            <li>Support cancellation by storing the <code>Future&lt;?&gt;</code> handle confined to the event thread (<code>runningTask</code>, Listing 9.6) and calling <code>runningTask.cancel(true)</code> from the cancel handler while the background task polls <code>isInterrupted()</code> / <code>isCancelled()</code>.</li>
+            <li>Encapsulate this boilerplate using a <code>FutureTask</code>-based abstraction like <code>BackgroundTask&lt;V&gt;</code> (Listing 9.7) or JDK's <code>SwingWorker</code> (or modern <code>CompletableFuture.supplyAsync(..., bgPool).thenAcceptAsync(..., eventLoopExecutor)</code>): override <code>done()</code> to dispatch <code>onCompletion(value, thrown, cancelled)</code> onto the event thread, and dispatch <code>setProgress(...)</code> via <code>GuiExecutor</code> to <code>onProgress(...)</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Blocking inside event handler OR nested callback spaghetti
+// with no cancellation handle or finally UI restoration
+button.addActionListener(e -&gt; {
+  button.setEnabled(false);
+  String res = remoteApi.fetchBlocking(); // FREEZES EVENT LOOP!
+  label.setText(res);
+  button.setEnabled(true);
+});</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// FutureTask / BackgroundTask / CompletableFuture thread-hopping
+// Background work on bgExec; completion &amp; UI cleanup on GuiExecutor
+CompletableFuture
+  .supplyAsync(() -&gt; remoteApi.fetchBlocking(), backgroundExec)
+  .whenCompleteAsync((res, err) -&gt; {
+    button.setEnabled(true);
+    label.setText(err == null ? res : "Failed: " + err.getMessage());
+  }, GuiExecutor.instance());</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Thread-hopping splits one logical flow across three asynchronous phases (pre-UI &rarr; background &rarr; post-UI), making stack traces fragmented and requiring explicit <code>Future</code>/state confinement on the event thread.</li>
+            <li><strong>When NOT to use an unbounded cached pool blindly:</strong> Goetz notes GUI apps rarely spawn huge numbers of user-triggered long tasks so <code>newCachedThreadPool</code> works well there; in server event loops (like Netty) handling thousands of clients, use a <em>bounded</em> background pool with backpressure instead.</li>
+            <li><strong>How it breaks:</strong> Notice in Listing 9.6 that <code>runningTask</code> is thread-confined to the event thread—so only event-thread listeners may read or mutate it; also, failing to put the post-task UI restoration inside <code>finally</code> (or <code>done()</code>) leaves buttons permanently disabled if the background task throws an exception or is cancelled.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>BackgroundTask</code> (Listing 9.7) and <code>SwingWorker</code>, how does <code>done()</code> know whether the background <code>compute()</code> succeeded, threw an exception, or was cancelled, and on which thread does <code>onCompletion</code> execute?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Inside <code>FutureTask.done()</code>, <code>BackgroundTask</code> schedules a task onto <code>GuiExecutor</code> (so <code>onCompletion</code> always runs on the <strong>event thread</strong>). That task calls <code>get()</code>—which returns immediately because <code>done()</code> runs after completion: normal return yields <code>value</code>, <code>ExecutionException</code> yields <code>thrown = e.getCause()</code>, and <code>CancellationException</code> sets <code>cancelled = true</code>—and then passes all three to <code>onCompletion(value, thrown, cancelled)</code> in <code>finally</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Look closely at Listing 9.8 in the book: why does <code>backgroundExec.execute(task)</code> appear at the bottom while <code>listener.task = new BackgroundTask&lt;Void&gt;() { ... }</code> was created inside <code>actionPerformed</code>? And why is <code>cancelButton.removeActionListener(listener)</code> safe inside <code>onCompletion</code>?</summary>
+            <div class="qa-answer">
+              <code>onCompletion</code> runs on the event thread via <code>GuiExecutor</code>, so mutating Swing components like <code>cancelButton.removeActionListener(listener)</code> and <code>label.setText("done")</code> is safely confined to the event thread. (Note: Listing 9.8 also had a famous book typo executing parameter <code>task</code> instead of <code>listener.task</code>—always execute the <code>BackgroundTask</code> you constructed!)
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In Listing 9.6, why does <code>runningTask</code> require <em>zero</em> synchronization even though it is accessed by both <code>startButton</code> and <code>cancelButton</code> listeners?</summary>
+            <div class="qa-answer">
+              Both action listeners are invoked exclusively on the event dispatch thread, so <code>runningTask</code> is thread-confined to the event thread.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-9-2.html">&larr; Section 9.2</a>
+      <a class="btn" href="../09-gui-and-single-threaded-subsystems.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="sec-9-4.html">Next: Section 9.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

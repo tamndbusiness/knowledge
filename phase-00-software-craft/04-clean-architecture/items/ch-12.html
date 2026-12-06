@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 12: Components — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../04-part-iv-component-principles.html">Part IV</a>
+        <span>/</span>
+        <strong>Ch 12</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=110" target="_blank" rel="noopener">Open PDF (p. 110)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch12">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part IV: Component Principles &middot; Chapter 12 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch12" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 12: Components</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=110" target="_blank" rel="noopener">PDF p. 110</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>A component is the <strong>unit of deployment</strong>—the smallest entity that can be deployed as part of a system (<code>.jar</code> files in Java, <code>.gem</code> files in Ruby, <code>.dll</code>s in .NET). Before relocatable binaries and linkers, programmers had to hard-code physical memory origin addresses (like <code>*200</code> on the PDP-8), concatenate library source decks onto every program, or manually split programs around fixed library addresses. Components exist so parts of a system can be compiled, linked, and deployed independently—and therefore developed independently by separate teams.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of early non-relocatable software like pouring concrete rooms directly into a single foundation: if the kitchen grows, you have to jackhammer the living room out of the way. Relocatability turned rooms into modular shipping containers with standardized hooks. First came <em>linking loaders</em> (which resolved names at load time, until slow magnetic tapes made startup take an hour), then separate offline <em>linkers</em> plus fast loaders (which still choked on multi-hour builds under Murphy's law of program size), and finally Moore's law made hardware fast enough in the mid-1990s to bring back runtime linking. Today, dropping a mod <code>.jar</code> into a plugins folder or a DLL into an IDE is effortless—component plugin architecture is the casual default.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Relocatability &amp; External Metadata:</strong> Compilers emit position-independent/relocatable binaries annotated with external references (calls) and external definitions (exports), allowing a loader or linker to place modules anywhere in memory and wire them together.</li>
+            <li><strong>Granule of Deployment:</strong> Whether components are linked into one executable, bundled into a <code>.war</code> archive, or loaded dynamically at runtime as separate <code>.jar</code> plugins, well-designed components always preserve <em>independent deployability</em>.</li>
+            <li><strong>Dynamic Linking at Load/Run Time:</strong> Because modern CPUs, disks, and RAM caches resolve symbols in milliseconds, Java applications can keep core logic in one JAR and dynamically discover extension JARs at startup via interfaces and <code>ServiceLoader</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// One monolithic build where core code hard-wires
+// every concrete plugin, forcing full rebuilds on changes
+package com.app.billing;
+
+import com.app.plugins.StripeGateway;
+import com.app.plugins.PayPalGateway;
+
+public class CheckoutService {
+  public void pay(String provider, long cents) {
+    if ("stripe".equals(provider)) {
+      new StripeGateway().charge(cents);
+    } else if ("paypal".equals(provider)) {
+      new PayPalGateway().charge(cents);
+    }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// billing-api.jar owns the interface; plugin JARs
+// register implementations via ServiceLoader and deploy alone
+package com.app.billing;
+
+import java.util.ServiceLoader;
+
+public interface PaymentGateway {
+  String providerId();
+  void charge(long cents);
+}
+
+public class CheckoutService {
+  public void pay(String provider, long cents) {
+    ServiceLoader.load(PaymentGateway.class).stream()
+        .map(ServiceLoader.Provider::get)
+        .filter(g -&gt; g.providerId().equals(provider))
+        .findFirst()
+        .orElseThrow()
+        .charge(cents);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Splitting a codebase into many deployable JARs introduces build-graph, versioning, and classpath/module-path coordination overhead compared to a single compilation unit.</li>
+            <li><strong>When NOT to over-split:</strong> When modules always change and ship in lockstep within a tiny team, creating dozens of separately versioned artifacts adds ceremony without real deployment independence.</li>
+            <li><strong>How it breaks:</strong> Packaging classes into separate JARs while keeping bidirectional or concrete source-code imports between them yields "fake components"—you get multi-JAR ceremony but still have to recompile and redeploy everything together, just like the 1980s static-linker bottleneck.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at the notes, explain why dynamic linking at load time died in the late 1960s and why it returned in the mid-1990s as <code>.jar</code> files and DLL plugins.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              In the late 1960s/1970s, linking loaders had to scan dozens or hundreds of binary libraries over slow magnetic tapes and disks, pushing load times past an hour; separating an offline linker from a fast relocating loader solved load time but still hit hour-long compile-link bottlenecks under Murphy's law ("programs grow to fill available compile and link time"). By the mid-1990s, Moore's law made disks, RAM caching, and CPUs (1 MHz &rarr; 100 MHz) fast enough that link time shrank to seconds, making runtime/load-time linking of <code>.jar</code>s, DLLs, and plugins practical again.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your team packages a Java web app as a single fat <code>.war</code> file containing 6 internal Maven modules. A teammate argues that because everything ships in one <code>.war</code>, component boundaries don't matter. How does Martin refute this?</summary>
+            <div class="qa-answer">
+              Even when components are aggregated into a single <code>.war</code> or executable at the final step, well-designed components still retain the ability to be <strong>independently deployable and independently developable</strong>. Clean boundaries let teams build, test, and release their modules in isolation—and switch to dynamically loaded plugin JARs later if needed.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You want third-party vendors to add custom report exporters to your Java CLI without recompiling or redistributing your core JAR. Which historical mechanism from Ch 12 enables this?</summary>
+            <div class="qa-answer">
+              A <strong>component plugin architecture</strong> using dynamically linked relocatable binaries (<code>.jar</code> files on the classpath/plugin directory) discovered at load time via a shared interface and <code>ServiceLoader</code>—the exact same mechanism behind Minecraft JAR mods or Visual Studio DLL plugins.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-11.html">&larr; Ch 11</a>
+      <a class="btn" href="../04-part-iv-component-principles.html">Part IV Hub</a>
+      <a class="btn btn-primary" href="ch-13.html">Next: Ch 13 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

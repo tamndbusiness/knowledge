@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4.1: Designing a Thread-safe Class — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../04-composing-objects.html">Ch 4</a>
+        <span>/</span>
+        <strong>4.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=53" target="_blank" rel="noopener">Open PDF (p. 53)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-4-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Composing Objects &middot; Concept 15 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-4-1" class="item-card">
+      <div class="item-header">
+        <h3>4.1: Designing a Thread-safe Class</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=53" target="_blank" rel="noopener">PDF p. 53</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Analyzing every raw memory access across an entire codebase does not scale. Encapsulation lets us prove a class is thread-safe locally by following three steps: (1) identify the variables forming its state, (2) identify the invariants and post-conditions constraining those variables, and (3) establish and document a synchronization policy that preserves them under concurrent access.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of designing a thread-safe class like designing an airlock: first inventory every gauge and valve inside (<em>state &amp; ownership</em>—e.g., a <code>HashMap</code> owns all its internal <code>Map.Entry</code> nodes too), write down the safety rules ("pressure stays &ge; 0", "door A &amp; door B never open together"—<em>invariants &amp; post-conditions</em>), and then write the operating manual saying which latch locks which valves (<em>synchronization policy</em>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Define state &amp; ownership:</strong> An object's logical state encompasses its fields plus any dependent objects it <em>owns</em> (e.g., <code>LinkedList</code> nodes, <code>HashMap</code> entries), excluding objects merely borrowed or stored on behalf of callers (like <code>HttpSession</code> attributes).</li>
+            <li><strong>Shrink the state space:</strong> Use <code>final</code> fields wherever possible so fewer states exist to analyze.</li>
+            <li><strong>Enforce invariants &amp; post-conditions:</strong> In <code>Counter</code>, invalid states (negative values) require encapsulating <code>value</code>; invalid transitions (<code>17 &rarr; 18</code>, overflow check at <code>Long.MAX_VALUE</code>) require making <code>increment()</code> atomic; multi-variable invariants (<code>lower &le; upper</code>) require holding one common lock across all participating variables.</li>
+            <li><strong>Handle state-dependent preconditions:</strong> Operations that cannot proceed when a precondition is false (e.g., taking from an empty queue) should wait using library synchronizers (<code>BlockingQueue</code>, <code>Semaphore</code>) rather than raw <code>wait</code>/<code>notify</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Exposed state + non-atomic post-condition check
+public class UnsafeCounter {
+    public long value = 0; // violates encapsulation; negative allowed!
+    public long increment() {
+        if (value == Long.MAX_VALUE) throw new IllegalStateException();
+        return ++value; // race + no synchronization policy
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public final class Counter {
+    @GuardedBy("this") private long value = 0;
+
+    public synchronized long getValue() {
+        return value;
+    }
+    public synchronized long increment() {
+        if (value == Long.MAX_VALUE)
+            throw new IllegalStateException("counter overflow");
+        return ++value;
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Strict encapsulation and single-lock policies simplify verification, whereas relaxing encapsulation for performance spreads synchronization burden across callers.</li>
+            <li><strong>When NOT to use:</strong> Do not hand-roll <code>wait</code>/<code>notify</code> for state-dependent preconditions when <code>BlockingQueue</code> or <code>Semaphore</code> already implements the waiting protocol safely.</li>
+            <li><strong>How it breaks:</strong> Updating one variable in a multi-variable invariant, releasing the lock, and then updating the second variable exposes an invalid intermediate state to other threads.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the three steps in the design process for a thread-safe class, and explain the difference between a <em>post-condition</em> (like <code>Counter.increment</code>) and a <em>state-dependent precondition</em>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Three steps: (1) identify the variables that form the object's state; (2) identify the invariants constraining those variables; (3) establish (and document) a synchronization policy for managing concurrent access. A <strong>post-condition</strong> constrains valid state transitions (e.g., if current count is 17, next state must be 18, requiring atomicity). A <strong>state-dependent precondition</strong> requires the object to be in a valid state before an operation can proceed (e.g., a queue must be nonempty before <code>take()</code>, allowing a thread to wait until another thread satisfies it).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You build a <code>HashMap</code> and store a mutable <code>Customer</code> object inside it. Which parts of the object graph does <code>HashMap</code> own as its logical state, and who owns <code>Customer</code>?</summary>
+            <div class="qa-answer">
+              <code>HashMap</code> owns its internal bucket array and <code>Map.Entry</code> objects—that is its logical state. The <code>Customer</code> object itself is <em>not</em> owned by <code>HashMap</code> (split ownership, like a servlet container storing <code>HttpSession</code> attributes); the application must ensure <code>Customer</code> is thread-safe, effectively immutable, or guarded by a lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When does a state variable <em>not</em> impose state-transition atomicity constraints like <code>Counter</code> does?</summary>
+            <div class="qa-answer">
+              When the new value does not depend on the previous value—for example, updating a variable holding the latest sensor temperature reading (though visibility and any multi-variable invariants still apply).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-3-5.html">&larr; Section 3.5</a>
+      <a class="btn" href="../04-composing-objects.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="sec-4-2.html">Next: Section 4.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

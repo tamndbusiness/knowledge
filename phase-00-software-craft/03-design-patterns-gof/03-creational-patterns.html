@@ -14,597 +14,62 @@
         <span>/</span>
         <a href="index.html">Design Patterns (GoF)</a>
         <span>/</span>
-        <strong>Ch 3 (Creational Patterns)</strong>
+        <strong>Ch 3 (5 Patterns)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="03-design-patterns-gof.pdf#page=101" target="_blank" rel="noopener">Open PDF (p. 101)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="gof-ch03">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="03-design-patterns-gof.pdf#page=101" target="_blank" rel="noopener">Open PDF (p. 101)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 3 · 5 Creational Patterns</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 3 &middot; 5 Patterns</span>
       <h1>Creational Patterns</h1>
       <p>Creational patterns abstract the instantiation process so systems stay independent of how objects are created, composed, and represented—shifting concrete class decisions from hard-coded <code>new</code> calls into subclass hooks or delegated factory objects.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="concepts">0 / 5 concepts completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Pattern</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to pattern">
-        <a href="#gof-abstract-factory">Abstract Factory</a>
-        <a href="#gof-builder">Builder</a>
-        <a href="#gof-factory-method">Factory Method</a>
-        <a href="#gof-prototype">Prototype</a>
-        <a href="#gof-singleton">Singleton</a>
-      </nav>
-    </div>
-
-    <!-- 1. ABSTRACT FACTORY -->
-    <article id="gof-abstract-factory" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Abstract Factory (Object Creational · Kit)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=107" target="_blank" rel="noopener">PDF p. 107</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Provide an interface for creating families of related or dependent objects without specifying their concrete classes. When a system must support multiple product families (such as Motif vs. Presentation Manager UI widgets, or standard vs. enchanted vs. bombed mazes), scattering <code>new MotifScrollBar()</code> or <code>new BombedWall()</code> across application logic hard-codes a single family and invites catastrophic mismatches where components from incompatible families are mixed together.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of furnishing a room from a single brand catalog—say, selecting either the <em>Nordic Oak Kit</em> or the <em>Industrial Steel Kit</em>. Your room-layout code only asks the catalog for a "chair," a "table," and a "lamp." Because every item comes from the same chosen kit, you never accidentally pair a sleek steel desk with a rustic log chair, and re-theming the entire room means swapping one catalog object at startup.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>AbstractFactory</code> (<code>MazeFactory</code> / <code>WidgetFactory</code>) declares creation methods for each abstract product; <code>ConcreteFactory</code> (<code>BombedMazeFactory</code>, <code>EnchantedMazeFactory</code>) implements them for one family; <code>AbstractProduct</code> (<code>Room</code>, <code>Wall</code>, <code>Door</code>) and <code>ConcreteProduct</code> define the product contracts and variants; <code>Client</code> (<code>MazeGame</code>) depends only on the abstract interfaces.</li>
-            <li><strong>Collaborations:</strong> Typically one concrete factory instance is configured at startup or runtime, and the client obtains every related product exclusively through that factory.</li>
-            <li><strong>Implementation &amp; JDK Examples:</strong> Concrete factories are commonly implemented via <em>Factory Methods</em> (one per product) or via <em>Prototypes</em> (a registry of prototypes cloned by key), and concrete factories are often Singletons. In the JDK: <code>javax.xml.parsers.DocumentBuilderFactory</code>, <code>javax.xml.transform.TransformerFactory</code>, and <code>java.sql.Connection</code> (producing vendor-matched <code>Statement</code>, <code>PreparedStatement</code>, and <code>DatabaseMetaData</code>).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Hard-coded concrete classes; impossible to swap
-// families without rewriting MazeGame
-public Maze createMaze(String theme) {
-  Maze maze = new Maze();
-  if ("bombed".equals(theme)) {
-    Room r1 = new RoomWithABomb(1);
-    r1.setSide(Direction.NORTH, new BombedWall());
-    maze.addRoom(r1);
-  } else {
-    Room r1 = new Room(1); // easy to mix wrong Wall!
-    r1.setSide(Direction.NORTH, new BombedWall());
-    maze.addRoom(r1);
-  }
-  return maze;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public interface MazeFactory {
-  Maze makeMaze();
-  Wall makeWall();
-  Room makeRoom(int n);
-  Door makeDoor(Room r1, Room r2);
-}
-
-public final class BombedMazeFactory implements MazeFactory {
-  public Maze makeMaze() { return new Maze(); }
-  public Wall makeWall() { return new BombedWall(); }
-  public Room makeRoom(int n) { return new RoomWithABomb(n); }
-  public Door makeDoor(Room r1, Room r2) { return new Door(r1, r2); }
-}
-
-// Client uses only AbstractFactory &amp; AbstractProduct
-public Maze createMaze(MazeFactory factory) {
-  Maze maze = factory.makeMaze();
-  Room r1 = factory.makeRoom(1);
-  Room r2 = factory.makeRoom(2);
-  Door door = factory.makeDoor(r1, r2);
-  r1.setSide(Direction.NORTH, factory.makeWall());
-  r1.setSide(Direction.EAST, door);
-  maze.addRoom(r1);
-  maze.addRoom(r2);
-  return maze;
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Isolates concrete classes from clients, makes swapping entire product families trivial (change the concrete factory in one place), and enforces consistency across dependent products.</li>
-            <li><strong>Major Liability — Adding New Product Kinds:</strong> The <code>AbstractFactory</code> interface fixes the set of product kinds. Adding a new product (e.g., <code>makeTrapDoor()</code>) forces changes to <code>AbstractFactory</code> and <em>every</em> concrete factory subclass.</li>
-            <li><strong>Parameterized Factory Trap:</strong> GoF notes an extensible alternative using one <code>make(ProductKey)</code> method, but in statically typed languages like Java this collapses return types to a common supertype or <code>Object</code>, forcing unsafe downcasts if clients need product-specific APIs.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, sketch a Java <code>UIFactory</code> for two look-and-feel families (<code>LightTheme</code> and <code>DarkTheme</code>) that each produce a consistent <code>Button</code> and <code>Checkbox</code>, and show how a <code>Dialog</code> class consumes it without referencing concrete widget classes.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Define interfaces <code>Button</code>, <code>Checkbox</code>, and <code>UIFactory</code> with <code>Button createButton();</code> and <code>Checkbox createCheckbox();</code>. Implement <code>LightUIFactory</code> (returning <code>LightButton</code>, <code>LightCheckbox</code>) and <code>DarkUIFactory</code> (returning <code>DarkButton</code>, <code>DarkCheckbox</code>). Inject <code>UIFactory</code> into <code>Dialog(UIFactory factory)</code> and build the dialog using only <code>factory.createButton()</code> and <code>factory.createCheckbox()</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Your team has 6 concrete <code>CloudInfraFactory</code> implementations (AWS, GCP, Azure, etc.). Product asks to add a brand-new <code>Queue</code> resource across all clouds, and next month a <code>Cache</code> resource. Why does Abstract Factory hurt here, and what GoF alternative helps if you must keep adding product kinds?</summary>
-            <div class="qa-answer">
-              Adding new <em>product kinds</em> breaks the <code>AbstractFactory</code> interface and forces updates across all 6 subclasses. GoF notes two options: implement factories with a <strong>Prototype-based catalog</strong> (<code>Map&lt;Key, Prototype&gt;</code>) or a parameterized creation method—trading compile-time type specificity for runtime extensibility—or re-evaluate whether a single factory per independent product (or Builder/DI container) fits better than a rigid multi-product interface.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A single <code>EnchantedMazeFactory</code> only needs one instance per running application, and you already have 12 subtle variations of maze styles differing only in a few component classes. Which two other GoF creational patterns pair naturally with Abstract Factory here?</summary>
-            <div class="qa-answer">
-              <strong>Singleton</strong> (one instance per product family) and <strong>Prototype</strong> (initializing a single <code>MazePrototypeFactory</code> with different prototype instances instead of writing 12 nearly identical <code>ConcreteFactory</code> subclasses).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 2. BUILDER -->
-    <article id="gof-builder" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Builder (Object Creational)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=117" target="_blank" rel="noopener">PDF p. 117</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Separate the construction of a complex object from its representation so that the same construction process can create different representations. When an algorithm (such as an RTF document parser or a maze generator) drives step-by-step assembly, coupling it to one concrete output format forces you to duplicate the parsing or assembly algorithm for every new output representation.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine an architect reading a blueprint step by step: "place foundation, frame four walls, install two windows, add roof." The architect is the <em>Director</em>. If you pair that same architect with a <em>WoodHouseBuilder</em>, you get a cabin; pair them with a <em>BrickHouseBuilder</em>, you get a townhouse; pair them with a <em>CostEstimatorBuilder</em>, you get an invoice without building a single physical wall (just like GoF's <code>CountingMazeBuilder</code>). The step-by-step process stays identical while the resulting representation varies completely.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Builder</code> (<code>TextConverter</code> / <code>MazeBuilder</code>) declares step-by-step creation operations; <code>ConcreteBuilder</code> (<code>ASCIIConverter</code>, <code>TeXConverter</code> / <code>StandardMazeBuilder</code>, <code>CountingMazeBuilder</code>) assembles parts, tracks internal representation, and exposes a retrieval method (<code>getMaze()</code>, <code>getText()</code>); <code>Director</code> (<code>RTFReader</code> / <code>MazeGame</code>) orchestrates the steps; <code>Product</code> is the final result.</li>
-            <li><strong>Collaborations:</strong> The client creates the <code>Director</code> and configures it with a <code>ConcreteBuilder</code>, the director drives the build steps sequentially, and the client retrieves the finished product from the builder.</li>
-            <li><strong>Implementation &amp; JDK Examples:</strong> Unlike Abstract Factory, GoF Builders typically need <em>no common abstract Product class</em> (an ASCII string, a UI widget, and an integer room count share no useful interface) and often provide empty default methods so concrete builders override only the steps they care about. In modern Java, the pattern also appears as Bloch's fluent <code>Builder</code> for immutable objects. JDK examples: <code>java.lang.StringBuilder</code>, <code>java.util.stream.Stream.Builder</code>, <code>java.net.http.HttpRequest.newBuilder()</code>, and <code>Locale.Builder</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Parsing logic tangled with a single output format
-public String convertRtfToPlainText(List&lt;Token&gt; tokens) {
-  StringBuilder out = new StringBuilder();
-  for (Token t : tokens) {
-    if (t.isText()) out.append(t.text());
-    // Want TeX or HTML? Must duplicate the loop!
-  }
-  return out.toString();
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public interface TextConverter {
-  default void convertCharacter(char c) {}
-  default void convertFontChange(String font) {}
-  default void convertParagraph() {}
-}
-
-public final class TeXConverter implements TextConverter {
-  private final StringBuilder tex = new StringBuilder();
-  @Override public void convertCharacter(char c) { tex.append(c); }
-  @Override public void convertFontChange(String font) {
-    tex.append("\\font{").append(font).append("}");
-  }
-  @Override public void convertParagraph() { tex.append("\n\\par\n"); }
-  public String getTeXText() { return tex.toString(); }
-}
-
-// Director reuses the same algorithm for any Builder
-public final class RtfReader {
-  public void parse(List&lt;Token&gt; tokens, TextConverter builder) {
-    for (Token t : tokens) {
-      switch (t.kind()) {
-        case CHAR -&gt; builder.convertCharacter(t.ch());
-        case FONT -&gt; builder.convertFontChange(t.font());
-        case PARAGRAPH -&gt; builder.convertParagraph();
-      }
-    }
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Lets you vary a product's internal representation, isolates construction code from representation code, and gives finer step-by-step control before returning the finished product.</li>
-            <li><strong>GoF vs. Fluent Builder Nuance:</strong> GoF Builder separates <em>Director</em> (algorithm) from <em>ConcreteBuilder</em> (representation) so products don't even need a common base type. Modern Java's fluent Builder merges Director into the caller to validate multi-field invariants and construct immutable objects without telescoping constructors.</li>
-            <li><strong>How it breaks:</strong> Reusing a stateful <code>ConcreteBuilder</code> instance across two builds without resetting internal state leaks parts from the first product into the second; also, forgetting to pass references to previously built parts (like rooms in <code>buildDoor(int r1, int r2)</code>) breaks non-linear assembly.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Using GoF's <code>MazeBuilder</code> example (PDF p. 121–125), implement a <code>MazeBuilder</code> interface with default no-op methods (<code>buildMaze</code>, <code>buildRoom</code>, <code>buildDoor</code>) and write a <code>CountingMazeBuilder</code> that counts rooms and doors without allocating any <code>Maze</code> object.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public interface MazeBuilder {
-  default void buildMaze() {}
-  default void buildRoom(int roomNo) {}
-  default void buildDoor(int roomFrom, int roomTo) {}
-}
-
-public final class CountingMazeBuilder implements MazeBuilder {
-  private int rooms = 0;
-  private int doors = 0;
-  @Override public void buildRoom(int roomNo) { rooms++; }
-  @Override public void buildDoor(int roomFrom, int roomTo) { doors++; }
-  public int roomCount() { return rooms; }
-  public int doorCount() { return doors; }
-}</code></pre>
-              Notice how <code>CountingMazeBuilder</code> returns counts—completely unrelated to a <code>Maze</code> object—illustrating why GoF Builders do not require a shared abstract Product class.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: An interviewer asks how Abstract Factory differs from GoF Builder when both create complex objects. What are the two decisive differences?</summary>
-            <div class="qa-answer">
-              1. <strong>Granularity &amp; Timing:</strong> Abstract Factory creates a <em>family of related products</em> and returns each product immediately; Builder constructs <em>one complex product step by step</em> under a Director and returns it only as the final step.<br>
-              2. <strong>Product Hierarchy:</strong> Abstract Factory products share abstract product interfaces per family slot; GoF Builder products (like <code>String</code>, <code>JTextArea</code>, or counts) can have completely unrelated types retrieved via builder-specific methods.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Your <code>StandardMazeBuilder</code> has an interface method <code>buildWall()</code> declared pure abstract, and now a new <code>CountingMazeBuilder</code> only cares about rooms and doors. What GoF implementation advice prevents boilerplate no-op overrides?</summary>
-            <div class="qa-answer">
-              Declare builder step methods with <strong>empty default implementations</strong> (in Java, <code>default void buildWall() {}</code> on the interface) rather than abstract methods, so concrete builders override only the construction steps relevant to their representation.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 3. FACTORY METHOD -->
-    <article id="gof-factory-method" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Factory Method (Class Creational · Virtual Constructor)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=127" target="_blank" rel="noopener">PDF p. 127</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Define an interface for creating an object, but let subclasses decide which class to instantiate. Factory Method lets a class defer instantiation to subclasses. Frameworks know <em>when</em> an object must be created (e.g., when a user clicks File &rarr; New in an <code>Application</code>), but only know the abstract <code>Document</code> type—not which concrete <code>DrawingDocument</code> or <code>SpreadsheetDocument</code> an application subclass needs.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a standardized shipping workflow at a logistics company: "Receive order &rarr; package item &rarr; dispatch vehicle." The headquarters workflow knows <em>when</em> to dispatch a vehicle, but leaves a blank slot—<code>createVehicle()</code>—for each regional branch to fill in. The Alpine branch overrides that slot to supply a snowcat, while the Island branch overrides it to supply a cargo boat, without rewriting a single line of the headquarters workflow.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Product</code> (<code>Document</code>) defines the object interface; <code>ConcreteProduct</code> (<code>DrawingDocument</code>) implements it; <code>Creator</code> (<code>Application</code> / <code>MazeGame</code>) declares the factory method (<code>createDocument()</code> / <code>makeRoom()</code>) and calls it inside template operations like <code>newDocument()</code> or <code>createMaze()</code>; <code>ConcreteCreator</code> overrides it to instantiate the specific product.</li>
-            <li><strong>Two Varieties &amp; Parallel Hierarchies:</strong> Either <code>Creator</code> is abstract with an abstract factory method, or <code>Creator</code> is concrete and supplies a default implementation subclasses can override. Factory methods also connect parallel hierarchies (e.g., <code>Figure.createManipulator()</code> returning the matching <code>Manipulator</code> subclass).</li>
-            <li><strong>Implementation &amp; JDK Examples:</strong> Supports parameterized factory methods (taking an ID/enum and delegating unknown IDs to <code>super.create(id)</code>). In modern Java, passing a <code>Supplier&lt;Product&gt;</code> or method reference (<code>BombedWall::new</code>) avoids trivial subclass proliferation. JDK examples: <code>Collection.iterator()</code>, <code>URL.openConnection()</code>, <code>NumberFormat.getInstance()</code>, <code>Calendar.getInstance()</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Framework class hard-codes ConcreteProduct;
-// also NEVER call overridable factory method in constructor!
-public abstract class Application {
-  protected Document current;
-  protected Application() {
-    this.current = createDocument(); // BUG: subclass fields uninitialized!
-  }
-  protected abstract Document createDocument();
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public abstract class Application {
-  private final List&lt;Document&gt; docs = new ArrayList&lt;&gt;();
-
-  // Template method invokes the factory method safely after construction
-  public final Document newDocument() {
-    Document doc = createDocument();
-    docs.add(doc);
-    doc.open();
-    return doc;
-  }
-
-  protected abstract Document createDocument();
-}
-
-public final class DrawingApplication extends Application {
-  @Override protected Document createDocument() {
-    return new DrawingDocument();
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Eliminates hard-coded concrete classes from creator workflows, provides natural subclass hooks (e.g., <code>createFileDialog()</code>), and cleanly connects parallel class hierarchies.</li>
-            <li><strong>Subclass Proliferation Liability:</strong> Because Factory Method is a <em>Class</em> pattern (relying on inheritance), clients may have to subclass <code>Creator</code> solely to change one <code>ConcreteProduct</code>—which GoF notes can cascade if creators themselves are created by factory methods.</li>
-            <li><strong>Constructor Trap (GoF p. 112 &amp; Effective Java):</strong> Calling an overridable factory method inside <code>Creator</code>'s constructor executes the subclass override before the subclass's fields are initialized, causing <code>NullPointerException</code> or zero-value bugs. Use lazy initialization in an accessor or invoke the factory method outside the constructor.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Refactor GoF's <code>MazeGame.createMaze()</code> using Factory Methods (<code>makeMaze()</code>, <code>makeRoom(int)</code>, <code>makeWall()</code>, <code>makeDoor(Room, Room)</code>) with sensible defaults in <code>MazeGame</code>, then create a <code>BombedMazeGame</code> subclass overriding only the two methods that change.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public class MazeGame {
-  public final Maze createMaze() {
-    Maze maze = makeMaze();
-    Room r1 = makeRoom(1);
-    Room r2 = makeRoom(2);
-    Door door = makeDoor(r1, r2);
-    r1.setSide(Direction.NORTH, makeWall());
-    r1.setSide(Direction.EAST, door);
-    maze.addRoom(r1);
-    maze.addRoom(r2);
-    return maze;
-  }
-  protected Maze makeMaze() { return new Maze(); }
-  protected Room makeRoom(int n) { return new Room(n); }
-  protected Wall makeWall() { return new Wall(); }
-  protected Door makeDoor(Room r1, Room r2) { return new Door(r1, r2); }
-}
-
-public class BombedMazeGame extends MazeGame {
-  @Override protected Room makeRoom(int n) { return new RoomWithABomb(n); }
-  @Override protected Wall makeWall() { return new BombedWall(); }
-}</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A teammate calls <code>protected Product createProduct()</code> inside the superclass <code>Creator()</code> constructor so the product is ready immediately. In <code>MyCreator</code>, <code>createProduct()</code> reads <code>this.config</code> initialized on a field declaration. What happens at runtime?</summary>
-            <div class="qa-answer">
-              In Java, the superclass constructor runs <em>before</em> subclass field initializers and constructor bodies. When <code>Creator()</code> dispatches to <code>MyCreator.createProduct()</code>, <code>this.config</code> is still <code>null</code>! GoF explicitly warns against calling factory methods from constructors (PDF p. 132) and recommends lazy initialization in a <code>getProduct()</code> accessor or calling the factory method inside a post-construction Template Method.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You have 20 different <code>Shape</code> tools in a palette and using Factory Method forces 20 trivial <code>GraphicTool</code> subclasses that only override <code>newGraphic()</code>. How does GoF suggest eliminating the subclass explosion?</summary>
-            <div class="qa-answer">
-              Switch from inheritance (Factory Method) to composition: pass a <strong>Prototype</strong> into a single <code>GraphicTool</code> class (cloning it on demand), or in modern Java pass a <code>Supplier&lt;Graphic&gt;</code> / constructor reference (<code>Circle::new</code>) to <code>GraphicTool</code>.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 4. PROTOTYPE -->
-    <article id="gof-prototype" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Prototype (Object Creational)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=137" target="_blank" rel="noopener">PDF p. 137</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Specify the kinds of objects to create using a prototypical instance, and create new objects by copying this prototype. Frameworks like a music-score editor cannot hard-code concrete domain classes (<code>WholeNote</code>, <code>Staff</code>), nor should they force dozens of trivial factory subclasses or separate classes for instances that only differ in configuration values (e.g., whole note vs. half note bitmaps and durations).</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Instead of building a dedicated factory assembly line for every possible rubber stamp design, keep one finished master rubber stamp on your desk for each symbol—a quarter note, a treble clef, a custom circuit block. Whenever you need another one on the page, you press the master stamp onto an ink pad and make an exact copy. Even better: a user can assemble a brand-new composite circuit, register it as a new master stamp at runtime, and duplicate it endlessly without writing a single new class.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Prototype</code> (<code>Graphic</code>) declares a copying interface (<code>copy()</code> / <code>clone()</code>); <code>ConcretePrototype</code> (<code>Staff</code>, <code>MusicalNote</code>, <code>Door</code>, <code>BombedWall</code>) implements deep or shallow copying; <code>Client</code> (<code>GraphicTool</code> / <code>MazePrototypeFactory</code>) creates new objects by asking a registered prototype to copy itself.</li>
-            <li><strong>Prototype Manager &amp; Initialization:</strong> When the set of prototypes is dynamic, store prototypes in an associative registry (<code>Map&lt;String, Prototype&gt;</code>). Because <code>copy()</code> takes no per-subtype arguments, cloned objects that need relational wiring (like <code>Door</code> needing two rooms) expose an <code>initialize(r1, r2)</code> method called right after cloning.</li>
-            <li><strong>Idiomatic Java &amp; JDK Notes:</strong> GoF warns that cloning is the hardest part—especially <strong>shallow vs. deep copy</strong> and circular references. In Java, avoid <code>Object.clone()</code> / <code>Cloneable</code> (which bypasses constructors, throws checked <code>CloneNotSupportedException</code>, and performs shallow copies by default); prefer a typed <code>Prototype&lt;T&gt;</code> interface backed by copy constructors. JDK examples: <code>Object.clone()</code> / <code>Cloneable</code> (e.g., <code>ArrayList.clone()</code>, <code>Date.clone()</code>), and copy constructors like <code>new ArrayList&lt;&gt;(source)</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// java.lang.Cloneable pitfalls: shallow copy,
-// checked exception, downcasting required
-public class Door implements Cloneable {
-  private Room r1, r2;
-  @Override public Object clone() throws CloneNotSupportedException {
-    return super.clone(); // shallow copy; callers must cast!
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public interface MapSite {
-  MapSite copy();
-}
-
-public final class Door implements MapSite {
-  private Room r1, r2;
-  public Door() {}
-  public Door(Door other) { this.r1 = other.r1; this.r2 = other.r2; }
-  public void initialize(Room r1, Room r2) { this.r1 = r1; this.r2 = r2; }
-  @Override public Door copy() { return new Door(this); } // covariant return
-}
-
-public final class MazePrototypeFactory implements MazeFactory {
-  private final Wall prototypeWall;
-  private final Door prototypeDoor;
-  public MazePrototypeFactory(Wall wall, Door door) {
-    this.prototypeWall = wall; this.prototypeDoor = door;
-  }
-  public Wall makeWall() { return prototypeWall.copy(); }
-  public Door makeDoor(Room r1, Room r2) {
-    Door door = prototypeDoor.copy();
-    door.initialize(r1, r2);
-    return door;
-  }
-  // makeMaze(), makeRoom() omitted for brevity
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Lets you add/remove product types at runtime, specify new object kinds by varying state values or composite structures without new classes, eliminate parallel Factory Method hierarchies, and instantiate dynamically loaded classes.</li>
-            <li><strong>Main Liability — Implementing Deep Copy:</strong> Every concrete prototype must implement copying cleanly. Legacy classes you cannot modify, classes holding non-copyable resources (sockets, file handles, threads), or object graphs with circular references make deep copying error-prone.</li>
-            <li><strong>Shallow-Copy Mutation Bug:</strong> If a cloned composite shares mutable child collections with its prototype, mutating the clone silently corrupts the prototype and all future clones!</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Design a generic <code>PrototypeRegistry&lt;T extends Copyable&lt;T&gt;&gt;</code> in Java with <code>register(String key, T prototype)</code> and <code>T create(String key)</code> that returns a fresh copy (throwing <code>IllegalArgumentException</code> if missing), and show why covariant return types eliminate casts.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public interface Copyable&lt;T&gt; {
-  T copy();
-}
-
-public final class PrototypeRegistry&lt;T extends Copyable&lt;T&gt;&gt; {
-  private final Map&lt;String, T&gt; registry = new ConcurrentHashMap&lt;&gt;();
-  public void register(String key, T prototype) {
-    registry.put(Objects.requireNonNull(key), Objects.requireNonNull(prototype));
-  }
-  public T create(String key) {
-    T proto = registry.get(key);
-    if (proto == null) throw new IllegalArgumentException("Unknown prototype: " + key);
-    return proto.copy();
-  }
-}</code></pre>
-              Covariant/generic return types (<code>BombedWall copy()</code> or <code>T copy()</code>) guarantee clients never downcast the clone.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A circuit editor lets users group resistors and capacitors (a Composite) into a reusable custom subcircuit and stamp copies onto the canvas. What breaks if <code>Subcircuit.copy()</code> performs a shallow copy of its child list?</summary>
-            <div class="qa-answer">
-              The clone shares the exact same child list and child component instances as the prototype. Moving, rewiring, or editing a resistor inside one stamped subcircuit will mutate the master prototype and every other copy on the canvas. Composite prototypes require a <strong>deep copy</strong> of the subtree.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Different prototype classes need completely different initialization arguments (<code>Door</code> needs two <code>Room</code>s; <code>Room</code> needs a room number; <code>Wall</code> needs nothing). Why shouldn't you put parameters on <code>copy(...)</code> itself?</summary>
-            <div class="qa-answer">
-              Passing initialization parameters in <code>copy(...)</code> destroys the uniform <code>Prototype</code> interface across dissimilar classes. GoF recommends keeping <code>copy()</code> parameterless and exposing a class-specific <code>initialize(...)</code> (or setter) invoked immediately after cloning.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 5. SINGLETON -->
-    <article id="gof-singleton" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Singleton (Object Creational)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=147" target="_blank" rel="noopener">PDF p. 147</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Ensure a class only has one instance, and provide a global point of access to it. A global variable makes an object accessible, but cannot prevent clients from instantiating additional copies, pollutes the global namespace, and cannot be lazily initialized or swapped for a subclass. Making the class itself control instantiation guarantees uniqueness while preserving OOP polymorphism.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a country's central bank vault or a single print-spooler desk in an office building. Putting a sticky note with a global phone number on every wall doesn't stop someone from building a second unauthorized vault in the basement. Instead, you lock the vault-building blueprint inside a guarded office (<code>private</code> constructor) and post one official receptionist (<code>getInstance()</code> / <code>enum INSTANCE</code>) who hands everyone a pass to the one and only vault.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants &amp; Collaborations:</strong> The <code>Singleton</code> class hides its constructor (<code>private</code>, or <code>protected</code> when subclassable) and exposes a static <code>getInstance()</code> operation (or single-element <code>enum</code> constant) through which all clients obtain the unique instance.</li>
-            <li><strong>GoF Subclassing &amp; Registry:</strong> GoF notes that <code>getInstance()</code> can select a concrete subclass (e.g., via environment variable or a name-to-singleton registry) so clients remain decoupled from the concrete implementation.</li>
-            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> Naive GoF lazy <code>if (instance == null)</code> is <strong>not thread-safe</strong> in Java. Use a single-element <code>enum</code> (immune to reflection and serialization attacks, per <em>Effective Java</em> Item 3), the lazy Initialization-on-Demand Holder idiom, or <code>AtomicReference</code> for lock-free CAS initialization when lazy construction is needed. JDK examples: <code>java.lang.Runtime.getRuntime()</code>, <code>java.awt.Desktop.getDesktop()</code>, <code>Collections.emptyList()</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Naive GoF C++ port in Java: race condition under threads,
-// vulnerable to reflection &amp; Java serialization!
-public class PrintSpooler {
-  private static PrintSpooler instance;
-  private PrintSpooler() {}
-  public static PrintSpooler getInstance() {
-    if (instance == null) {
-      instance = new PrintSpooler(); // two threads can create two instances!
-    }
-    return instance;
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// 1. Gold-standard Java Singleton (thread-, reflection-, serialization-safe)
-public enum PrintSpooler {
-  INSTANCE;
-  public void submitJob(String doc) { /* ... */ }
-}
-
-// 2. Thread-safe lazy initialization (Holder idiom) when an interface/class is needed
-public final class LazySpooler {
-  private LazySpooler() {}
-  private static final class Holder {
-    static final LazySpooler INSTANCE = new LazySpooler();
-  }
-  public static LazySpooler getInstance() {
-    return Holder.INSTANCE;
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences (GoF):</strong> Controlled access to sole instance, cleaner namespace than globals, permits subclassing/refinement, can later relax to a fixed pool of N instances by changing only <code>getInstance()</code>, and avoids static-method rigidity (static methods cannot be overridden polymorphically).</li>
-            <li><strong>Modern Overuse &amp; Testing Liability:</strong> A global <code>getInstance()</code> introduces hidden dependencies, leaks mutable global state between unit tests, and prevents swapping test doubles unless callers depend on an interface injected via Dependency Injection (making the instance a "singleton-scoped bean" rather than a hard-coded Singleton class).</li>
-            <li><strong>Java Pitfalls:</strong> Implementing <code>Serializable</code> without <code>readResolve()</code> creates a second instance on deserialization; reflection via <code>setAccessible(true)</code> can invoke a private constructor unless using an <code>enum</code>; double-checked locking without <code>volatile</code> exposes partially constructed objects.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does GoF argue that a Singleton class with <code>getInstance()</code> is superior to a utility class full of <code>public static</code> methods? Give two reasons from GoF p. 128.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              1. <strong>Polymorphism / Subclassing:</strong> Static methods cannot be overridden polymorphically, whereas a Singleton object can be subclassed and configured at runtime.<br>
-              2. <strong>Changing Cardinality:</strong> With <code>getInstance()</code>, you can later change your mind and return a pool of <em>N</em> instances (or one per thread) without rewriting callers—whereas static methods hard-wire a single global state forever.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A teammate insists on using a <code>private static</code> constructor-based Singleton instead of an <code>enum</code> because "we might need a mock in unit tests." Why is neither static <code>getInstance()</code> ideal for mocking, and what is the clean fix?</summary>
-            <div class="qa-answer">
-              Any hard-coded static <code>Foo.getInstance()</code> call couples callers directly to the global accessor, making unit-test isolation painful. Instead, define an interface (e.g., <code>Spooler</code>), inject it via constructor (Dependency Injection), and configure the DI container—or a single composition root—to share one instance in production while passing a mock in tests.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You implement a lazy Singleton in Java using <code>AtomicReference&lt;Config&gt;</code> vs. double-checked locking. What happens if <code>volatile</code> is omitted on the field in double-checked locking?</summary>
-            <div class="qa-answer">
-              Without <code>volatile</code>, instruction reordering allows Thread A to publish a non-null reference to <code>Config</code> before its constructor finishes initializing fields, causing Thread B to read stale/default field values. Using <code>enum</code>, the static Holder class idiom, or <code>volatile</code> (or <code>AtomicReference</code>) establishes the required happens-before edge.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
+    <section class="section-card">
+      <h2>Concepts in Ch 3 (5 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="gof-abstract-factory">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-abstract-factory.html">Abstract Factory (Object Creational · Kit)</a>
+          <span class="hub-meta">PDF p. 107</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-builder">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-builder.html">Builder (Object Creational)</a>
+          <span class="hub-meta">PDF p. 117</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-factory-method">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-factory-method.html">Factory Method (Class Creational · Virtual Constructor)</a>
+          <span class="hub-meta">PDF p. 127</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-prototype">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-prototype.html">Prototype (Object Creational)</a>
+          <span class="hub-meta">PDF p. 137</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-singleton">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-singleton.html">Singleton (Object Creational)</a>
+          <span class="hub-meta">PDF p. 147</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
     <section class="checkpoint">
       <h2>Chapter Synthesis: Choosing Among Creational Patterns (GoF p. 155)</h2>
       <p>GoF groups Creational patterns into two parameterization strategies: <strong>inheritance-based</strong> (<em>Factory Method</em> subclasses the creator) vs. <strong>composition-based</strong> (<em>Abstract Factory</em>, <em>Builder</em>, and <em>Prototype</em> delegate creation to a factory object passed as a parameter).</p>
@@ -612,8 +77,10 @@ public final class LazySpooler {
     </section>
 
     <div class="footer-nav">
-      <a class="btn" href="02-case-study-lexi.html">&larr; Ch 2 (Lexi Case Study)</a>
-      <a class="btn btn-primary" href="04-structural-patterns.html">Next: Ch 4 (Structural Patterns) &rarr;</a>
+      <a class="btn" href="02-case-study-lexi.html">&larr; Ch 2</a>
+      <a class="btn" href="index.html">GoF Hub</a>
+      <a class="btn btn-primary" href="items/gof-abstract-factory.html">Start First Concept &rarr;</a>
+      <a class="btn" href="04-structural-patterns.html">Next: Ch 4 &rarr;</a>
     </div>
   </main>
 

@@ -17,373 +17,59 @@
         <strong>Ch 15 (Sections 15.1–15.4)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=211" target="_blank" rel="noopener">Open PDF (p. 211)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="jcip-ch15">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="02-java-concurrency-in-practice.pdf#page=211" target="_blank" rel="noopener">Open PDF (p. 211)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 15 · Sections 15.1–15.4</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 15 &middot; Sections 15.1–15.4</span>
       <h1>Atomic Variables and Non-blocking Synchronization</h1>
       <p>Replace heavyweight mutual exclusion on fine-grained state with hardware Compare-and-Swap (CAS), <code>Atomic*</code> classes, Treiber stacks, Michael-Scott queues, and ABA-safe versioned references.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="sections">0 / 4 sections completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Section</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to section">
-        <a href="#sec-15-1">15.1 Disadvantages of Locking</a>
-        <a href="#sec-15-2">15.2 Hardware Support (CAS)</a>
-        <a href="#sec-15-3">15.3 Atomic Classes</a>
-        <a href="#sec-15-4">15.4 Non-blocking Algorithms</a>
-      </nav>
-    </div>
-
-    <!-- SECTION 15.1 -->
-    <article id="sec-15-1" class="item-card">
-      <div class="item-header">
-        <h3>15.1: Disadvantages of Locking</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=211" target="_blank" rel="noopener">PDF p. 211</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Mutual-exclusion locks protect fine-grained operations like counters only by risking OS-level thread suspension and rescheduling whenever two threads collide—paying a massive scheduling tax for a few nanoseconds of arithmetic. Plain <code>volatile</code> variables avoid suspension overhead and provide visibility, but cannot make compound read-modify-write operations like <code>++i</code> atomic, creating the gap that atomic variables and non-blocking algorithms fill.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using a mutex lock to increment a counter is like shutting down an entire post office and putting customers to sleep in a waiting room just so one clerk can stamp a single number on a sheet. Using a raw <code>volatile int</code> is like letting two clerks read the number <code>41</code> off the whiteboard at the same time and both write back <code>42</code>—lightweight, but you just lost a count. What you want is a single atomic hardware stamp that refuses to overwrite <code>41</code> unless it's still <code>41</code>.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Contended scheduling overhead:</strong> While uncontended locks are fast, contention forces the JVM/OS to suspend a thread and wake it later—requiring it to wait for other threads' scheduling quanta to finish before resuming.</li>
-            <li><strong>Liveness &amp; priority inversion:</strong> A thread waiting on a lock cannot do anything else; if the lock holder hits a page fault, scheduling delay, infinite loop, or deadlock, waiters stall too—and a low-priority holder effectively downgrades a high-priority waiter to its priority (<em>priority inversion</em>).</li>
-            <li><strong>Why <code>volatile</code> alone fails:</strong> <code>++i</code> is three distinct operations (read, add 1, write); <code>volatile</code> guarantees visibility of individual reads/writes, not atomicity across read-modify-write or multi-variable invariants.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Broken: volatile does NOT make ++count atomic!
-private volatile int count = 0;
-public int next() {
-    return ++count; // read, increment, write = lost updates!
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Hardware-atomic read-modify-write without OS thread suspension
-private final AtomicInteger count = new AtomicInteger(0);
-public int next() {
-    return count.incrementAndGet();
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Locks remain simpler and more appropriate for coarse-grained multi-field invariants, whereas atomic updates only eliminate scheduling overhead when the operation can be reduced to a single atomic variable update.</li>
-            <li><strong>When NOT to use atomics:</strong> When an operation must block waiting for external conditions or coordinate multiple unrelated mutable variables that cannot be bundled into an immutable state object.</li>
-            <li><strong>How it breaks:</strong> Replacing <code>synchronized</code> with <code>volatile</code> on a counter or sequence generator passes light single-threaded tests and silently loses updates under concurrent load.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain three distinct disadvantages of lock-based synchronization for fine-grained shared state, and why <code>volatile</code> alone cannot replace locks for a counter.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Locks incur (1) high suspension/rescheduling/context-switch overhead relative to short critical sections under contention, (2) <em>priority inversion</em> when a low-priority lock holder delays a high-priority waiter, and (3) vulnerability to permanent blocking if a holder stalls or deadlocks. <code>volatile</code> avoids suspension and provides visibility, but cannot make compound read-modify-write sequences (read &rarr; +1 &rarr; write in <code>++i</code>) atomic.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A low-priority background thread holds a <code>synchronized</code> lock while swapped out on a page fault; a high-priority request thread blocks trying to enter that monitor. What is this hazard called?</summary>
-            <div class="qa-answer">
-              <strong>Priority inversion</strong>: because the high-priority thread cannot proceed until the lower-priority lock holder runs and releases the lock, its effective priority is downgraded to that of the low-priority thread.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Can <code>volatile</code> variables ever be used to implement mutexes or counters safely?</summary>
-            <div class="qa-answer">
-              In Java practice, no: <code>volatile</code> cannot make <code>++i</code> atomic. (While mutual-exclusion algorithms like Peterson's/Lamport's theoretically exist using <code>volatile</code> reads/writes—cited as Raynal 1986—they are wholly impractical compared to CAS/<code>Atomic*</code> or locks.)
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 15.2 -->
-    <article id="sec-15-2" class="item-card">
-      <div class="item-header">
-        <h3>15.2: Hardware Support for Concurrency</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=212" target="_blank" rel="noopener">PDF p. 212</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Exclusive locking is <em>pessimistic</em>: it pays synchronization and potential suspension costs upfront on the assumption that another thread will interfere. Modern multiprocessors provide atomic read-modify-write instructions—Compare-and-Swap (CAS) on x86/Sparc or Load-Linked/Store-Conditional (LL/SC) on PowerPC—that enable <em>optimistic</em> collision detection ("easier to ask forgiveness than permission") with no OS kernel calls or thread suspension on conflict.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>CAS is like editing a shared wiki page using optimistic concurrency: you read version <code>A</code> ("41"), compute your new value <code>B</code> ("42"), and hit Save with the rule: "If the page still says <code>41</code>, replace it with <code>42</code>; otherwise do nothing and tell me what's actually there now." Nobody gets locked out of the wiki while you think, and if someone else saved <code>42</code> while you were blinking, you don't get put to sleep—you simply read <code>42</code> and try <code>43</code>.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>CAS semantics (<code>SimulatedCAS</code>, Listing 15.1):</strong> Takes three operands—memory location <code>V</code>, expected old value <code>A</code>, and new value <code>B</code>. Atomically writes <code>B</code> to <code>V</code> iff <code>V == A</code>, returning the actual old value of <code>V</code> (while <code>compareAndSet</code> returns a <code>boolean</code> indicating success).</li>
-            <li><strong>CAS retry loop (<code>CasCounter</code>, Listing 15.2):</strong> Read <code>v = value.get()</code>, compute <code>v + 1</code>, and loop <code>while (v != value.compareAndSwap(v, v + 1))</code>.</li>
-            <li><strong>Why CAS beats uncontended locks:</strong> Even an uncontended lock fast-path typically executes ~1 CAS plus JVM housekeeping (roughly 2&times; the cost of a single CAS), whereas a user-level CAS executes in a short user-space path with no JVM lock code, syscalls, or scheduling.</li>
-            <li><strong>JVM compilation (since Java 5.0):</strong> The JVM compiles CAS operations on <code>int</code>, <code>long</code>, and object references (exposed via <code>java.util.concurrent.atomic</code>) into native hardware CAS/LL-SC instructions (falling back to spin locks only on architectures lacking them).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Hand-rolling synchronization or ignoring failed CAS return value
-int v = value.get();
-value.compareAndSet(v, v + 1); // Silently drops increment if CAS fails!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Canonical CAS retry loop (CasCounter, Listing 15.2)
-public int increment() {
-    int v;
-    do {
-        v = value.get();
-    } while (v != value.compareAndSwap(v, v + 1));
-    return v + 1;
-}
-// In production, simply use AtomicInteger.incrementAndGet()</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> CAS forces the <em>caller</em> to handle contention (retry, back off, or give up), whereas locks handle contention automatically by blocking. Under extreme contention, relentless CAS retries can induce livelock or saturate the memory bus.</li>
-            <li><strong>When NOT to use:</strong> Writing custom CAS loops for simple counters when <code>AtomicInteger</code>/<code>AtomicLong</code> already provides them, or building complex multi-step CAS algorithms without expert proof of correctness.</li>
-            <li><strong>How it breaks:</strong> Ignoring a <code>false</code> return from <code>compareAndSet</code> loses updates; omitting backoff under extreme contention can cause threads to spin endlessly burning CPU.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the three operands of CAS, explain the difference between <em>compare-and-swap</em> and <em>compare-and-set</em>, and state why <code>CasCounter</code> looks longer in source code yet runs faster than a synchronized counter.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Operands: memory location <code>V</code>, expected old value <code>A</code>, new value <code>B</code>. <em>Compare-and-swap</em> returns the current/previous value in <code>V</code>; <em>compare-and-set</em> returns a <code>boolean</code> indicating whether the update succeeded. Although <code>CasCounter</code> has a <code>do-while</code> loop, its uncontended path avoids JVM monitor code, OS syscalls, and thread suspension (and uncontended lock acquire+release already costs roughly twice a CAS).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: When a thread loses a CAS race, must it always retry in a tight loop?</summary>
-            <div class="qa-answer">
-              No. Because a CAS loser is not suspended, it can choose to retry immediately, back off (to avoid livelock under extreme contention), take a recovery action, or <strong>do nothing</strong>—for example, in the Michael-Scott queue, a failed cleanup CAS on <code>tail</code> means another thread already advanced <code>tail</code> for you.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Approximately how expensive is an uncontended lock acquire-and-release fast path compared to a single CAS on most multiprocessors?</summary>
-            <div class="qa-answer">
-              About <strong>twice</strong> the cost of a single CAS (lock acquisition typically executes at least one CAS plus lock housekeeping, and release performs another atomic/barrier step).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 15.3 -->
-    <article id="sec-15-3" class="item-card">
-      <div class="item-header">
-        <h3>15.3: Atomic Variable Classes</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=214" target="_blank" rel="noopener">PDF p. 214</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Locking guards a whole object or subsystem at once, forcing unrelated threads onto one lock, while <code>volatile</code> supports only single-variable visibility without atomic conditional updates. The 12 classes in <code>java.util.concurrent.atomic</code> generalize <code>volatile</code> into "better volatiles" that narrow contention down to a single variable (or array element) and support atomic read-modify-write via CAS—scaling far better under realistic contention.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>If you need two numbers (<code>lower &lt;= upper</code>) to stay consistent together, updating two separate <code>AtomicInteger</code> fields is like changing your shirt and pants in two separate unlocked trips—someone could glance in between and see a mismatch. Instead, <code>CasNumberRange</code> writes both numbers onto an immutable index card (<code>IntPair</code>) and uses one <code>AtomicReference&lt;IntPair&gt;</code> to swap the entire card in a single atomic snap!</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Four groups (12 classes):</strong> (1) <em>Scalars</em>: <code>AtomicInteger</code>, <code>AtomicLong</code>, <code>AtomicBoolean</code>, <code>AtomicReference</code>; (2) <em>Field updaters</em>; (3) <em>Arrays</em>: <code>AtomicIntegerArray</code>, <code>AtomicLongArray</code>, <code>AtomicReferenceArray</code> (provide volatile/atomic semantics per <em>element</em>, unlike <code>volatile int[]</code>); (4) <em>Compound variables</em>: <code>AtomicStampedReference</code>, <code>AtomicMarkableReference</code>.</li>
-            <li><strong>Memory semantics:</strong> <code>get()</code> and <code>set()</code> match <code>volatile</code> reads/writes; a successful <code>compareAndSet()</code> has the memory effects of both a <code>volatile</code> read and a <code>volatile</code> write.</li>
-            <li><strong>Multivariable invariants via <code>AtomicReference</code> (<code>CasNumberRange</code>, Listing 15.3):</strong> Bundle related fields into an <code>@Immutable</code> value object (<code>IntPair</code>), read <code>oldv = values.get()</code>, validate invariant, construct <code>newv</code>, and retry <code>values.compareAndSet(oldv, newv)</code> until it succeeds.</li>
-            <li><strong>Performance crossover (Figures 15.1–15.2):</strong> Under unrealistic extreme contention (threads doing almost nothing except hitting the shared variable), <code>ReentrantLock</code> outperforms <code>AtomicInteger</code> by suspending threads and reducing bus traffic; under realistic low-to-moderate contention, atomics win; eliminating sharing completely with <code>ThreadLocal</code> scales best of all.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Race: two independent Atomics cannot enforce lower &lt;= upper atomically;
-// Also never use mutable AtomicInteger as a HashMap key (uses identity hashCode/equals)!
-private final AtomicInteger lower = new AtomicInteger(0);
-private final AtomicInteger upper = new AtomicInteger(0);</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// CasNumberRange (Listing 15.3): AtomicReference to immutable holder
-@Immutable
-private static class IntPair {
-    final int lower, upper;
-    IntPair(int l, int u) { lower = l; upper = u; }
-}
-private final AtomicReference&lt;IntPair&gt; values =
-    new AtomicReference&lt;IntPair&gt;(new IntPair(0, 0));
-
-public void setLower(int i) {
-    while (true) {
-        IntPair oldv = values.get();
-        if (i &gt; oldv.upper) throw new IllegalArgumentException();
-        if (values.compareAndSet(oldv, new IntPair(i, oldv.upper))) return;
-    }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Wrapping multi-field state in an immutable object for <code>AtomicReference</code> allocates a new holder object per update (and retries allocate speculatively under contention). Under extreme contention, CAS spin-retries generate heavy cache-coherence bus traffic compared to lock suspension.</li>
-            <li><strong>When NOT to use:</strong> Do not use <code>Atomic*</code> classes as keys in hash-based collections—they extend <code>Number</code>, are <em>mutable</em>, and do NOT override <code>equals</code> or <code>hashCode</code> (each instance is distinct).</li>
-            <li><strong>How it breaks:</strong> Declaring <code>private volatile int[] arr;</code> gives volatile semantics only to the <code>arr</code> reference, <em>not</em> to array element reads/writes—use <code>AtomicIntegerArray</code> for element-level volatile/CAS semantics.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>ReentrantLockPseudoRandom</code> beat <code>AtomicPseudoRandom</code> under high contention in Figure 15.1, while <code>AtomicPseudoRandom</code> wins under moderate contention in Figure 15.2—and which approach beats both?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Under extreme contention, locking suspends colliding threads, throttling CPU use and shared-memory-bus synchronization traffic; <code>AtomicInteger</code> retries immediately, amplifying contention. Under realistic low-to-moderate contention, atomics avoid scheduling/context-switch overhead and scale better. Using <code>ThreadLocal</code> beats both because true scalability comes from eliminating shared state entirely (changing semantics so each thread has its own PRNG sequence).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: How can you perform CAS operations on a <code>float</code> or <code>double</code> value when <code>java.util.concurrent.atomic</code> only offers <code>AtomicInteger</code> and <code>AtomicLong</code>?</summary>
-            <div class="qa-answer">
-              Convert between floating-point and integer bit patterns using <code>Float.floatToIntBits</code>/<code>intBitsToFloat</code> with <code>AtomicInteger</code>, or <code>Double.doubleToLongBits</code>/<code>longBitsToDouble</code> with <code>AtomicLong</code> (similarly, cast <code>short</code>/<code>byte</code> to/from <code>int</code>).
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Someone puts <code>AtomicInteger</code> instances as keys in a <code>ConcurrentHashMap</code> and looks up entries with <code>new AtomicInteger(5)</code>. Why does <code>map.get(new AtomicInteger(5))</code> return <code>null</code>?</summary>
-            <div class="qa-answer">
-              Atomic scalar classes do <strong>not</strong> redefine <code>equals</code> or <code>hashCode</code>; they inherit reference identity from <code>Object</code> (and are mutable), making them unsuitable as keys in hash-based collections.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 15.4 -->
-    <article id="sec-15-4" class="item-card">
-      <div class="item-header">
-        <h3>15.4: Non-blocking Algorithms</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=217" target="_blank" rel="noopener">PDF p. 217</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Lock-based data structures couple every thread's progress to the thread currently holding the lock: if the holder is preempted, page-faults, or crashes, everyone waits. <em>Non-blocking</em> algorithms guarantee that failure or suspension of any thread cannot stall other threads, and <em>lock-free</em> algorithms guarantee that at each step some thread makes progress—eliminating deadlocks and priority inversion using single-variable CAS transitions and inter-thread helping.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>In a locked relay race, if the runner holding the baton trips, the entire team freezes. In the <strong>Michael-Scott non-blocking queue</strong>, linking a new runner takes two baton-passes: (1) clip the new node onto <code>curTail.next</code>, then (2) move the <code>tail</code> flag forward. If runner A trips right between step 1 and step 2, runner B walks up, spots <code>tail.next != null</code> ("someone started pinning a node here!"), finishes moving the <code>tail</code> flag for A, and then appends B's own node—nobody ever waits on a stalled peer.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Treiber's non-blocking stack (<code>ConcurrentStack</code>, Listing 15.6):</strong> Uses <code>AtomicReference&lt;Node&lt;E&gt;&gt; top</code>. <code>push</code> allocates a <code>Node</code>, sets <code>newHead.next = oldHead</code>, and CASes <code>top</code> from <code>oldHead</code> to <code>newHead</code> (retrying on failure). <code>compareAndSet</code> writes with <code>volatile</code>-write semantics and <code>get()</code> reads with <code>volatile</code>-read semantics, safely publishing <code>Node</code> and its <code>item</code>.</li>
-            <li><strong>Michael-Scott non-blocking queue (<code>LinkedQueue</code>, Listing 15.7, Figures 15.3–15.5):</strong> Uses a sentinel/dummy node for empty state and two CAS steps for <code>put</code>: (C) <code>curTail.next.compareAndSet(null, newNode)</code>, then (D) <code>tail.compareAndSet(curTail, newNode)</code>. Because <code>curTail.next != null</code> unambiguously identifies the <em>intermediate state</em>, any thread observing it <em>helps</em> advance <code>tail</code> (step B) before trying its own insertion—and if cleanup CAS (D) fails, the inserting thread simply returns <code>true</code> because another thread already completed step D!</li>
-            <li><strong>Atomic field updaters (Listing 15.8):</strong> <code>ConcurrentLinkedQueue</code> replaces per-node <code>AtomicReference</code> objects with a plain <code>volatile Node&lt;E&gt; next</code> updated via reflection-based <code>AtomicReferenceFieldUpdater</code>, cutting per-node allocation cost (with weaker atomicity: safe only if all updates go through the updater).</li>
-            <li><strong>The ABA problem &amp; stamped references:</strong> If node <code>A</code> is popped, recycled, and pushed back as <code>A</code> while another thread paused mid-CAS, CAS sees <code>top == A</code> even though the list changed beneath it (rare with GC unless pooling nodes). Solve by pairing the reference with a version counter (<code>AtomicStampedReference</code>) or boolean mark (<code>AtomicMarkableReference</code>, used for logical deletion).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Naive two-CAS queue insertion without intermediate-state helping:
-// if thread A dies between step 1 &amp; step 2, tail stays stale forever!
-// Or in LinkedQueue, retrying step D after step C succeeded:
-if (curTail.next.compareAndSet(null, newNode)) {
-    while (!tail.compareAndSet(curTail, newNode)) { } // WRONG! Another thread may advance tail further!
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Michael-Scott Queue insertion (Listing 15.7): help &amp; single cleanup CAS
-while (true) {
-    Node&lt;E&gt; curTail = tail.get();
-    Node&lt;E&gt; tailNext = curTail.next.get();
-    if (curTail == tail.get()) {
-        if (tailNext != null) {
-            tail.compareAndSet(curTail, tailNext); // help stalled writer
-        } else if (curTail.next.compareAndSet(null, newNode)) {
-            tail.compareAndSet(curTail, newNode); // cleanup; OK if this fails!
-            return true;
-        }
-    }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Non-blocking algorithms are dramatically harder to design and prove correct than lock-based ones (JCIP advises leaving novel algorithm design to experts and using <code>ConcurrentLinkedQueue</code>, etc.). Speculative work (like allocating <code>Node</code> in <code>push</code> or <code>put</code>) may be discarded and redone under contention.</li>
-            <li><strong>When NOT to use:</strong> Do not use <code>AtomicReferenceFieldUpdater</code> unless profiling proves per-node <code>AtomicReference</code> allocation is a bottleneck (or you must preserve serialized form).</li>
-            <li><strong>How it breaks:</strong> Recycling nodes manually (object pooling) with plain <code>AtomicReference</code> introduces the <strong>ABA problem</strong>; direct writes to a <code>volatile</code> field bypass <code>AtomicReferenceFieldUpdater</code>'s atomicity guarantees; and non-blocking algorithms can still suffer starvation/livelock if one thread repeatedly loses CAS races.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In <code>LinkedQueue.put</code> (Listing 15.7), if <code>curTail.next.compareAndSet(null, newNode)</code> succeeds, why is it safe to return <code>true</code> even if the subsequent <code>tail.compareAndSet(curTail, newNode)</code> returns <code>false</code>?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Once <code>curTail.next.compareAndSet(null, newNode)</code> succeeds, the new node is logically inserted into the queue, and the queue is in the intermediate state (<code>tail.next != null</code>). The only way the subsequent <code>tail.compareAndSet(curTail, newNode)</code> can fail is if another thread already saw <code>tailNext != null</code> and advanced <code>tail</code> on our behalf during its helping step—so retrying is unnecessary and harmful.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Why is the ABA problem mainly a concern in manual-memory-management environments (or Java code that pools/recycles nodes), and how do <code>AtomicStampedReference</code> and <code>AtomicMarkableReference</code> differ?</summary>
-            <div class="qa-answer">
-              With garbage collection, a newly allocated <code>Node</code> cannot share the same object identity as an existing live reference, preventing <code>A &rarr; B &rarr; A</code> reuse while a thread still holds <code>A</code>. If nodes are recycled, <code>AtomicStampedReference&lt;V&gt;</code> pairs a reference with an integer version stamp to detect any change, whereas <code>AtomicMarkableReference&lt;V&gt;</code> pairs a reference with a boolean mark (e.g., marking a node logically deleted before unlinking).
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Distinguish <em>non-blocking</em> from <em>lock-free</em>, and explain why non-blocking CAS algorithms are immune to deadlock yet not immune to starvation.</summary>
-            <div class="qa-answer">
-              An algorithm is <strong>non-blocking</strong> if failure or suspension of any thread cannot cause failure or suspension of another; it is <strong>lock-free</strong> if at each step some thread can make progress. Because no thread holds a lock or blocks waiting for another, deadlock and priority inversion cannot occur; however, an unlucky thread can still starve or livelock if other threads keep winning every CAS race.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Sections in Ch 15 (4 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-15-1">
+          <span class="hub-num">15.1</span>
+          <a href="items/sec-15-1.html">Disadvantages of Locking</a>
+          <span class="hub-meta">PDF p. 211</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-15-2">
+          <span class="hub-num">15.2</span>
+          <a href="items/sec-15-2.html">Hardware Support for Concurrency</a>
+          <span class="hub-meta">PDF p. 212</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-15-3">
+          <span class="hub-num">15.3</span>
+          <a href="items/sec-15-3.html">Atomic Variable Classes</a>
+          <span class="hub-meta">PDF p. 214</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-15-4">
+          <span class="hub-num">15.4</span>
+          <a href="items/sec-15-4.html">Non-blocking Algorithms</a>
+          <span class="hub-meta">PDF p. 217</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
-      <a class="btn" href="14-building-custom-synchronizers.html">&larr; Ch 14 (Custom Synchronizers)</a>
-      <a class="btn btn-primary" href="16-java-memory-model.html">Next: Ch 16 (Java Memory Model) &rarr;</a>
+      <a class="btn" href="14-building-custom-synchronizers.html">&larr; Ch 14</a>
+      <a class="btn" href="index.html">JCIP Hub</a>
+      <a class="btn btn-primary" href="items/sec-15-1.html">Start Section 15.1 &rarr;</a>
+      <a class="btn" href="16-java-memory-model.html">Next: Ch 16 &rarr;</a>
     </div>
   </main>
 

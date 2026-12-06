@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>11.5: Example: Comparing Map Performance — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../11-performance-and-scalability.html">Ch 11</a>
+        <span>/</span>
+        <strong>11.5</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=166" target="_blank" rel="noopener">Open PDF (p. 166)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-11-5">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Performance and Scalability &middot; Concept 50 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-11-5" class="item-card">
+      <div class="item-header"><h3>11.5: Example: Comparing Map Performance</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=166" target="_blank" rel="noopener">PDF p. 166</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Single-threaded microbenchmarks deceive developers into choosing synchronized wrappers (<code>Collections.synchronizedMap</code>) because their 1-thread throughput looks similar to <code>ConcurrentHashMap</code>. Under multithreaded access, however, a single map-wide lock transitions from uncontended to contended at just two threads, whereas lock-free reads and striped writes keep throughput climbing as threads and cores increase.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>On a Tuesday morning with one customer, a one-room boutique (<code>synchronizedMap</code>) and a 16-aisle supermarket with open browsing (<code>ConcurrentHashMap</code>) check out that single customer at nearly the same speed. As soon as even two or four shoppers arrive wanting to browse and buy simultaneously, the boutique locks the front door so only one person enters at a time, while the supermarket lets readers browse freely and writes proceed independently across 16 aisles.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Concurrent maps (<code>ConcurrentHashMap</code>, <code>ConcurrentSkipListMap</code>):</strong> Built for concurrency from the ground up; <code>ConcurrentHashMap</code> optimizes for the common case (successful <code>get()</code>) with zero locking for most reads and lock striping for writes and the few reads needing locks.</li>
+            <li><strong>Synchronized wrappers (<code>synchronizedMap(HashMap)</code>, <code>synchronizedMap(TreeMap)</code>):</strong> Guard the entire map with a single mutex.</li>
+            <li><strong>Observed scalability (8-way Sparc V880, Java 6):</strong> With 1 thread, synchronized <code>HashMap</code> roughly matches <code>ConcurrentHashMap</code>. At 2 threads, synchronized maps transition from mostly uncontended to mostly contended and plummet as context switches dominate; <code>ConcurrentHashMap</code> and <code>ConcurrentSkipListMap</code> continue scaling upward with thread count.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Single global mutex collapses once 2+ threads contend
+Map&lt;Key, Value&gt; cache =
+    Collections.synchronizedMap(new HashMap&lt;Key, Value&gt;());
+Map&lt;Key, Value&gt; sorted =
+    Collections.synchronizedSortedMap(new TreeMap&lt;Key, Value&gt;());</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Lock-free common reads + striped/concurrent writes
+ConcurrentMap&lt;Key, Value&gt; cache =
+    new ConcurrentHashMap&lt;Key, Value&gt;();
+ConcurrentNavigableMap&lt;Key, Value&gt; sorted =
+    new ConcurrentSkipListMap&lt;Key, Value&gt;();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Tight benchmark loops that pound a map with zero thread-local work exaggerate contention compared to real applications that do substantial per-request work between map lookups; also, <code>ConcurrentHashMap</code> cannot be locked exclusively as a whole by clients (use <code>putIfAbsent</code>/<code>replace</code>/<code>remove</code> atomic ops instead).</li>
+            <li><strong>When NOT to use:</strong> If a map is strictly thread-confined, use an unsynchronized <code>HashMap</code>; if clients genuinely must perform compound multi-key transactions under one lock, external locking is required anyway.</li>
+            <li><strong>How it breaks:</strong> Trusting a 1-thread benchmark and shipping <code>Collections.synchronizedMap</code> into a multi-core server causes throughput to fall off a cliff as soon as concurrency reaches 2+ active callers.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>At what thread count does <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> begin suffering badly in Figure 11.3, and why does its per-operation cost suddenly explode there?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> At just <strong>2 threads</strong>. In the tight lookup/mutate loop, going from 1 to 2 threads shifts lock acquisitions from mostly uncontended (fast JVM path) to mostly contended, so per-operation time becomes dominated by OS context switches and scheduling delays rather than actual map work.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You need a thread-safe sorted map in Java 6+ accessed concurrently by 16 worker threads. What class replaces <code>Collections.synchronizedSortedMap(new TreeMap&lt;&gt;())</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>ConcurrentSkipListMap</code>, which scales cleanly across multiple threads just like <code>ConcurrentHashMap</code> does for hash maps.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does <code>ConcurrentHashMap</code> outperform <code>synchronizedMap(HashMap)</code> even more dramatically on read-heavy workloads?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>ConcurrentHashMap</code> is specifically optimized for retrieving existing entries: most successful <code>get()</code> operations require no locking at all, while writes use lock striping so multiple threads access the map concurrently without blocking.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-11-4.html">&larr; Section 11.4</a>
+      <a class="btn" href="../11-performance-and-scalability.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="sec-11-6.html">Next: Section 11.6 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

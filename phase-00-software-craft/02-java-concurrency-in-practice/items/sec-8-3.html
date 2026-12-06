@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>8.3: Configuring ThreadPoolExecutor — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../08-applying-thread-pools.html">Ch 8</a>
+        <span>/</span>
+        <strong>8.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=122" target="_blank" rel="noopener">Open PDF (p. 122)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-8-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Applying Thread Pools &middot; Concept 35 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-8-3" class="item-card">
+      <div class="item-header">
+        <h3>8.3: Configuring ThreadPoolExecutor</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=122" target="_blank" rel="noopener">PDF p. 122</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>The convenience factories in <code>Executors</code> use unbounded queues (<code>newFixedThreadPool</code>) or unbounded thread counts (<code>newCachedThreadPool</code>), both of which can exhaust memory under sustained overload. Production services need explicit control over core/max pool sizing, keep-alive reaping, bounded queuing vs. direct handoff, overload saturation policies, thread naming/exception handling via <code>ThreadFactory</code>, and runtime locking via <code>unconfigurableExecutorService</code>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p><code>ThreadPoolExecutor</code> is a staffed warehouse with three levers: <strong>core workers</strong> (permanent staff), <strong>max workers</strong> (temp hires brought in only when the loading dock overflows), and the <strong>work queue</strong> (the loading dock itself). With an unbounded dock, temp hires are never called because the dock never fills! With a zero-capacity <code>SynchronousQueue</code>, there is no dock—waiters hand boxes straight to a worker, and if none are free, a temp worker is hired up to max. Once the bounded dock and temp hires are full, the <strong>saturation policy</strong> decides whether to reject the delivery (<code>AbortPolicy</code>), drop it (<code>DiscardPolicy</code> / <code>DiscardOldestPolicy</code>), or make the delivery driver carry it inside themselves (<code>CallerRunsPolicy</code>), creating natural backpressure all the way back to TCP.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Thread creation &amp; teardown:</strong> Pool creates threads up to <code>corePoolSize</code> lazily as tasks arrive (unless <code>prestartAllCoreThreads()</code> is called), only creates threads above <code>corePoolSize</code> (up to <code>maximumPoolSize</code>) when the <code>workQueue</code> is <em>full</em>, and reaps idle threads above core after <code>keepAliveTime</code> (or all threads if <code>allowCoreThreadTimeOut(true)</code> in Java 6+).</li>
+            <li><strong>Queuing strategies:</strong> Unbounded <code>LinkedBlockingQueue</code> (risks OOM), bounded <code>ArrayBlockingQueue</code> / bounded <code>LinkedBlockingQueue</code> / <code>PriorityBlockingQueue</code> (must be tuned with pool size), or <code>SynchronousQueue</code> (direct handoff with zero storage; pairs with unbounded max or rejection).</li>
+            <li><strong>Saturation policies (<code>RejectedExecutionHandler</code>):</strong> <code>AbortPolicy</code> (default, throws <code>RejectedExecutionException</code>), <code>DiscardPolicy</code> (drops new task), <code>DiscardOldestPolicy</code> (drops head of queue—bad with <code>PriorityBlockingQueue</code>!), or <code>CallerRunsPolicy</code> (runs task on caller thread, throttling submission and pushing overload back to the OS TCP layer). To block callers when full, throttle submission with a <code>Semaphore</code> sized to pool + desired queue depth (<code>BoundedExecutor</code>, Listing 8.4).</li>
+            <li><strong>ThreadFactory &amp; safety:</strong> Pass a custom <code>ThreadFactory</code> (<code>MyThreadFactory</code> / <code>MyAppThread</code>, Listings 8.6–8.7) to set meaningful thread names, attach an <code>UncaughtExceptionHandler</code>, and track alive/created metrics (or <code>Executors.privilegedThreadFactory()</code> for security contexts). Wrap exposed executors in <code>Executors.unconfigurableExecutorService(exec)</code> to block setter mutations (<code>newSingleThreadExecutor</code> does this automatically).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Unbounded queue lets requests pile up until OOM;
+// anonymous default threads hide pool identity in dumps
+ExecutorService exec = Executors.newFixedThreadPool(16);
+
+// Or DiscardOldestPolicy + PriorityBlockingQueue drops
+// the highest-priority pending task!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Bounded queue + CallerRunsPolicy backpressure + named threads
+ThreadPoolExecutor exec = new ThreadPoolExecutor(
+    N_THREADS, N_THREADS,
+    0L, TimeUnit.MILLISECONDS,
+    new LinkedBlockingQueue&lt;&gt;(CAPACITY),
+    new MyThreadFactory("http-worker"),
+    new ThreadPoolExecutor.CallerRunsPolicy());</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Setting a short <code>keepAliveTime</code> reclaims memory during idle troughs, at the latency cost of recreating threads when traffic spikes again; using a large queue with a small pool saves memory/context-switches at the expense of higher tail latency.</li>
+            <li><strong>When NOT to set <code>corePoolSize = 0</code> with a bounded queue:</strong> Unless <code>allowCoreThreadTimeOut(true)</code> is used or the queue is <code>SynchronousQueue</code>, a pool with <code>corePoolSize == 0</code> and a capacity-100 queue will not start <em>any</em> worker thread until the 101st task fills the queue!</li>
+            <li><strong>How it breaks:</strong> Combining <code>DiscardOldestPolicy</code> with <code>PriorityBlockingQueue</code> discards the <em>highest-priority</em> task in the queue (since it sits at the head). Also, casting an <code>ExecutorService</code> from <code>newSingleThreadExecutor()</code> to <code>ThreadPoolExecutor</code> throws <code>ClassCastException</code> because it is wrapped with <code>unconfigurableExecutorService</code> to protect its single-thread guarantee.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>BoundedExecutor</code> (Listing 8.4), why does Goetz pair an <em>unbounded</em> work queue with a <code>Semaphore</code>, what should the semaphore's initial permit count be, and why must <code>semaphore.release()</code> sit inside both a <code>finally</code> block and a <code>catch (RejectedExecutionException e)</code> block?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Because the <code>Semaphore</code> already bounds total in-flight + queued tasks, bounding the queue as well is redundant. Initialize the semaphore to <code>poolSize + desiredQueueCapacity</code> (total admitted tasks). Release in the inner task's <code>finally</code> block when execution finishes (normally or exceptionally), and also in <code>catch (RejectedExecutionException e)</code> so permits are not leaked if <code>exec.execute()</code> itself rejects the task (e.g., during shutdown).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You configure <code>new ThreadPoolExecutor(4, 16, 60, SECONDS, new ArrayBlockingQueue&lt;&gt;(1000))</code> and submit 20 tasks simultaneously. How many worker threads are active?</summary>
+            <div class="qa-answer">
+              <strong>4 threads.</strong> <code>ThreadPoolExecutor</code> creates threads beyond <code>corePoolSize</code> (4) <em>only</em> when the work queue is full (1,000 queued tasks). With 20 tasks, 4 run immediately and 16 wait in the queue.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Explain how <code>CallerRunsPolicy</code> degrades a web server gracefully under sustained overload instead of crashing or dropping requests.</summary>
+            <div class="qa-answer">
+              When all workers and the bounded queue are full, <code>CallerRunsPolicy</code> executes the next task on the thread calling <code>execute()</code> (the acceptor thread). While executing it, the acceptor stops calling <code>socket.accept()</code>, pushing backlog into the OS TCP listen queue; if overload persists, the TCP layer eventually drops/refuses new connections at the network boundary.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-8-2.html">&larr; Section 8.2</a>
+      <a class="btn" href="../08-applying-thread-pools.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="sec-8-4.html">Next: Section 8.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

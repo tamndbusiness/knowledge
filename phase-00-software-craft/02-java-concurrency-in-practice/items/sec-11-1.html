@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>11.1: Thinking about Performance — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../11-performance-and-scalability.html">Ch 11</a>
+        <span>/</span>
+        <strong>11.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=153" target="_blank" rel="noopener">Open PDF (p. 153)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-11-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Performance and Scalability &middot; Concept 46 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-11-1" class="item-card">
+      <div class="item-header"><h3>11.1: Thinking about Performance</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=153" target="_blank" rel="noopener">PDF p. 153</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Threads always add coordination, scheduling, context-switching, and memory-synchronization overhead compared to single-threaded code. Without distinguishing <em>how fast</em> a single request finishes from <em>how much</em> total work scales across CPUs—and without measuring against concrete requirements—developers routinely sacrifice thread safety for "optimizations" (like broken double-checked locking) that deliver neither safety nor speed.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p><strong>Performance</strong> (latency/service time) is how fast one sports car completes a lap; <strong>scalability</strong> (throughput/capacity) is how many cars per hour cross the finish line as you add more lanes to the highway. Adding tollbooths and highway ramps costs extra concrete per car (slightly worse single-car lap time than a private driveway), just as a three-tier server adds queuing and serialization overhead over a monolith—yet once a monolith hits capacity, only the scalable architecture can absorb more lanes (CPUs).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Safety first:</strong> First make your program right, then make it fast—and only tune if concrete requirements and realistic measurements prove it is too slow.</li>
+            <li><strong>Identify the bottleneck resource:</strong> Determine whether the workload is CPU-bound, I/O-bound, database-bound, or memory/network-bound. Adding threads to a CPU-bound workload on a single CPU only makes it slower.</li>
+            <li><strong>Separate performance vs. scalability goals:</strong> Traditional tuning cuts work per task (caching, O(n log n) vs O(n&sup2;)); scalability tuning parallelizes work so added hardware boosts throughput—often <em>increasing</em> total work per task (e.g., pipelining or thread-local buffers).</li>
+            <li><strong>Measure, don't guess:</strong> Establish concrete targets, benchmark under realistic configuration and load (e.g., watching CPU busyness with <code>perfbar</code>), tune, and re-measure to verify real gains.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Premature, unsafe "optimization" without measuring:
+// skipping synchronization because "locks are slow"
+private static Resource resource;
+public static Resource getResource() {
+    if (resource == null) {
+        synchronized (Factory.class) {
+            if (resource == null)
+                resource = new Resource(); // Broken DCL!
+        }
+    }
+    return resource;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// 1. Correct &amp; simple first (safe static init / holder)
+// 2. Profile under realistic load before tuning
+private static class Holder {
+    static final Resource INSTANCE = new Resource();
+}
+public static Resource getResource() {
+    return Holder.INSTANCE; // Safe, zero-lock fast path
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Tricks that speed up single-threaded code (such as caching a global size counter or reusing mutable objects from a pool) often introduce shared state that cripples multicore scalability.</li>
+            <li><strong>When NOT to use:</strong> Do not optimize based on developer intuition before knowing what "faster" means (average latency, tail predictability, or peak throughput) and under what load/data-size conditions it matters.</li>
+            <li><strong>How it breaks:</strong> Trading safety or clean encapsulation for clever micro-optimizations introduces subtle race conditions—the hardest class of bugs to diagnose—while often failing to move the true bottleneck.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>A team builds a tunable thread pool for an almost entirely CPU-bound application targeting a single-CPU machine. After full load testing, what optimal thread pool size does JCIP's anecdote report, and why?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Optimal pool size = <strong>1</strong>. Because the workload was CPU-bound on a single processor, adding threads introduced context-switching and synchronization overhead without any additional CPU capacity to exploit.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Moving from a single-process monolith to a three-tier architecture increased single-request latency by 4 ms, yet architects call it a scalability win. Explain the paradox.</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Latency/service time measures "how fast" one unit finishes, while scalability measures "how much" total throughput can grow by adding resources. Inter-tier handoffs add per-request overhead, but separating tiers lets you add hardware independently to scale capacity beyond a monolith's ceiling.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Before tuning a concurrent service, what five questions does JCIP Section 11.1.2 tell you to answer?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) What do you mean by "faster"? (2) Under what conditions (light/heavy load, small/large data) is it faster, backed by measurements? (3) How often do those conditions arise in your system? (4) Will this code run under different conditions elsewhere? (5) What maintenance/safety risks are you trading for the gain?
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-10-3.html">&larr; Section 10.3</a>
+      <a class="btn" href="../11-performance-and-scalability.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="sec-11-2.html">Next: Section 11.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

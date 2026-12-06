@@ -14,415 +14,61 @@
         <span>/</span>
         <a href="index.html">Design Patterns (GoF)</a>
         <span>/</span>
-        <strong>Ch 6 (Comparisons)</strong>
+        <strong>Ch 6 (4 Synthesis Guides)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="03-design-patterns-gof.pdf#page=371" target="_blank" rel="noopener">Open PDF (p. 371)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="gof-ch06">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="03-design-patterns-gof.pdf#page=371" target="_blank" rel="noopener">Open PDF (p. 371)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 6 &amp; Catalog Discussions · 4 Synthesis Guides</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 6 &middot; 4 Synthesis Guides</span>
       <h1>Conclusion &amp; Pattern-vs-Pattern Comparisons</h1>
       <p>Distinguish look-alike GoF patterns by intent, lifecycle timing, and variation mechanism, and apply design patterns as refactoring targets and shared vocabulary without falling into pattern over-engineering.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="concepts">0 / 4 concepts completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Concept</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to concept">
-        <a href="#gof-6-1">Creational Trade-offs</a>
-        <a href="#gof-6-2">Structural Disambiguation</a>
-        <a href="#gof-6-3">Behavioral Disambiguation</a>
-        <a href="#gof-6-4">Expectations &amp; Over-Engineering</a>
-      </nav>
-    </div>
-
-    <!-- CONCEPT 1: CREATIONAL COMPARISONS -->
-    <article id="gof-6-1" class="item-card">
-      <div class="item-header">
-        <h3>Creational Pattern Trade-offs — Factory Method vs. Abstract Factory vs. Builder vs. Prototype</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=155" target="_blank" rel="noopener">PDF p. 155</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Hard-coding <code>new ConcreteProduct()</code> couples business logic to concrete types. As the GoF Creational Discussion explains, there are only two fundamental ways to parameterize a system by the classes of objects it creates: <strong>subclassing the creator</strong> (inheritance, Class scope) or <strong>delegating creation to a parameterized factory object</strong> (composition, Object scope). Choosing the wrong mechanism either proliferates trivial subclasses or introduces heavy factory hierarchies prematurely.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine custom ordering a tool kit. <strong>Factory Method</strong> is hiring a specialist carpenter and letting their apprentice swap out one specific hammer via inheritance—simple to start, but you need a new apprentice subclass for every single tool change. <strong>Abstract Factory</strong> is plugging in an entire matched vendor catalog ("all Bosch tools" vs. "all Makita tools") so every part stays compatible. <strong>Builder</strong> is handing an assembly specification to a technician who builds a multi-part custom kit step by step before handing over the finished product. <strong>Prototype</strong> is keeping a working display sample on the shelf and running it through a 3D copier (<code>clone()</code>)—no parallel factory class hierarchy required.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Factory Method (Class scope / inheritance):</strong> Defines one overridable creation hook in a creator hierarchy (lowest initial complexity; only adds an operation, not new factory classes).</li>
-            <li><strong>Abstract Factory (Object scope / composition):</strong> Parameterizes a client with a factory object that produces a <em>family</em> of several related products. Only beats Factory Method for single-product parameterization if a factory hierarchy already exists.</li>
-            <li><strong>Builder (Object scope / composition):</strong> Parameterizes a director/caller with an incremental builder object whose protocol constructs a complex, multi-step object representation (or enforces required/optional invariants in Java).</li>
-            <li><strong>Prototype (Object scope / composition):</strong> Eliminates the parallel creator/factory hierarchy by having the product instance itself act as the factory via copying/cloning—ideal when product configurations vary dynamically at runtime.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Premature Abstract Factory hierarchy for a single product type:
-// Parallel factory class per product adds boilerplate with zero gain
-interface GraphicFactory { Graphic create(); }
-class CircleFactory implements GraphicFactory {
-  public Graphic create() { return new Circle(); }
-}
-class LineFactory implements GraphicFactory {
-  public Graphic create() { return new Line(); }
-}
-// Even worse: cascading Factory Method subclasses just to vary 1 field!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Match the creational mechanism to what actually varies:
-// 1) Start simple: Factory Method hook (or Supplier&lt;Graphic&gt;)
-abstract class GraphicTool {
-  protected abstract Graphic createGraphic();
-}
-
-// 2) Evolve to Prototype when runtime variants proliferate:
-interface Graphic { Graphic copy(); }
-final class PaletteTool {
-  private final Graphic prototype;
-  PaletteTool(Graphic prototype) { this.prototype = prototype; }
-  Graphic spawn() { return prototype.copy(); }
-}
-
-// 3) Use Abstract Factory for cohesive families, Builder for step-by-step assembly:
-// WidgetFactory { Button createButton(); ScrollBar createScrollBar(); }
-// HttpRequest.newBuilder().uri(u).timeout(d).build();</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Evolution rule of thumb (PDF p. 156):</strong> Designs commonly start with <strong>Factory Method</strong> and evolve toward <strong>Abstract Factory</strong>, <strong>Prototype</strong>, or <strong>Builder</strong> only as flexibility demands outgrow subclassing.</li>
-            <li><strong>Factory Method trap:</strong> Creating a new subclass just to change one product class causes class proliferation and <em>cascading overrides</em> if the creator itself is instantiated by another factory method.</li>
-            <li><strong>Prototype trap:</strong> In Java, <code>Object.clone()</code> is shallow, broken for <code>final</code> fields, and bypasses constructors; prefer explicit copy constructors, <code>copy()</code> methods, or <code>Supplier&lt;T&gt;</code> factories unless deep graph cloning is genuinely needed.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A GoF-style diagram editor has 25 <code>Graphic</code> shapes (<code>Circle</code>, <code>Polygon</code>, pre-styled <code>StickyNote</code>) placed by palette tools. Compare why the GoF authors prefer <strong>Prototype</strong> over <strong>Factory Method</strong> and <strong>Abstract Factory</strong> here, and write the minimal Java <code>PaletteTool</code> using a modern alternative.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              With <strong>Factory Method</strong>, you need 25 thin <code>GraphicTool</code> subclasses. With <strong>Abstract Factory</strong> (one product per factory), you still need 25 parallel <code>GraphicsFactory</code> classes. <strong>Prototype</strong> needs zero factory/tool subclasses—each <code>Graphic</code> implements <code>copy()</code> (which also supports a "Duplicate" menu action), or in modern Java, <code>PaletteTool</code> simply holds a <code>Supplier&lt;Graphic&gt;</code> (e.g., <code>() -&gt; new StickyNote(Color.YELLOW)</code>).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You are generating an immutable quarterly compliance report that must be exported in both PDF and HTML formats using the exact same section traversal order, and each report has 10 optional formatting flags. Should you choose Abstract Factory or Builder?</summary>
-            <div class="qa-answer">
-              <strong>Builder.</strong> Abstract Factory returns a family of distinct products immediately (<code>createHeader()</code>, <code>createFooter()</code>), whereas Builder encapsulates an <em>incremental, step-by-step construction protocol</em> (<code>beginSection()</code>, <code>addRow()</code>, <code>build()</code>) so the same director/traversal builds either a PDF or HTML representation.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A greenfield service currently supports only PostgreSQL repositories, but teammates want to add an <code>AbstractFactory</code>, a <code>Builder</code>, and a <code>PrototypeRegistry</code> on day one "for future flexibility." What does the GoF Creational Discussion recommend?</summary>
-            <div class="qa-answer">
-              Start with a simple constructor, static factory, or single <strong>Factory Method</strong> hook. As GoF p. 156 notes, Factory Method adds minimal complexity, and patterns like Abstract Factory, Builder, or Prototype are targets to evolve toward <em>only when you discover where more flexibility is actually needed</em>.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- CONCEPT 2: STRUCTURAL COMPARISONS -->
-    <article id="gof-6-2" class="item-card">
-      <div class="item-header">
-        <h3>Structural Pattern Disambiguation — Adapter vs. Bridge vs. Decorator vs. Proxy vs. Facade</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=239" target="_blank" rel="noopener">PDF p. 239</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Nearly all structural patterns look identical on a UML class diagram: one wrapper object holds a reference to another object and forwards calls to it. Because they share the same underlying language mechanism (object composition and delegation), novices constantly confuse them. The GoF Structural Discussion shows that <strong>intent</strong> and <strong>lifecycle timing</strong>—not box-and-arrow topology—separate Adapter, Bridge, Facade, Composite, Decorator, and Proxy.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of five everyday roles that all "stand in front of" something else:
-          <br>&bull; <strong>Adapter</strong> is a travel plug converter—bought <em>after</em> two devices already exist with incompatible sockets.
-          <br>&bull; <strong>Bridge</strong> is designing a universal USB-C port standard <em>before</em> building laptops and chargers so both sides can evolve independently.
-          <br>&bull; <strong>Facade</strong> is a hotel concierge—one simple phone call that coordinates housekeeping, taxis, and dining (a <em>new</em> simplified interface over a messy subsystem).
-          <br>&bull; <strong>Decorator</strong> is adding an insulated sleeve, grip, and strap around a coffee cup—recursive layers of <em>extra features</em> sharing the exact same cup interface.
-          <br>&bull; <strong>Proxy</strong> is a security guard or placeholder card standing in for the real VIP—same interface, <em>controlling access</em> (lazy load, auth check, remote call) rather than inventing new features.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Adapter vs. Bridge (Lifecycle &amp; Interface):</strong> <em>Adapter</em> makes two incompatible existing classes work together <strong>after</strong> they are designed (unforeseen coupling). <em>Bridge</em> separates an abstraction hierarchy from an implementation hierarchy <strong>before</strong> they are designed so both evolve independently.</li>
-            <li><strong>Adapter vs. Facade (Old vs. New Interface):</strong> <em>Adapter</em> converts an existing class to match an <em>existing</em> target interface clients already expect. <em>Facade</em> invents a <em>new, higher-level</em> interface to simplify an entire subsystem.</li>
-            <li><strong>Decorator vs. Composite (Embellish vs. Represent):</strong> Both use recursive composition. <em>Composite</em> treats a tree of parts and wholes uniformly (representation); <em>Decorator</em> dynamically stacks responsibilities without subclass explosion (embellishment). They compose cleanly together.</li>
-            <li><strong>Decorator vs. Proxy (Open-ended Features vs. Static Access Control):</strong> Both expose the <em>same</em> interface as the wrapped object. <em>Decorator</em> chains multiple layers at runtime because total behavior isn't known at compile time; <em>Proxy</em> manages a single 1-to-1 relationship to control access, defer instantiation (virtual), enforce permissions (protection), or cross address spaces (remote).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Confusing Adapter, Decorator, Proxy, and Facade by structure alone:
-// Calling a 12-class subsystem wrapper an "Adapter" when it invents
-// a brand-new simplified API, or stacking 4 Proxies to add features:
-class LegacyBillingAdapter { // Actually a Facade!
-  public void billCustomer(String id) {
-    taxCalc.compute(); ledger.post(); mailer.send();
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Name &amp; structure each wrapper by its true GoF intent:
-// 1) Adapter: bridges existing PaymentGateway to legacy StripeV1Sdk
-class StripeV1Adapter implements PaymentGateway {
-  private final StripeV1Sdk legacy; // existing incompatible API
-  public Receipt charge(Money m) { return toReceipt(legacy.postCents(m.cents())); }
-}
-// 2) Decorator: stacks runtime behavior (identical interface, recursive)
-class RetryingGateway implements PaymentGateway {
-  private final PaymentGateway next; // wrapped dynamically
-  public Receipt charge(Money m) { return retry(() -&gt; next.charge(m)); }
-}
-// 3) Proxy: controls access 1-to-1 (identical interface, static role)
-class AuthorizedGatewayProxy implements PaymentGateway {
-  private final PaymentGateway real;
-  public Receipt charge(Money m) { auth.requireAdmin(); return real.charge(m); }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Mislabeling wrappers:</strong> Calling a Facade an Adapter misleads readers into expecting interface compatibility with an existing contract; calling a Decorator a Proxy hides that multiple wrappers are meant to stack recursively.</li>
-            <li><strong>Identity &amp; equality breaks:</strong> Wrapping with Decorator or Proxy changes object identity (<code>proxy != realSubject</code>); never rely on <code>==</code> or <code>instanceof</code> against concrete classes through wrappers.</li>
-            <li><strong>Hybrid danger:</strong> GoF notes you can combine Proxy + Decorator (e.g., a caching Proxy wrapping a logging Decorator), but keep each layer single-purpose rather than building a "god wrapper" that mixes access control, interface translation, and feature embellishment.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In Java I/O, <code>new BufferedInputStream(new GZIPInputStream(new FileInputStream(path)))</code> and <code>new InputStreamReader(in, UTF_8)</code> appear side by side. Identify which structural pattern each exemplifies and explain why in one sentence each.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <code>BufferedInputStream</code> and <code>GZIPInputStream</code> are <strong>Decorators</strong>: they share the exact <code>InputStream</code> interface and recursively stack added capabilities (buffering, decompression) at runtime. <code>InputStreamReader</code> is an <strong>Adapter</strong>: it converts an incompatible byte-stream interface (<code>InputStream</code>) into the character-stream interface (<code>Reader</code>) that text clients expect.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You are designing a cross-platform notification system from scratch that must support 3 message types (Alert, Digest, Receipt) across 4 delivery channels (Email, SMS, Push, Slack), and both dimensions will grow. Is this Adapter or Bridge?</summary>
-            <div class="qa-answer">
-              <strong>Bridge.</strong> Because you foresee up-front that both the abstraction (<code>Notification</code> types) and implementation (<code>ChannelSender</code>) must vary independently without a 3 &times; 4 = 12 subclass explosion, Bridge decouples them before design. Adapter only patches incompatible existing APIs after the fact.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: An ORM returns a lazy-loading stand-in implementing your <code>Customer</code> interface that only queries the database when <code>getOrders()</code> is called. Is it a Decorator or a Virtual Proxy?</summary>
-            <div class="qa-answer">
-              <strong>Virtual Proxy.</strong> The stand-in does not attach open-ended extra responsibilities to an already-loaded <code>Customer</code>; it controls access and defers the expensive instantiation/loading of the single <code>RealCustomer</code> subject on demand while presenting the identical interface.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- CONCEPT 3: BEHAVIORAL COMPARISONS -->
-    <article id="gof-6-3" class="item-card">
-      <div class="item-header">
-        <h3>Behavioral Pattern Disambiguation — Strategy vs. State vs. Template Method &amp; Observer vs. Mediator</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=365" target="_blank" rel="noopener">PDF p. 365</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>The GoF Behavioral Discussion highlights two unifying themes: <strong>encapsulating variation</strong> (turning algorithms, states, protocols, or traversals into objects) and <strong>decoupling senders from receivers</strong>. Because <strong>Strategy</strong> and <strong>State</strong> share nearly identical object-composition diagrams, and <strong>Observer</strong> and <strong>Mediator</strong> both decouple communicating peers, choosing purely by diagram shape leads to rigid, awkward architectures.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p><strong>Algorithms &amp; Modes:</strong>
-          <br>&bull; <strong>Template Method</strong> is a fill-in-the-blanks recipe card: the head chef fixes the step order in stone ("prep &rarr; cook &rarr; plate"), and subclasses only fill in step 2.
-          <br>&bull; <strong>Strategy</strong> is swapping the entire GPS routing cartridge ("fastest" vs. "avoid tolls"): the driver picks which complete algorithm to plug in at runtime.
-          <br>&bull; <strong>State</strong> is a traffic light or TCP socket: nobody outside swaps its "green strategy" for a "red strategy"—each current state knows what valid events move the object automatically to its next state.
-          <br><strong>Communication:</strong>
-          <br>&bull; <strong>Observer</strong> is a newsletter subscription: the publisher broadcasts changes to an open list of subscribers without knowing who they are.
-          <br>&bull; <strong>Mediator</strong> is an air-traffic control tower: planes never radio each other directly; all coordination rules live inside the tower.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Template Method vs. Strategy (Inheritance &amp; Parts vs. Composition &amp; Whole):</strong> <em>Template Method</em> uses compile-time inheritance and the Hollywood Principle ("Don't call us, we'll call you") to vary <em>individual steps</em> of a fixed skeleton. <em>Strategy</em> uses runtime delegation to swap the <em>entire</em> algorithm—in modern Java, often a functional interface like <code>Comparator&lt;T&gt;</code>.</li>
-            <li><strong>Strategy vs. State (External Choice vs. Internal Lifecycle):</strong> In <em>Strategy</em>, the client knows about the variants and configures <code>Context</code> with one algorithm; strategies rarely reference each other. In <em>State</em>, behavior changes as internal state transitions occur—<code>Context</code> or <code>ConcreteState</code> objects themselves trigger transitions to the next state, and clients rarely manipulate state objects directly.</li>
-            <li><strong>Observer vs. Mediator (Distributed vs. Centralized Communication):</strong> <em>Observer</em> distributes one-to-many data-dependency updates across decoupled <code>Subject</code> and <code>Observer</code> classes (highly reusable pieces, harder-to-trace runtime wiring). <em>Mediator</em> centralizes multi-object constraints in one <code>Mediator</code> (easy to read the coordination flow in one class, but the mediator is hard to reuse and can lose type safety if it relies on untyped event dispatching).</li>
-            <li><strong>Command vs. Chain of Responsibility (Explicit Binding vs. Implicit Chain):</strong> <em>Command</em> encapsulates a single sender-receiver action as a polymorphic token (enabling queues, logs, undo); <em>Chain of Responsibility</em> passes a request along an existing object chain until some handler claims it (receipt is not guaranteed).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Misusing Strategy when transitions are state-driven,
-// or bloated inheritance when a simple Strategy lambda suffices:
-class Order {
-  void ship() {
-    if (status == Status.DRAFT) throw new IllegalStateException();
-    else if (status == Status.PAID) { /* ... */ status = Status.SHIPPED; }
-    else if (status == Status.SHIPPED) throw new IllegalStateException();
-  }
-} // Same switch duplicated across cancel(), refund(), pay()!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// State: encapsulates per-state behavior &amp; legal transitions
-sealed interface OrderState permits DraftState, PaidState, ShippedState {
-  OrderState pay(Order ctx);
-  OrderState ship(Order ctx);
-}
-// Strategy (Java functional interface): client picks whole algorithm
-record Checkout(ShippingPricing pricing) {
-  Money quote(Cart c) { return pricing.calculate(c); }
-}
-// Observer (distributed 1-to-many) vs. Mediator (centralized hub):
-// Observer: inventory.addListener(metrics::onStockLow);
-// Mediator: dialog.onTextChanged(this::recomputeButtonEnabled);</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Observer cascading &amp; memory leaks:</strong> Chains where an Observer is also a Subject to other Observers make control flow opaque and hard to debug; forgetting to deregister listeners leaks memory.</li>
-            <li><strong>God Mediator:</strong> Centralizing every interaction into one Mediator turns it into an unmaintainable monolith and degrades into stringly-typed message switches if colleague interfaces aren't kept typed.</li>
-            <li><strong>Template Method fragility:</strong> Overriding subclass methods can break superclass invariants if the template method isn't declared <code>final</code> or if hooks aren't clearly documented.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In a checkout form UI, enabling the "Submit" button depends on three rules: valid card number, non-empty shipping address, and terms checkbox checked—and checking "Same as billing" clears and disables the shipping fields. Would you coordinate these widgets with <strong>Observer</strong> or <strong>Mediator</strong>, and why according to GoF pp. 366-368?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <strong>Mediator.</strong> The widgets have mutual, multi-way constraints rather than a simple one-to-many data broadcast. A <code>CheckoutDialogMediator</code> encapsulates all interaction rules in one readable place, preventing widgets from holding direct references to each other and avoiding fragile cyclic Observer chains.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You have a document exporter with 4 fixed phases (<code>validate</code>, <code>fetchRows</code>, <code>formatBody</code>, <code>writeFooter</code>), where only <code>formatBody</code> differs between CSV and JSON. When should you pick Template Method vs. Strategy?</summary>
-            <div class="qa-answer">
-              Pick <strong>Template Method</strong> when the skeleton is invariant and subclasses only customize specific steps via inheritance (<code>final export()</code> calling protected abstract <code>formatBody()</code>). Pick <strong>Strategy</strong> if you need to swap formatting behavior at runtime, test/reuse formatters independently of the exporter hierarchy, or avoid subclassing altogether.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A compression utility lets callers choose <code>ZipCompression</code> or <code>ZstdCompression</code>, whereas a network connection switches itself from <code>Listening</code> to <code>Established</code> to <code>Closed</code>. Why are these different patterns despite identical UML?</summary>
-            <div class="qa-answer">
-              Compression is <strong>Strategy</strong>: algorithms are independent, interchangeable alternatives chosen by the client. The network connection is <strong>State</strong>: behavior depends on internal lifecycle state, and transitions occur internally between well-defined states in response to protocol events.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- CONCEPT 4: EXPECTATIONS & OVER-ENGINEERING -->
-    <article id="gof-6-4" class="item-card">
-      <div class="item-header">
-        <h3>What to Expect from Design Patterns &amp; Avoiding Over-Engineering</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=371" target="_blank" rel="noopener">PDF p. 371</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>The GoF catalog explicitly warns that it does not invent new algorithms or provide a mechanical recipe for generating whole programs. Instead, design patterns exist to solve four practical engineering problems: establishing a <strong>common design vocabulary</strong>, serving as a <strong>documentation and learning aid</strong>, bridging the gap between <strong>analysis models and reusable OO code</strong>, and acting as <strong>targets for refactoring</strong> as software ages through expansion and consolidation.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Learning design patterns is like learning chess motifs ("fork," "pin," "discovered attack") or architectural idioms from Christopher Alexander. Naming a motif lets two teammates communicate an entire structural trade-off in two words ("Let's use Strategy here"). But playing a chess move just to show off that you know the name of a motif—when no piece is threatened—weakens your board. Patterns are <em>destinations for refactoring</em> and <em>responses to real forces of change</em>, not decorations to bolt onto every class.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Common Design Vocabulary (PDF p. 372):</strong> Experts organize knowledge in conceptual chunks, not syntax. Naming a pattern elevates discussions above low-level code ("let's decouple these via Observer") and documents intent without reverse-engineering.</li>
-            <li><strong>Adjunct to OO Methods (PDF p. 373):</strong> Real-world analysis models ("Customer", "Invoice") don't contain abstractions like <code>Strategy</code>, <code>State</code>, or <code>Composite</code>. Patterns bridge the non-smooth transition from domain nouns to flexible implementation—showing <em>why</em> a design uses indirection.</li>
-            <li><strong>Target for Refactoring (Foote's 3 Phases, PDF pp. 373-375):</strong> Software evolves through <em>prototyping</em> (white-box inheritance), <em>expansionary</em> (new features make hierarchies "arthritic"), and <em>consolidating</em> (refactoring into black-box composition and frameworks). Patterns capture the end-state of consolidation—either preventing rework upfront where requirements clearly vary, or guiding refactoring once pain appears.</li>
-            <li><strong>Catalog vs. Pattern Language &amp; Density (PDF pp. 376-378):</strong> Unlike Alexander's architectural pattern language, GoF is a <em>catalog</em>—not an ordered step-by-step generator. As Alexander's closing quote notes, loosely stringing patterns together creates a shallow assembly; great designs let patterns <em>dovetail and intertwine</em> naturally only where forces overlap.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// "Patternitis" (Over-engineering): forcing 4 patterns onto static logic
-// when only ONE greeting format exists and nothing varies:
-GreetingStrategyFactory factory = GreetingFactorySingleton.getInstance();
-GreetingStrategy strategy = factory.createStrategy("DEFAULT");
-GreetingDecorator decorated = new PlainGreetingDecorator(strategy);
-String msg = decorated.format("Alice"); // 6 files for "Hello, Alice"!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Start with clear, direct code; refactor TO a pattern when real variation arrives
-String greet(String name) {
-  return "Hello, " + name;
-}
-
-// Later, when localization &amp; channel formatting genuinely vary independently:
-// Refactor toward the exact pattern addressing the observed force (e.g., Strategy):
-interface GreetingFormatter { String format(String name); }
-// Use modern Java features (lambdas, records, sealed types, try-with-resources)
-// before inventing multi-class GoF scaffolding.</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Premature abstraction ("speculative generality"):</strong> Every GoF pattern trades simplicity for indirection, extra interfaces/classes, and harder-to-follow control flow. Applying a pattern without a concrete axis of variation slows down onboarding and debugging for zero benefit.</li>
-            <li><strong>Solution-first thinking (PDF p. 375):</strong> GoF emphasizes that spotting a pattern's <em>solution</em> is easy; the hard and essential skill is verifying the <em>problem and forces</em> (Applicability &amp; Consequences) actually match your system.</li>
-            <li><strong>Java-era obsolescence check:</strong> Some 1994 C++/Smalltalk pattern boilerplate is absorbed natively by modern Java—lambdas replace single-method Command/Strategy subclasses, <code>enum</code> replaces Singleton boilerplate, <code>sealed</code> interfaces + pattern matching simplify simple AST visitors, and <code>Stream</code>/<code>Iterable</code> standardize Iterator.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Summarize Brian Foote's three software lifecycle phases cited in GoF Ch 6 (prototyping, expansionary, consolidating), and explain how design patterns shift reuse from <em>white-box</em> to <em>black-box</em> during consolidation.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              In the <strong>prototyping</strong> phase, teams build fast using domain-aligned classes and <em>white-box inheritance</em>. In the <strong>expansionary</strong> phase, new requirements pile unrelated methods onto hierarchies until they become rigid and "arthritic." In the <strong>consolidating</strong> phase, teams refactor by splitting responsibilities into composed objects (<em>black-box reuse</em>)—and GoF patterns provide the proven target structures for that refactoring.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A junior developer on your team reads GoF and insists on wrapping every domain service with an Abstract Factory, a Bridge, and a Decorator "just in case requirements change next year." What GoF Ch 6 argument explains why this backfires?</summary>
-            <div class="qa-answer">
-              GoF patterns are responses to specific <strong>forces</strong> (Applicability) and always carry <strong>Consequences</strong> (indirection, class count, cognitive overhead). Ch 6 teaches that patterns are <em>targets for refactoring</em>—not mandatory checklists—and Alexander's warning distinguishes shallow "assemblies of patterns" from cohesive designs where patterns overlap only where real forces demand them.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: During a code review, a teammate asks why an existing legacy class uses a <code>State</code> object and a <code>Composite</code> instead of plain domain classes from the requirements spec. How does Ch 6 explain why these "non-real-world" classes belong there?</summary>
-            <div class="qa-answer">
-              Ch 6 notes that the transition from object-oriented analysis to reusable design is never smooth: flexible designs require abstractions like <code>State</code>, <code>Strategy</code>, or <code>Composite</code> that have no physical counterpart in the problem statement. Naming the GoF pattern in documentation/class names turns opaque indirection into immediately readable intent.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
+    <section class="section-card">
+      <h2>Concepts in Ch 6 (4 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="gof-6-1">
+          <span class="hub-num">6.1</span>
+          <a href="items/gof-6-1.html">Creational Pattern Trade-offs — Factory Method vs. Abstract Factory vs. Builder vs. Prototype</a>
+          <span class="hub-meta">PDF p. 155</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-6-2">
+          <span class="hub-num">6.2</span>
+          <a href="items/gof-6-2.html">Structural Pattern Disambiguation — Adapter vs. Bridge vs. Decorator vs. Proxy vs. Facade</a>
+          <span class="hub-meta">PDF p. 239</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-6-3">
+          <span class="hub-num">6.3</span>
+          <a href="items/gof-6-3.html">Behavioral Pattern Disambiguation — Strategy vs. State vs. Template Method &amp; Observer vs. Mediator</a>
+          <span class="hub-meta">PDF p. 365</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-6-4">
+          <span class="hub-num">6.4</span>
+          <a href="items/gof-6-4.html">What to Expect from Design Patterns &amp; Avoiding Over-Engineering</a>
+          <span class="hub-meta">PDF p. 371</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
     <div class="footer-nav">
-      <a class="btn" href="05-behavioral-patterns.html">&larr; Ch 5 (Behavioral Patterns)</a>
-      <a class="btn btn-primary" href="index.html">GoF Hub &rarr;</a>
+      <a class="btn" href="05-behavioral-patterns.html">&larr; Ch 5</a>
+      <a class="btn" href="index.html">GoF Hub</a>
+      <a class="btn btn-primary" href="items/gof-6-1.html">Start First Concept &rarr;</a>
+      <a class="btn" href="index.html">GoF Hub &rarr;</a>
     </div>
   </main>
 

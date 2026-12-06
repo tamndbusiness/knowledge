@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 21: Screaming Architecture — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 21</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=199" target="_blank" rel="noopener">Open PDF (p. 199)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch21">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 21 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch21" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 21: Screaming Architecture</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=199" target="_blank" rel="noopener">PDF p. 199</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When teams organize top-level packages and modules around technical stereotypes (<code>controllers</code>, <code>services</code>, <code>repositories</code>, <code>models</code>) dictated by a web or ORM framework, the architecture locks the business domain inside framework constraints and makes it impossible to test or evolve without booting the framework. Drawing on Ivar Jacobson's <em>A Use Case Driven Approach</em>, Clean Architecture demands that the structure support the system's <strong>use cases</strong>—so frameworks remain replaceable tools rather than the foundation of the codebase.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Unroll an architect's blueprint for a building. If you see a foyer, living room, kitchen, and dining room, the blueprint screams <strong>"HOME!"</strong> If you see a check-out counter, reading rooms, and book-stack galleries, it screams <strong>"LIBRARY!"</strong> It never screams "BRICKS!" or "CEDAR SIDING!"—the architect deliberately leaves exterior material choices flexible while guaranteeing the building serves its purpose. Your top-level Java packages should scream <strong>"Health Care System"</strong> or <strong>"Accounting System"</strong>, not <strong>"Spring/Hibernate"</strong> or <strong>"Rails"</strong>.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Center top-level packages on use cases &amp; domain capabilities:</strong> Organize high-level modules by business intent (e.g., <code>patientintake</code>, <code>billing</code>, <code>clinicalrecords</code>) so a newcomer immediately understands what the system does without knowing how it is delivered.</li>
+            <li><strong>Treat the web as a delivery mechanism (I/O device):</strong> Do not let HTTP, REST, or MVC dictate your core package layout; the same use cases should work whether delivered over the web, a console CLI, a desktop GUI, or a background service.</li>
+            <li><strong>View frameworks with a jaded eye:</strong> Framework tutorials promote an all-encompassing, "let the framework do everything" style. Keep framework annotations and base classes out of Entities and Use Cases so you can defer choosing Spring, Hibernate, Tomcat, or MySQL—and swap them later.</li>
+            <li><strong>Verify testability in situ:</strong> All Entities (plain old Java objects) and Use Cases must unit-test fast in memory without launching a web server or connecting to a database.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Screams "Spring Boot / JPA", hides use cases
+com.acme.app
+  ├── controllers/   PatientController.java (@RestController)
+  ├── services/      PatientService.java (@Service, @Transactional)
+  ├── repositories/  PatientRepository.java (extends JpaRepository)
+  └── entities/      PatientEntity.java (@Entity, @Table)</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Screams "Health Care System" (Use Cases &amp; Entities first)
+com.acme.healthcare
+  ├── intake/        RegisterPatientUseCase.java, IntakeRequest.java
+  ├── scheduling/    BookAppointmentUseCase.java, Appointment.java
+  ├── billing/       SubmitInsuranceClaimUseCase.java, Claim.java
+  └── adapters/      // Outer delivery &amp; persistence plugins
+      ├── web/       SpringIntakeController.java
+      └── db/        JpaPatientGateway.java</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Resisting a framework's default scaffolding requires writing thin adapter glue instead of placing <code>@Entity</code>, <code>@Autowired</code>, and <code>@RestController</code> directly on domain classes, which feels slower during day-one CRUD demos.</li>
+            <li><strong>When NOT to over-isolate:</strong> For disposable throwaway prototypes or trivial CRUD admin panels with no real domain rules, isolating every Entity from framework annotations may add ceremony without payback—though keeping core calculations out of controllers still pays off.</li>
+            <li><strong>How it breaks:</strong> Letting framework authors' "true believer" conventions govern your domain creates tight coupling: a major Spring/ORM upgrade, a shift from REST to gRPC/CLI, or unit testing a simple rule forces you to boot the entire container.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, suppose a new engineer opens your repository, sees domain Entities and Use Cases for an Inventory Management System, and asks: "Where are the views and controllers?" What should the architecture allow you to answer, and what does that prove about your test suite?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              You should be able to answer: <em>"Those are delivery details that needn't concern us yet—we'll decide on them (or plug them in) separately."</em> This proves your Entities are plain Java objects and your Use Cases orchestrate them with zero dependency on HTTP, MVC views, or databases—meaning your entire core test suite runs in milliseconds with no web server or DB running.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your company is building a web-based loan origination portal. The lead developer says, "Since it's a web app, our architecture IS Spring MVC + Hibernate—why fight the framework?" What is the core flaw in this claim?</summary>
+            <div class="qa-answer">
+              <strong>The web is a delivery mechanism (an I/O device), and frameworks are tools—not architectures.</strong> Conforming your core structure to Spring MVC and Hibernate prevents your architecture from centering on use cases, couples business logic to framework lifecycles, and blocks framework deferral or replacement.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You inherit a Java repo whose root packages are <code>controller</code>, <code>dto</code>, <code>service</code>, <code>repository</code>, and tests require <code>@SpringBootTest</code> with H2 just to verify discount rules. What two Screaming Architecture diagnostics failed?</summary>
+            <div class="qa-answer">
+              1. <strong>Directory intent:</strong> Top-level packages scream the technical pattern/framework rather than the domain use cases.<br>
+              2. <strong>Testability in situ:</strong> Because Entities and Use Cases were not kept as plain framework-free Java objects at arm's length from Spring/JPA, unit tests cannot run without booting the framework and database.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-20.html">&larr; Ch 20</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-22.html">Next: Ch 22 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

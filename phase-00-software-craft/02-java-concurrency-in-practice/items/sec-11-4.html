@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>11.4: Reducing Lock Contention — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../11-performance-and-scalability.html">Ch 11</a>
+        <span>/</span>
+        <strong>11.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=160" target="_blank" rel="noopener">Open PDF (p. 160)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-11-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Performance and Scalability &middot; Concept 49 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-11-4" class="item-card">
+      <div class="item-header"><h3>11.4: Reducing Lock Contention</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=160" target="_blank" rel="noopener">PDF p. 160</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Exclusive resource locks are the primary impediment to scalability because they serialize access and trigger expensive context switches when contended. By Little's Law, contention likelihood grows with the product of <em>request frequency</em> and <em>hold duration</em>—so scalability comes from shrinking lock hold time, splitting/striping locks to lower request frequency per lock, removing "hot fields", or replacing exclusive locks altogether.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>If one checkout counter serves the whole store, you shrink the line in three ways: (1) <strong>Get in, get out</strong>—bag your own groceries outside the counter so you only stand at the register to pay (narrow lock scope); (2) <strong>Open more lanes</strong>—one lane for produce and one for electronics (<em>lock splitting</em>), or 16 numbered checkout lanes hashed by basket ID (<em>lock striping</em>); (3) <strong>Remove the shared clipboard</strong>—don't make every cashier write to one central tally sheet (avoiding <em>hot fields</em> like a global <code>size</code> counter).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Narrow lock scope ("Get in, Get Out"):</strong> Move non-shared computation and blocking I/O out of <code>synchronized</code> blocks (e.g., <code>BetterAttributeStore</code> constructs the key and runs <code>Pattern.matches</code> outside <code>synchronized(this)</code>, or delegates directly to <code>ConcurrentHashMap</code>).</li>
+            <li><strong>Lock splitting:</strong> When one lock guards independent state variables (like <code>users</code> and <code>queries</code> in <code>ServerStatus</code>), guard each with its own lock. Best payoff is on moderately contended locks.</li>
+            <li><strong>Lock striping:</strong> Partition a variable-sized collection across <code>N</code> locks (e.g., <code>StripedMap</code> uses <code>locks[hash % N_LOCKS]</code> with 16 locks, matching <code>ConcurrentHashMap</code>). Avoid hot fields (like a single global <code>size</code> counter) by maintaining per-stripe counts or volatile cached counts.</li>
+            <li><strong>Alternatives &amp; anti-patterns:</strong> Use <code>ReadWriteLock</code> for read-mostly data, immutability for read-only data, and <code>Atomic*</code> CAS variables for isolated hot fields. Monitor CPU with <code>vmstat</code>/<code>mpstat</code>/<code>perfmon</code> + thread dumps. And <strong>just say no to object pooling</strong> for light/medium objects: <code>new Object()</code> takes ~10 machine instructions via thread-local allocation blocks, whereas pools add synchronization contention and GC overhead.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Coarse lock held during expensive regex + string build
+public synchronized boolean userLocationMatches(
+        String name, String regexp) {
+    String key = "users." + name + ".location";
+    String location = attributes.get(key);
+    if (location == null) return false;
+    return Pattern.matches(regexp, location);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// 1. Narrow scope ("get in, get out")
+public boolean userLocationMatches(String name, String regexp) {
+    String key = "users." + name + ".location";
+    String location;
+    synchronized (this) {
+        location = attributes.get(key);
+    }
+    if (location == null) return false;
+    return Pattern.matches(regexp, location);
+}
+// 2. Or delegate to ConcurrentHashMap / use StripedMap:
+// synchronized (locks[hash(key) % N_LOCKS]) { ... }</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Lock striping makes whole-collection exclusive operations (like map resizing) harder and costlier because all stripe locks must be acquired (requiring recursion for intrinsic locks), and non-atomic iteration like <code>StripedMap.clear()</code> means <code>clear()</code> or <code>size()</code> may reflect concurrent updates.</li>
+            <li><strong>When NOT to use:</strong> Never shrink a synchronized block so far that it splits an atomic multi-variable invariant across two separate lock acquisitions; and don't over-split tiny blocks where lock acquire/release overhead (or JVM lock coarsening) negates any gain.</li>
+            <li><strong>How it breaks:</strong> Adding a single cached <code>size</code> field to a striped map reintroduces a "hot field" that every <code>put</code>/<code>remove</code> must synchronize on, destroying the scalability you just built; similarly, object pooling turns fast thread-local allocation into a contended pool lock and old-to-young GC references.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>StripedMap</code> (16 locks in <code>locks[]</code>), why does <code>ConcurrentHashMap</code> avoid keeping a single shared <code>int size</code> field, and how does it implement <code>size()</code> scalably?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> A single shared <code>size</code> field would become a <em>hot field</em> updated by every <code>put</code> and <code>remove</code>, reintroducing exclusive serialization. Instead, <code>ConcurrentHashMap</code> maintains a separate count per stripe (guarded by that stripe's lock) and sums the per-stripe counts during <code>size()</code>.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: <code>mpstat</code> shows 2 of 16 CPUs at 100% and 14 CPUs nearly idle under heavy traffic; thread dumps show many threads <code>waiting to lock monitor</code> on one map. What should you inspect and fix first?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Asymmetric CPU utilization plus repeated <code>waiting to lock monitor</code> entries in thread dumps points to a hot exclusive lock limiting parallelism. Narrow its scope, split/stripe it, or replace it with a concurrent structure like <code>ConcurrentHashMap</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A teammate proposes an object pool for medium-sized DTOs to reduce GC pressure in a 16-thread server. Why does JCIP 11.4.7 say "Just say no"?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Modern JVM allocation takes ~10 instructions using thread-local allocation blocks with almost zero coordination, whereas fetching from a shared pool requires synchronization (even uncontended sync costs more than allocation, and contended blocking costs hundreds of times more), plus risks stale state, use-after-return bugs, and old-to-young GC references.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-11-3.html">&larr; Section 11.3</a>
+      <a class="btn" href="../11-performance-and-scalability.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="sec-11-5.html">Next: Section 11.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

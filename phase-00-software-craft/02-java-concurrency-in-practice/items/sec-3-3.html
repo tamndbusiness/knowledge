@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3.3: Thread Confinement — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../03-sharing-objects.html">Ch 3</a>
+        <span>/</span>
+        <strong>3.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=44" target="_blank" rel="noopener">Open PDF (p. 44)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-3-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Sharing Objects &middot; Concept 12 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-3-3" class="item-card">
+      <div class="item-header">
+        <h3>3.3: Thread Confinement</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=44" target="_blank" rel="noopener">PDF p. 44</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Shared mutable state requires synchronization, so one of the simplest ways to achieve thread safety is <em>not to share</em>. When an object is accessed exclusively by a single thread—whether by architectural discipline (ad-hoc), local method scope (stack confinement), or per-thread storage (<code>ThreadLocal</code>)—usage is automatically thread-safe even if the confined object itself is not thread-safe.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Instead of putting locks on a communal stapler, give every worker their own stapler! <strong>Stack confinement</strong> is keeping your own scratchpad inside your desk drawer during one task (only you can touch it, as long as you don't hand the page out). <strong><code>ThreadLocal</code></strong> is a personal locker assigned to each employee by badge number: everyone calls the same locker-room method <code>connectionHolder.get()</code>, yet each thread pulls out its own private <code>Connection</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Ad-hoc thread confinement:</strong> Enforced purely by implementation discipline (e.g., Swing's EDT or single-writer <code>volatile</code> read-modify-write where only one thread ever writes and others read).</li>
+            <li><strong>Stack confinement (<code>loadTheArk</code>):</strong> Local primitive variables live on the executing thread's private stack and can never be referenced by other threads; local object references (e.g., <code>SortedSet&lt;Animal&gt; animals = new TreeSet&lt;&gt;(...)</code>) stay confined so long as the reference never escapes the method.</li>
+            <li><strong><code>ThreadLocal&lt;T&gt;</code> (<code>ConnectionHolder</code>):</strong> Associates a separate value per thread via <code>get()</code>/<code>set()</code> and <code>initialValue()</code>; values are stored in the <code>Thread</code> object itself and become eligible for GC when the thread terminates.</li>
+            <li><strong>Pooled resource confinement:</strong> JDBC connection pools lend a non-thread-safe <code>Connection</code> to one request thread at a time and do not dispense it elsewhere until returned.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Sharing a non-thread-safe JDBC Connection via a static global field
+public class GlobalDb {
+    public static final Connection conn =
+        DriverManager.getConnection(DB_URL); // races across request threads!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Formal per-thread confinement via ThreadLocal (Listing 3.10)
+private static ThreadLocal&lt;Connection&gt; connectionHolder =
+    new ThreadLocal&lt;Connection&gt;() {
+        public Connection initialValue() {
+            return DriverManager.getConnection(DB_URL);
+        }
+    };
+
+public static Connection getConnection() {
+    return connectionHolder.get();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Ad-hoc confinement is fragile because Java provides no compiler/language enforcement; <code>ThreadLocal</code> avoids passing context parameters everywhere, but introduces hidden global-like coupling and reduces reusability.</li>
+            <li><strong>When NOT to use:</strong> Do not use <code>ThreadLocal</code> for state meant to be shared globally (like an application-wide cache), and do not use it as a lazy substitute for clean dependency passing or for cheap allocations like small temporary buffers.</li>
+            <li><strong>How it breaks:</strong> Letting a stack-confined reference escape into a shared field or return value breaks confinement silently; abusing <code>ThreadLocal</code> in long-lived pooled threads without cleanup can also retain per-thread state across unrelated tasks.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, rank the three forms of thread confinement from most fragile to strongest, and explain why primitive local variables cannot violate stack confinement.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              From most fragile to strongest: (1) <strong>Ad-hoc thread confinement</strong> (no language support at all), (2) <strong>Stack confinement</strong> (local variables live on the thread's stack, though object references can still escape if published), and (3) <strong><code>ThreadLocal</code></strong> (formal per-thread isolation). Primitive local variables cannot violate stack confinement because Java provides no way to take a reference/pointer to a primitive local variable.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Under what exact condition is it safe to perform a read-modify-write operation (like <code>counter++</code>) on a shared <code>volatile</code> variable?</summary>
+            <div class="qa-answer">
+              Only when you enforce <strong>ad-hoc thread confinement on writes</strong>—guaranteeing that only a single thread ever writes to that <code>volatile</code> variable, while other threads only read it (the <code>volatile</code> modifier then guarantees visibility of updates).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did Java 5.0 remove the <code>ThreadLocal</code> 12-byte formatting buffer from <code>Integer.toString</code> and go back to allocating a new buffer per call?</summary>
+            <div class="qa-answer">
+              Modern JVM allocation for short-lived objects is very cheap; <code>ThreadLocal</code> lookup is only a performance win when the operation is extraordinarily frequent or the object allocation/initialization is genuinely expensive (like a DB connection).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-3-2.html">&larr; Section 3.2</a>
+      <a class="btn" href="../03-sharing-objects.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="sec-3-4.html">Next: Section 3.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

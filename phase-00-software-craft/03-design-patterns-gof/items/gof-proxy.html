@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Proxy (Object Structural · Surrogate) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../04-structural-patterns.html">Ch 4</a>
+        <span>/</span>
+        <strong>Proxy</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=227" target="_blank" rel="noopener">Open PDF (p. 227)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-proxy">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Structural Patterns &middot; Concept 24 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-proxy" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Proxy (Object Structural · Surrogate)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=227" target="_blank" rel="noopener">PDF p. 227</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Provide a surrogate or placeholder for another object to control access to it. Direct object references cannot defer loading an expensive multi-megabyte raster image until it scrolls onto screen, enforce authorization checks before a method runs, marshal calls across a network boundary, or track references—and baking those cross-cutting concerns into either the client or the real subject couples business logic to lifecycle, security, or remoting details.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an executive assistant standing at a CEO's office door. To anyone scheduling a meeting, the assistant answers the exact same calendar/request phone line as the CEO (same <code>Subject</code> interface). For routine questions ("when is the office open?"), the assistant answers immediately from cached notes without waking the CEO (<em>Virtual Proxy</em>); for unauthorized callers, the assistant blocks entry (<em>Protection Proxy</em>); and for overseas calls, the assistant translates and forwards the message over the wire (<em>Remote Proxy</em>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Subject</code> (<code>Graphic</code>) defines the common interface; <code>RealSubject</code> (<code>Image</code>) is the real expensive/remote/protected object; <code>Proxy</code> (<code>ImageProxy</code>) implements <code>Subject</code>, controls access to <code>RealSubject</code>, and delegates when appropriate.</li>
+            <li><strong>Four Classic GoF Proxy Types:</strong> (1) <strong>Remote proxy</strong> (local representative for another address space), (2) <strong>Virtual proxy</strong> (lazy creation on demand, caching cheap metadata like image dimensions, or copy-on-write), (3) <strong>Protection proxy</strong> (access-rights checks), and (4) <strong>Smart reference</strong> (reference counting, lazy DB loading, or lock checks).</li>
+            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> For Virtual Proxies under concurrency, use thread-safe lazy initialization (<code>volatile</code> or <code>AtomicReference</code>). To eliminate boilerplate forwarding across huge interfaces (Java's equivalent of Smalltalk's <code>doesNotUnderstand:</code>), use <code>java.lang.reflect.Proxy.newProxyInstance(...)</code> with an <code>InvocationHandler</code>. JDK examples: <code>java.lang.reflect.Proxy</code>, <code>Collections.unmodifiableList(list)</code> (Protection Proxy rejecting writes), and Java RMI stubs.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Eagerly loading every embedded image on document open,
+// or scattering null/permission checks in every caller
+public void openDocument(List&lt;String&gt; paths) {
+  for (String path : paths) {
+    graphics.add(new HeavyRasterImage(path)); // blocks startup &amp; wastes RAM!
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface Graphic {
+  Dimension getExtent();
+  void draw(Canvas canvas);
+}
+
+// Virtual Proxy: defers heavy disk/network load until draw() or uncached getExtent()
+public final class ImageProxy implements Graphic {
+  private final Path file;
+  private Dimension cachedExtent;
+  private volatile HeavyRasterImage realImage;
+
+  public ImageProxy(Path file, Dimension cachedExtent) {
+    this.file = Objects.requireNonNull(file);
+    this.cachedExtent = cachedExtent; // may be null until loaded
+  }
+  private HeavyRasterImage real() {
+    HeavyRasterImage img = realImage;
+    if (img == null) {
+      synchronized (this) {
+        if (realImage == null) realImage = new HeavyRasterImage(file);
+        img = realImage;
+      }
+    }
+    return img;
+  }
+  @Override public Dimension getExtent() {
+    if (cachedExtent == null) cachedExtent = real().getExtent();
+    return cachedExtent;
+  }
+  @Override public void draw(Canvas canvas) { real().draw(canvas); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Consequences:</strong> Adds a clean level of indirection enabling lazy loading, copy-on-write optimizations, remote transparency, and centralized access checks without changing clients or <code>RealSubject</code>.</li>
+            <li><strong>Dynamic Proxy Trade-offs:</strong> <code>java.lang.reflect.Proxy</code> works only on <em>interfaces</em> (not concrete classes without bytecode tools) and incurs reflection/boxing overhead, plus <code>equals</code>/<code>hashCode</code>/<code>==</code> identity surprises (echoing GoF's Smalltalk <code>==</code> warning on p. 232).</li>
+            <li><strong>Proxy vs. Decorator Confusion:</strong> While structurally similar, a Virtual Proxy often starts with only an indirect reference (file path/URL/ID) and instantiates <code>RealSubject</code> itself, whereas a Decorator always wraps an already-created <code>Component</code> to layer on new responsibilities.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a Java dynamic <strong>Protection Proxy</strong> using <code>java.lang.reflect.Proxy</code> that wraps any interface <code>T</code> and throws <code>SecurityException</code> whenever a caller without admin role invokes a method whose name starts with <code>"delete"</code> or <code>"update"</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>@SuppressWarnings("unchecked")
+public static &lt;T&gt; T readOnlyGuard(Class&lt;T&gt; iface, T target, BooleanSupplier isAdmin) {
+  return (T) Proxy.newProxyInstance(
+      iface.getClassLoader(),
+      new Class&lt;?&gt;[] { iface },
+      (proxy, method, args) -&gt; {
+        String name = method.getName();
+        if ((name.startsWith("delete") || name.startsWith("update")) &amp;&amp; !isAdmin.getAsBoolean()) {
+          throw new SecurityException("Admin required for " + name);
+        }
+        return method.invoke(target, args);
+      });
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An ORM returns a dynamic lazy Proxy for <code>Order.getCustomer()</code>. A developer checks <code>if (order.getCustomer().getClass() == Customer.class)</code> or passes the proxy to <code>==</code> against a loaded <code>Customer</code> instance. Why does this fail?</summary>
+            <div class="qa-answer">
+              Just as GoF warns for Smalltalk proxies (p. 232) and Decorators, a proxy is a separate surrogate object with its own generated proxy class—so both <code>==</code> identity and exact <code>getClass()</code> checks against <code>RealSubject</code> fail. Rely on interface contracts and domain identifiers (<code>equals</code>) rather than object identity or concrete class checks.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Contrast how <code>Collections.unmodifiableList(list)</code> (Proxy) differs from <code>Collections.synchronizedList(list)</code> (Decorator) despite both wrapping a <code>List</code>.</summary>
+            <div class="qa-answer">
+              <code>unmodifiableList</code> is a <strong>Protection Proxy</strong>: its intent is to <em>control/restrict access</em> by throwing <code>UnsupportedOperationException</code> on mutating methods. <code>synchronizedList</code> is a <strong>Decorator</strong>: its intent is to <em>add a responsibility</em> (thread-safe mutual exclusion) before delegating every operation.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-flyweight.html">&larr; Flyweight</a>
+      <a class="btn" href="../04-structural-patterns.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="gof-chain-of-responsibility.html">Next: Chain of Responsibility &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

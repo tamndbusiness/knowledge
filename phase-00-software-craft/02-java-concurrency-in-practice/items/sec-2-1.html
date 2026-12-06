@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2.1: What is Thread Safety? — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../02-thread-safety.html">Ch 2</a>
+        <span>/</span>
+        <strong>2.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=28" target="_blank" rel="noopener">Open PDF (p. 28)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-2-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Thread Safety &middot; Concept 5 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-2-1" class="item-card">
+      <div class="item-header">
+        <h3>2.1: What is Thread Safety?</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=28" target="_blank" rel="noopener">PDF p. 28</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Circular definitions ("safe when used by multiple threads") give developers zero practical criteria. JCIP anchors thread safety in <strong>correctness</strong>: a class is thread-safe if it continues to conform to its specification (invariants and post-conditions) when accessed from multiple threads, regardless of runtime scheduling or interleaving, and <em>with no additional synchronization required from callers</em>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a stateless calculator versus a shared notebook. If ten people each use their own scratchpad (local stack variables in <code>StatelessFactorizer</code>) to multiply numbers, nobody can mess up anyone else's math—even if they share the same calculator formula. Because there is no shared mutable state, a stateless class is automatically thread-safe, just like a bridge with no movable parts to collide.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Manage shared, mutable state:</strong> An object's state is all data (fields plus dependent objects) that affects externally visible behavior; thread safety only applies where state is both <em>shared</em> and <em>mutable</em>.</li>
+            <li><strong>Three ways to fix unprotected shared mutable state:</strong> (1) Don't share the variable across threads, (2) make the state variable immutable, or (3) use synchronization whenever accessing it.</li>
+            <li><strong>Encapsulate synchronization:</strong> A thread-safe class enforces its own invariants internally so callers do not need external coordination.</li>
+            <li><strong>Stateless baseline:</strong> <code>StatelessFactorizer</code> holds no fields and touches no external fields; all transient computation state sits in stack-confined local variables, making it unconditionally <code>@ThreadSafe</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Relying on callers to synchronize externally on an unguarded stateful class
+@NotThreadSafe
+public class SharedHelper {
+    public String cachedInput; // callers must remember to lock!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Stateless design: zero fields, all transient state on the thread stack
+@ThreadSafe
+public class StatelessFactorizer implements Servlet {
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = factor(i);
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Stateless objects eliminate synchronization overhead and contention entirely, but cannot remember state across requests (such as hit counts or cached results).</li>
+            <li><strong>When NOT to use:</strong> Do not assume a program built purely of individually thread-safe classes is automatically thread-safe—combining them with cross-object invariants requires composition-level analysis (Chapter 4).</li>
+            <li><strong>How it breaks:</strong> Adding a single instance field to a previously stateless servlet (or breaking encapsulation with public fields) quietly destroys thread safety; a broken unsynchronized program can pass tests for years before failing in production.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, write down JCIP's exact non-circular definition of a thread-safe class and the three fundamental ways to repair unsynchronized access to a shared mutable state variable.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Definition: A class is thread-safe if it behaves correctly when accessed from multiple threads, regardless of scheduling or interleaving by the runtime, and with no additional synchronization or coordination required on the part of the calling code. Three fixes: (1) don't share the state variable across threads; (2) make the state variable immutable; or (3) use synchronization whenever accessing the state variable.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer writes a class that is buggy even when called from a single thread (e.g., violates its own post-condition), then adds <code>synchronized</code> to every method. Is the class thread-safe?</summary>
+            <div class="qa-answer">
+              No. Since any single-threaded program is a valid multithreaded program, a class cannot be thread-safe if it is not even correct in a single-threaded environment.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can a class with no fields still fail to be stateless?</summary>
+            <div class="qa-answer">
+              If its methods read or mutate <code>static</code> fields or fields in other shared objects (like a global registry or <code>ServletContext</code>), it touches shared state outside its own instance and is no longer stateless.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-1-4.html">&larr; Section 1.4</a>
+      <a class="btn" href="../02-thread-safety.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="sec-2-2.html">Next: Section 2.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

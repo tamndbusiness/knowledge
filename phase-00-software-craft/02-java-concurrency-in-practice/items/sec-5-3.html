@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5.3: Blocking Queues and the Producer-consumer Pattern — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../05-building-blocks.html">Ch 5</a>
+        <span>/</span>
+        <strong>5.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=72" target="_blank" rel="noopener">Open PDF (p. 72)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-5-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Building Blocks &middot; Concept 22 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-5-3" class="item-card">
+      <div class="item-header">
+        <h3>5.3: Blocking Queues and the Producer-consumer Pattern</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=72" target="_blank" rel="noopener">PDF p. 72</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Tightly coupling work discovery to work execution prevents I/O-bound and CPU-bound stages from running concurrently and fails when producers outpace consumers (risking <code>OutOfMemoryError</code>). <code>BlockingQueue</code> decouples producers from consumers, provides automatic flow control (blocking <code>put</code>/<code>take</code> and timed <code>offer</code>/<code>poll</code>), and guarantees safe publication for <strong>serial thread confinement</strong>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Two people washing dishes share a drying rack (a bounded <code>BlockingQueue</code>): the washer puts clean wet dishes on the rack without knowing how many dryers exist, and stops washing if the rack is full (backpressure!); the dryer takes dishes off and waits if empty. A <code>SynchronousQueue</code> has <em>no rack at all</em>—you hand each dish directly into a waiting dryer's hands. And in <strong>work stealing</strong> (<code>Deque</code>), every dryer has their own double-ended rack and only steals from the back of a neighbor's rack when their own runs dry.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Blocking &amp; timed API:</strong> <code>put</code>/<code>take</code> block when full/empty; <code>offer</code>/<code>poll</code> return status or time out, enabling load shedding, throttling, or disk spillover on overload.</li>
+            <li><strong>Queue implementations:</strong> <code>LinkedBlockingQueue</code> &amp; <code>ArrayBlockingQueue</code> (FIFO), <code>PriorityBlockingQueue</code> (priority-ordered via <code>Comparable</code>/<code>Comparator</code>), and <code>SynchronousQueue</code> (zero capacity, direct thread-to-thread handoff).</li>
+            <li><strong>Serial thread confinement:</strong> <code>BlockingQueue</code> (and object pools) safely publish a mutable object from producer to one consumer; as long as the producer never touches it after <code>put</code>, the consumer has exclusive ownership and can mutate it freely without extra locking.</li>
+            <li><strong>Deques &amp; work stealing (Java 6):</strong> <code>Deque</code> / <code>BlockingDeque</code> (<code>ArrayDeque</code>, <code>LinkedBlockingDeque</code>) let each worker push/pop its own work at the head and steal from the tail of busy peers when idle (ideal when consumers also discover new tasks, like web crawlers).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Unbounded queue with slow consumers + touching handed-off mutable object!
+BlockingQueue&lt;FileTask&gt; queue = new LinkedBlockingQueue&lt;&gt;(); // unbounded OOM risk!
+FileTask task = new FileTask(file);
+queue.put(task);
+task.markQueued(); // BUG: violates serial thread confinement after handoff!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Bounded BlockingQueue for backpressure + clean serial thread confinement
+BlockingQueue&lt;File&gt; queue = new LinkedBlockingQueue&lt;&gt;(BOUND);
+for (File root : roots) {
+    new Thread(new DiskCrawler(queue, fileFilter, root)).start();
+}
+for (int i = 0; i &lt; N_CONSUMERS; i++) {
+    new Thread(new Indexer(queue)).start(); // take() safely receives ownership
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Bounded queues introduce blocking backpressure to prevent memory exhaustion, while <code>SynchronousQueue</code> minimizes handoff latency and confirms a consumer accepted the task—at the cost of blocking producers immediately if no consumer is waiting.</li>
+            <li><strong>When NOT to use:</strong> Never leave production work queues unbounded (e.g., default <code>new LinkedBlockingQueue&lt;&gt;()</code> without capacity) under the optimistic assumption that consumers will always keep up; avoid <code>SynchronousQueue</code> unless enough consumers exist to keep one nearly always ready.</li>
+            <li><strong>How it breaks:</strong> In the raw desktop search example (<code>DiskCrawler</code>/<code>Indexer</code>), consumer threads blocked on <code>queue.take()</code> never terminate on their own without a cancellation/poison-pill protocol (Ch 7); serial thread confinement breaks if the producer retains and mutates an item after putting it on the queue.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain what <strong>serial thread confinement</strong> means and why <code>SynchronousQueue</code> can reduce latency and improve producer feedback despite holding zero elements.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Serial thread confinement</strong> transfers exclusive ownership of a mutable object from one thread to another via a safe publication channel (like <code>BlockingQueue</code> or an object pool): the receiving thread sees the published state and can mutate it without locking, provided the sender never touches it again after handoff. <code>SynchronousQueue</code> eliminates sequential enqueue/dequeue storage steps by handing work directly from producer thread to a waiting consumer thread, reducing latency and telling the producer that a consumer has actually taken responsibility for the task.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does a work-stealing design using <code>BlockingDeque</code> scale better than a single shared <code>BlockingQueue</code> for a parallel web crawler?</summary>
+            <div class="qa-answer">
+              Each crawler/worker owns its own deque and pushes/pops discovered URLs at its head with zero contention against other workers. Only when a worker empties its own deque does it steal work from the <em>tail</em> of another worker's deque, minimizing contention.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Your bounded <code>BlockingQueue</code> fills up during traffic spikes, and blocking producer HTTP threads via <code>put()</code> backs up socket connections. Which <code>BlockingQueue</code> method lets you implement load shedding instead?</summary>
+            <div class="qa-answer">
+              <code>offer(item)</code> (or timed <code>offer(item, timeout, unit)</code>), which returns <code>false</code> instead of blocking indefinitely when the queue is full—letting you reject requests (HTTP 503), spill to disk, or throttle producers explicitly.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-5-2.html">&larr; Section 5.2</a>
+      <a class="btn" href="../05-building-blocks.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="sec-5-4.html">Next: Section 5.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

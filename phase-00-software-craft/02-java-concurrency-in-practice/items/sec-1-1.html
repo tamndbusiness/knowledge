@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1.1: A (Very) Brief History of Concurrency — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../01-introduction.html">Ch 1</a>
+        <span>/</span>
+        <strong>1.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=18" target="_blank" rel="noopener">Open PDF (p. 18)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-1-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 1: Introduction &middot; Concept 1 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-1-1" class="item-card">
+      <div class="item-header">
+        <h3>1.1: A (Very) Brief History of Concurrency</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=18" target="_blank" rel="noopener">PDF p. 18</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Early computers ran one bare-metal program at a time, leaving expensive CPUs idle whenever a program waited on slow I/O. Operating systems introduced isolated <strong>processes</strong> for resource utilization, fairness, and convenience, and then introduced <strong>threads</strong> (lightweight processes) because inter-process communication (sockets, files, pipes) was coarse-grained and expensive compared to sharing one address space.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine a kitchen where every chef must work in a completely separate locked building (a <em>process</em>) and pass ingredients through a mail slot. It is safe—nobody bumps elbows—but slow to collaborate. Putting multiple chefs in the same kitchen sharing one pantry and counter (<em>threads</em> sharing a heap) lets them cook far faster, provided each chef tracks their own recipe step (program counter, stack, local variables) and coordinates before grabbing the same bowl.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Process isolation:</strong> The OS gives each process its own address space, file handles, and security credentials; sharing requires explicit IPC mechanisms.</li>
+            <li><strong>Thread sharing:</strong> Multiple threads inside one process share the heap and process-wide resources (memory, open files) for fine-grained data sharing.</li>
+            <li><strong>Per-thread private execution state:</strong> Each thread keeps its own program counter, call stack, and local variables, and is the basic unit of OS scheduling.</li>
+            <li><strong>Asynchronous coordination:</strong> Just as boiling water while making toast requires checking the kettle's whistle, concurrent threads require explicit synchronization when touching shared heap state.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Assuming shared heap data behaves like isolated process memory
+public class SharedCounter {
+    public static int requests = 0; // mutated by multiple threads unsafely
+    public static void handle() {
+        requests++; // interleaved read-modify-write corrupts state
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Keep per-thread work on the stack; synchronize shared heap state
+public class SharedCounter {
+    private static int requests = 0;
+    public static synchronized void handle() {
+        int localScratch = 1; // stack-confined per thread
+        requests += localScratch; // coordinated shared-heap update
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Sharing a single address space eliminates IPC serialization overhead, but forces every shared mutable variable to be explicitly coordinated.</li>
+            <li><strong>When NOT to use:</strong> When strict fault, security, or memory isolation is required (e.g., running untrusted plugins), separate OS processes are safer than threads.</li>
+            <li><strong>How it breaks:</strong> Because threads share the same heap and variables, without explicit synchronization one thread can modify variables while another is mid-operation, producing corrupted or unpredictable results.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the three motivating factors that drove both multitasking OS processes and threads, and identify which memory/execution structures are shared across threads in a process versus private to each thread.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Three motivating factors: <strong>resource utilization</strong> (do useful work during I/O waits), <strong>fairness</strong> (time-slicing shared resources among users/tasks), and <strong>convenience</strong> (decomposing separate tasks cleanly). Shared across threads: heap memory and process-wide resources like file handles. Private per thread: program counter, call stack, and local variables.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer argues that because a method only uses local variables and never spawns child processes, it cannot share data with other threads. Under what condition is this false?</summary>
+            <div class="qa-answer">
+              If a local reference variable points to an object allocated on the shared heap that is also reachable by another thread (for example, passed in as a parameter or stored in a shared field), both threads access the same object even though the reference variable itself lives on each thread's private stack.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did modern operating systems adopt threads instead of processes as the basic unit of CPU scheduling?</summary>
+            <div class="qa-answer">
+              Threads are lighter weight than processes, share the owning process's address space and resources for fine-grained data sharing without coarse-grained IPC, and map naturally onto multiprocessor hardware so multiple threads of one program can execute simultaneously across CPUs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="../01-introduction.html">&larr; Ch 1 Hub</a>
+      <a class="btn" href="../01-introduction.html">Ch 1 Hub</a>
+      <a class="btn btn-primary" href="sec-1-2.html">Next: Section 1.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

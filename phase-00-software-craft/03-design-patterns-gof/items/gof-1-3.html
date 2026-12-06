@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1.3 Favor Object Composition Over Class Inheritance — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../01-introduction.html">Ch 1</a>
+        <span>/</span>
+        <strong>1.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=40" target="_blank" rel="noopener">Open PDF (p. 40)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-1-3">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 1: Introduction &amp; Core OOP Design Principles &middot; Concept 3 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-1-3" class="item-card">
+      <div class="item-header">
+        <h3>1.3 Favor Object Composition Over Class Inheritance</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=40" target="_blank" rel="noopener">PDF p. 40</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Class inheritance is the most tempting reuse tool because languages bake it directly into syntax, letting subclasses inherit parent code with minimal typing. Yet GoF warns that subclassing is <strong>white-box reuse</strong>: it exposes the parent's internal representation to subclasses, freezes the relationship at compile-time, and tightly binds subclass correctness to parent implementation details. As Snyder noted, "inheritance breaks encapsulation"—changing a parent method's internal call pattern can silently break subclasses, and combining multiple independent features via subclassing triggers a combinatorial class explosion.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Class inheritance is like welding a custom turbocharger directly onto a car's engine block at the factory: you get reuse quickly, but the internals are fused together—you can't swap the turbo out while driving, and any factory redesign of the engine block breaks your weld. Object composition is <strong>black-box reuse</strong>, like building with standardized USB-C or LEGO bricks: each component hides its internals behind a clean plug (interface). You assemble behaviors at run-time by plugging objects together, keeping each class small, single-purpose, and swappable.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>White-Box Reuse (Class Inheritance):</strong> Statically bound at compile-time; parent internals (protected fields, self-calls between overridden methods) leak to subclasses; cannot swap the inherited parent implementation at run-time.</li>
+            <li><strong>Black-Box Reuse (Object Composition):</strong> Dynamically wired at run-time via object references to well-defined interfaces; internals remain hidden ("black boxes"); any collaborator sharing the interface can be swapped at run-time.</li>
+            <li><strong>How They Work Together:</strong> Pure composition alone rarely covers every need because existing component libraries aren't always rich enough. Use <strong>interface/abstract-class inheritance</strong> to define small, composable building blocks (which expose little or no implementation), and use <strong>object composition</strong> to assemble complex behaviors without hierarchy bloat.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// White-box inheritance: breaks if HashSet.addAll() changes
+// whether it calls add() internally, and freezes behavior at compile time.
+public class CountingHashSet&lt;E&gt; extends HashSet&lt;E&gt; {
+  private int addCount = 0;
+
+  @Override public boolean add(E e) {
+    addCount++;
+    return super.add(e);
+  }
+  @Override public boolean addAll(Collection&lt;? extends E&gt; c) {
+    addCount += c.size();
+    return super.addAll(c); // double-counts if HashSet.addAll calls add()!
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Black-box composition: wraps ANY Set&lt;E&gt; at runtime without relying
+// on HashSet internals (Decorator / Forwarding pattern).
+public class CountingSet&lt;E&gt; implements Set&lt;E&gt; {
+  private final Set&lt;E&gt; delegate;
+  private int addCount = 0;
+
+  public CountingSet(Set&lt;E&gt; delegate) { this.delegate = delegate; }
+
+  @Override public boolean add(E e) {
+    addCount++;
+    return delegate.add(e);
+  }
+  @Override public boolean addAll(Collection&lt;? extends E&gt; c) {
+    addCount += c.size();
+    return delegate.addAll(c); // safe: delegate.addAll doesn't call this.add()
+  }
+  // Forward remaining Set&lt;E&gt; methods to delegate...
+  @Override public int size() { return delegate.size(); }
+  // ...
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>More Objects, More Indirection:</strong> A composition-heavy design has fewer classes and shallower hierarchies, but creates more runtime objects whose behavior depends on object interconnections rather than one file—making static reading harder unless standard patterns are used.</li>
+            <li><strong>Forwarding Boilerplate:</strong> Wrapping wide interfaces requires forwarding methods in Java (mitigated by a reusable abstract forwarding class like <code>MonoGlyph</code> in Lexi or Guava's <code>ForwardingSet</code>).</li>
+            <li><strong>Self-Use Trap:</strong> Subclasses that override one method without knowing another inherited method calls it internally break silently when the parent evolves; composition avoids this completely by forwarding across a public interface.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Contrast <strong>white-box reuse</strong> and <strong>black-box reuse</strong> on three dimensions: binding time, encapsulation, and class-hierarchy size. What rule does GoF give if you must use inheritance?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>White-box (inheritance):</strong> static compile-time binding, exposes parent representation/internals ("breaks encapsulation"), tends to produce deep or exploding class hierarchies.<br>
+              <strong>Black-box (composition):</strong> dynamic run-time wiring, preserves encapsulation behind interfaces, keeps classes small and focused (more objects, fewer classes).<br>
+              <strong>GoF cure for inheritance fragility:</strong> Inherit only from abstract classes (or interfaces), since they provide little or no implementation to break.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You need text streams that optionally compress, buffer, and encrypt in any combination. Why does subclassing <code>FileStream</code> fail, and what happens under composition?</summary>
+            <div class="qa-answer">
+              Subclassing creates a combinatorial explosion (<code>BufferedCompressedStream</code>, <code>BufferedEncryptedStream</code>, <code>CompressedEncryptedBufferedStream</code>...) and locks the pipeline at compile-time. Composing wrappers that implement a shared <code>Stream</code> interface (Decorator) lets you assemble any combination and order at run-time with just one class per feature.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A teammate asks, "If we favor composition, should we ban <code>extends</code> completely?" How does GoF Section 1.6 answer?</summary>
+            <div class="qa-answer">
+              No. Inheritance and composition work together: available components are rarely rich enough to solve every problem by composition alone. You use inheritance (especially from abstract classes/interfaces) to create new compatible components that can then be composed flexibly with existing ones.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-1-2.html">&larr; 1.2</a>
+      <a class="btn" href="../01-introduction.html">Ch 1 Hub</a>
+      <a class="btn btn-primary" href="gof-1-4.html">Next: 1.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

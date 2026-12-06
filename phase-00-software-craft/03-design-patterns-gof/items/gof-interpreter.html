@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Interpreter — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Interpreter</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=263" target="_blank" rel="noopener">Open PDF (p. 263)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-interpreter">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 27 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-interpreter" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Interpreter</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=263" target="_blank" rel="noopener">PDF p. 263</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Class Behavioral):</strong> Given a language, define a representation for its grammar along with an interpreter that uses the representation to interpret sentences in the language. When a recurring problem (like boolean rule matching, filter queries, or simple expressions) is naturally expressed as sentences in a small domain-specific language (DSL), hard-coding ad-hoc combinations in Java forces constant code changes—whereas modeling each grammar rule as a class turns sentences into composable Abstract Syntax Trees (ASTs).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an arithmetic expression like <code>(X and true) or (not Y)</code> as a set of LEGO snap-together blocks: each grammar rule has its own brick shape—<code>VariableExp</code> and <code>Constant</code> are end-caps (terminals), while <code>AndExp</code>, <code>OrExp</code>, and <code>NotExp</code> have sockets that hold smaller bricks (nonterminals). Once you snap the bricks into a tree, calling <code>evaluate(context)</code> at the top brick triggers a recursive wave down the tree, with each brick asking its children for answers and combining them using a shared lookup sheet (<code>Context</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>AbstractExpression</code> (declares <code>interpret(Context)</code>), <code>TerminalExpression</code> (base-case leaf rules like literals/variables), <code>NonterminalExpression</code> (composite rules holding child <code>AbstractExpression</code>s), <code>Context</code> (global lookup/state), and <code>Client</code> (builds or receives the AST and invokes <code>interpret</code>).</li>
+            <li><strong>What Interpreter omits:</strong> GoF explicitly notes that Interpreter does <em>not</em> specify how to parse text into the AST—parsing is separate (hand-written recursive descent, parser generator, or fluent builder API).</li>
+            <li><strong>Optimization &amp; extensibility:</strong> Share repeated terminal nodes (such as variable names) via <strong>Flyweight</strong>, and move operations into a <strong>Visitor</strong> if you frequently add new ways to interpret the AST (e.g., evaluate, pretty-print, optimize, type-check).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.util.regex.Pattern</code> compiles expressions into an internal state machine for speed rather than interpreting an AST directly, while Spring SpEL (<code>Expression</code>) and rule-engine criteria ASTs follow the Interpreter structure.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Parsing and evaluating inline with fragile string splitting
+boolean eval(String expr, Map&lt;String, Boolean&gt; vars) {
+  if (expr.contains(" AND ")) { /* breaks on nested parens! */ }
+  ...
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface BooleanExp {
+  boolean evaluate(Map&lt;String, Boolean&gt; context);
+}
+
+public record Constant(boolean value) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) { return value; }
+}
+
+public record VariableExp(String name) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) {
+    return Boolean.TRUE.equals(ctx.get(name));
+  }
+}
+
+public record AndExp(BooleanExp left, BooleanExp right) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) {
+    return left.evaluate(ctx) &amp;&amp; right.evaluate(ctx);
+  }
+}
+
+public record NotExp(BooleanExp operand) implements BooleanExp {
+  @Override public boolean evaluate(Map&lt;String, Boolean&gt; ctx) {
+    return !operand.evaluate(ctx);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Simple vs. complex grammars:</strong> Works cleanly for small grammars with a handful of rules; for complex grammars (dozens of rules, operator precedence, error recovery), the class hierarchy explodes—use a parser generator (ANTLR, JavaCC) instead.</li>
+            <li><strong>Performance cost:</strong> Interpreting AST nodes via virtual calls is slower than compiling to bytecode or finite-state automata.</li>
+            <li><strong>Operation bloat:</strong> Adding <code>evaluate</code>, <code>replace</code>, <code>prettyPrint</code>, and <code>typeCheck</code> directly onto every grammar node scatters each algorithm across all classes—extract them into a <strong>Visitor</strong> instead.</li>
+            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (AST structure), <strong>Flyweight</strong> (shared terminals), <strong>Iterator</strong> (traversing nodes), <strong>Visitor</strong> (separating interpretations from grammar classes).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Using the GoF Boolean expression AST above, show how to construct and evaluate <code>(true AND x) OR (y AND (NOT x))</code> in Java for <code>x = false, y = true</code> (assuming an <code>OrExp</code> record exists).</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>var x = new VariableExp("X");
+var y = new VariableExp("Y");
+BooleanExp expr = new OrExp(
+    new AndExp(new Constant(true), x),
+    new AndExp(y, new NotExp(x)));
+boolean result = expr.evaluate(Map.of("X", false, "Y", true)); // true</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You need to support a full SQL-like query language with 40+ grammar rules, joins, and subqueries. Should you hand-roll GoF's Interpreter pattern?</summary>
+            <div class="qa-answer">
+              No. GoF explicitly warns that Interpreter works best when the <strong>grammar is simple</strong> and efficiency is not critical. Complex grammars create unmanageable class hierarchies; use a parser generator (e.g., ANTLR) or compiler frontend and, if needed, separate AST operations with Visitor.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A tree of automotive parts has <code>weight()</code> and <code>copy()</code> distributed across a Composite hierarchy. Why does GoF distinguish this from Interpreter?</summary>
+            <div class="qa-answer">
+              Structurally both use Composite with a recursive operation, but Interpreter applies specifically when the class hierarchy models a <strong>language grammar</strong> and operations interpret sentences in that language within a <code>Context</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-command.html">&larr; Command</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-iterator.html">Next: Iterator &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

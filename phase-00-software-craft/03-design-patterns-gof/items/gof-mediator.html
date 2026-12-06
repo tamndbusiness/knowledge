@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Mediator — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Mediator</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=293" target="_blank" rel="noopener">Open PDF (p. 293)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-mediator">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 29 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-mediator" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Mediator</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=293" target="_blank" rel="noopener">PDF p. 293</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral):</strong> Define an object that encapsulates how a set of objects interact. Mediator promotes loose coupling by keeping objects from referring to each other explicitly, and it lets you vary their interaction independently. When collaborating components (widgets in a dialog, services in a workflow) wire directly to one another, dependencies explode into an <code>N &times; (N-1)</code> spaghetti mesh—making individual components impossible to reuse without dragging the whole web along.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an airport control tower: if 12 airplanes tried to coordinate landings by radioing each other directly, every pilot would need to track 11 other planes and know everyone's rules—one schedule change would confuse the whole sky. Instead, every plane (Colleague) talks <em>only</em> to the control tower (<code>Mediator</code>). Planes stay simple and reusable across any airport, while all coordination logic lives in one centralized tower.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Mediator</code> (defines communication interface for colleagues), <code>ConcreteMediator</code> (knows all colleagues and coordinates their interactions), and <code>Colleague</code> classes (each knows only its <code>Mediator</code> and notifies it instead of talking to peers).</li>
+            <li><strong>Communication channel:</strong> Colleagues either call a dedicated method on <code>Mediator</code> passing <code>this</code> (e.g., <code>director.widgetChanged(this)</code>) or emit events observed by the mediator.</li>
+            <li><strong>Omitting abstract Mediator:</strong> If colleagues only ever work with one coordination protocol, GoF notes you can skip the abstract <code>Mediator</code> interface and talk directly to the concrete mediator.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>javax.swing.ButtonGroup</code> (mediating mutually exclusive radio buttons), <code>java.util.concurrent.ExecutorService</code> (mediating task producers and worker threads), and Spring's <code>DispatcherServlet</code> / in-process command buses act as mediators.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Colleagues tightly coupled in an N-to-N web
+class FontListBox {
+  private EntryField fontNameField;
+  private Button okButton;
+  void onSelect(String font) {
+    fontNameField.setText(font);
+    okButton.setEnabled(!font.isBlank());
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface DialogDirector {
+  void widgetChanged(Widget changed);
+}
+
+public abstract class Widget {
+  private final DialogDirector director;
+  protected Widget(DialogDirector director) { this.director = director; }
+  protected void changed() { director.widgetChanged(this); }
+}
+
+public final class FontDialogDirector implements DialogDirector {
+  private ListBox fontList;
+  private EntryField fontName;
+  private Button okButton;
+
+  @Override public void widgetChanged(Widget changed) {
+    if (changed == fontList) {
+      fontName.setText(fontList.getSelection());
+      okButton.setEnabled(!fontName.getText().isBlank());
+    } else if (changed == fontName) {
+      okButton.setEnabled(!fontName.getText().isBlank());
+    } else if (changed == okButton) {
+      applyFontAndClose(fontName.getText());
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Centralized "God Object" risk:</strong> Mediator trades distributed <em>interaction complexity</em> for centralized <em>mediator complexity</em>—as rules grow, <code>ConcreteMediator</code> can turn into an unmaintainable monolith.</li>
+            <li><strong>When NOT to use:</strong> Simple 2-object communication, or unidirectional subsystem simplification where <strong>Facade</strong> fits better.</li>
+            <li><strong>How it breaks:</strong> Endless ping-pong update loops if <code>widgetChanged</code> calls <code>fontName.setText(...)</code> and <code>setText(...)</code> fires <code>changed()</code> back to the mediator without guarding programmatic vs. user changes.</li>
+            <li><strong>Related Patterns:</strong> <strong>Facade</strong> (unidirectional wrapper over a subsystem vs. Mediator's multidirectional peer coordination), <strong>Observer</strong> (colleagues notifying the mediator; GoF's <code>ChangeManager</code> is a Mediator for Observer).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Contrast <strong>Facade</strong> and <strong>Mediator</strong> in two sentences: direction of communication and awareness among participants.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Facade</strong> provides a simplified <em>unidirectional</em> interface to a subsystem: clients call the facade, the facade calls subsystem classes, and subsystem classes do not know the facade exists. <strong>Mediator</strong> enables <em>multidirectional</em> cooperative behavior among peer colleagues that explicitly know and notify the mediator instead of referring to each other.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Compare GoF's trade-off between Mediator and Observer when designing UI synchronization across 5 widgets.</summary>
+            <div class="qa-answer">
+              <strong>Observer</strong> distributes communication across subjects and observers, making individual subjects/observers easier to reuse independently, but makes the global flow of control harder to trace. <strong>Mediator</strong> centralizes the interaction protocol in one class, making the coordination rules obvious in one place at the cost of a heavier mediator class.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>FontDialogDirector</code>, selecting an item in <code>fontList</code> updates <code>fontName</code>, and typing in <code>fontName</code> filters <code>fontList</code>. Both widgets call <code>changed()</code> inside <code>setText()</code>/<code>setSelection()</code>. What happens at runtime?</summary>
+            <div class="qa-answer">
+              Infinite recursion (<code>StackOverflowError</code>): <code>fontList</code> notifies mediator &rarr; mediator calls <code>fontName.setText()</code> &rarr; <code>fontName</code> fires <code>changed()</code> &rarr; mediator updates <code>fontList</code> &rarr; loop. Fix by either separating programmatic updates from user-input events or tracking an active/guard flag inside the mediator.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-iterator.html">&larr; Iterator</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-memento.html">Next: Memento &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

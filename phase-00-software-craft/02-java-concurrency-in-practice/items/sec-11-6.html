@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>11.6: Reducing Context Switch Overhead — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../11-performance-and-scalability.html">Ch 11</a>
+        <span>/</span>
+        <strong>11.6</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=167" target="_blank" rel="noopener">Open PDF (p. 167)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-11-6">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Performance and Scalability &middot; Concept 51 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-11-6" class="item-card">
+      <div class="item-header"><h3>11.6: Reducing Context Switch Overhead</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=167" target="_blank" rel="noopener">PDF p. 167</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When request-processing threads perform blocking I/O or contend on a shared stream lock inline (such as writing log messages via <code>println</code>), every block forces the OS to deschedule the thread, switch another in, and queue the woken thread behind others later—inflating both service time and lock contention. Offloading blocking I/O to a dedicated consumer thread turns request handling into a straight-line, non-blocking path.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Compare fighting a fire with "100 people each running back and forth with buckets" versus a <strong>bucket brigade</strong>. If every worker runs from the well to the fire, everyone jams up at the faucet and at the flames (contending on the output stream lock) and wastes energy switching modes. In a bucket brigade (like <code>LogWriter</code>), request threads hand the message onto a lightweight queue and stay on their primary job, while one dedicated logger thread pours smoothly to disk without competing with anyone for the stream.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Inline logging bottleneck:</strong> Calling <code>println</code> inside request threads combines I/O blocking (OS descheduling + re-queue delay) with contention for the shared output-stream lock—and if a thread blocks on I/O while holding any application lock, contention worsens further.</li>
+            <li><strong>Dedicated background logger (<code>LogWriter</code>):</strong> Request threads simply enqueue the log message onto a <code>BlockingQueue</code> (lightweight, usually uncontended as long as the queue isn't full) and return immediately.</li>
+            <li><strong>Single-writer I/O:</strong> Moving all I/O to one background thread eliminates contention for the output stream lock entirely, keeps request threads running uninterrupted through their quanta, and reduces total context switches across the system.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Inline I/O + shared PrintStream lock inside request path
+public void handleRequest(Request req) {
+    process(req);
+    System.out.println("Handled " + req.id()); // blocks &amp; contends!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Hand off to dedicated logger thread (bucket brigade)
+// Request thread pays only a fast queue.put(msg)
+public void handleRequest(Request req) throws InterruptedException {
+    process(req);
+    logService.log("Handled " + req.id()); // straight-line path
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Asynchronous logging introduces four design obligations (Ch 7, <code>LogService</code>): (1) interruption handling if <code>put()</code> blocks, (2) service guarantees (flushing queued messages before shutdown), (3) saturation policy when producers outpace the logger, and (4) clean lifecycle/shutdown signaling.</li>
+            <li><strong>When NOT to use:</strong> If durability requires that a log record be safely flushed to disk <em>before</em> returning a response to the client (audit/WAL semantics), asynchronous queuing violates that guarantee.</li>
+            <li><strong>How it breaks:</strong> If an unbounded queue is used and producers outrun disk I/O, memory exhausts; if a bounded queue fills up, producers block on the queue anyway—so you still need an intentional capacity and saturation strategy.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does moving logging I/O from 20 request threads to 1 dedicated logger thread improve <em>overall</em> system throughput rather than merely hiding the latency from the caller?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Because having a single thread write to the output stream eliminates contention for the output-stream lock and stops request threads from blocking on I/O mid-request—substantially reducing OS context switches, cache-miss storms, and scheduling overhead so more CPU cycles go to useful work.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A thread holds lock <code>L</code> while logging a debug line synchronously to disk. Why does JCIP 11.6 cite Section 11.4.1 ("get in, get out") here?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Blocking on I/O while holding a lock stretches the lock's hold duration enormously, turning a fast uncontended lock into a contended hotspot and triggering extra context switches across every waiting thread.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Name the four lifecycle/design complications JCIP Footnote 16 warns you must solve when moving logging to a background thread.</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Interruption handling during queue/log operations, (2) service guarantees (ensuring queued messages are drained before shutdown), (3) saturation policy when producers outpace the logger, and (4) service lifecycle/state propagation so producers know when the logger is shutting down.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-11-5.html">&larr; Section 11.5</a>
+      <a class="btn" href="../11-performance-and-scalability.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="sec-12-1.html">Next: Section 12.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

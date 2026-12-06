@@ -14,521 +14,74 @@
         <span>/</span>
         <a href="index.html">Java Concurrency in Practice</a>
         <span>/</span>
-        <strong>Ch 11 (11.1–11.6)</strong>
+        <strong>Ch 11 (Sections 11.1–11.6)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=153" target="_blank" rel="noopener">Open PDF (p. 153)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="jcip-ch11">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="02-java-concurrency-in-practice.pdf#page=153" target="_blank" rel="noopener">Open PDF (p. 153)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 11 · Sections 11.1–11.6</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 11 &middot; Sections 11.1–11.6</span>
       <h1>Performance and Scalability</h1>
       <p>Reason quantitatively about parallel speedup via Amdahl's Law, distinguish raw latency from multicore scalability, and eliminate contention with narrower locks, lock splitting, lock striping, and lock-free structures.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="sections">0 / 6 sections completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Section</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to section">
-        <a href="#sec-11-1">11.1 Thinking about Performance</a>
-        <a href="#sec-11-2">11.2 Amdahl's Law</a>
-        <a href="#sec-11-3">11.3 Costs Introduced by Threads</a>
-        <a href="#sec-11-4">11.4 Reducing Lock Contention</a>
-        <a href="#sec-11-5">11.5 Comparing Map Performance</a>
-        <a href="#sec-11-6">11.6 Reducing Context Switches</a>
-      </nav>
-    </div>
-
-    <article id="sec-11-1" class="item-card">
-      <div class="item-header"><h3>11.1: Thinking about Performance</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=153" target="_blank" rel="noopener">PDF p. 153</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Threads always add coordination, scheduling, context-switching, and memory-synchronization overhead compared to single-threaded code. Without distinguishing <em>how fast</em> a single request finishes from <em>how much</em> total work scales across CPUs—and without measuring against concrete requirements—developers routinely sacrifice thread safety for "optimizations" (like broken double-checked locking) that deliver neither safety nor speed.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p><strong>Performance</strong> (latency/service time) is how fast one sports car completes a lap; <strong>scalability</strong> (throughput/capacity) is how many cars per hour cross the finish line as you add more lanes to the highway. Adding tollbooths and highway ramps costs extra concrete per car (slightly worse single-car lap time than a private driveway), just as a three-tier server adds queuing and serialization overhead over a monolith—yet once a monolith hits capacity, only the scalable architecture can absorb more lanes (CPUs).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Safety first:</strong> First make your program right, then make it fast—and only tune if concrete requirements and realistic measurements prove it is too slow.</li>
-            <li><strong>Identify the bottleneck resource:</strong> Determine whether the workload is CPU-bound, I/O-bound, database-bound, or memory/network-bound. Adding threads to a CPU-bound workload on a single CPU only makes it slower.</li>
-            <li><strong>Separate performance vs. scalability goals:</strong> Traditional tuning cuts work per task (caching, O(n log n) vs O(n&sup2;)); scalability tuning parallelizes work so added hardware boosts throughput—often <em>increasing</em> total work per task (e.g., pipelining or thread-local buffers).</li>
-            <li><strong>Measure, don't guess:</strong> Establish concrete targets, benchmark under realistic configuration and load (e.g., watching CPU busyness with <code>perfbar</code>), tune, and re-measure to verify real gains.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Premature, unsafe "optimization" without measuring:
-// skipping synchronization because "locks are slow"
-private static Resource resource;
-public static Resource getResource() {
-    if (resource == null) {
-        synchronized (Factory.class) {
-            if (resource == null)
-                resource = new Resource(); // Broken DCL!
-        }
-    }
-    return resource;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// 1. Correct &amp; simple first (safe static init / holder)
-// 2. Profile under realistic load before tuning
-private static class Holder {
-    static final Resource INSTANCE = new Resource();
-}
-public static Resource getResource() {
-    return Holder.INSTANCE; // Safe, zero-lock fast path
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Tricks that speed up single-threaded code (such as caching a global size counter or reusing mutable objects from a pool) often introduce shared state that cripples multicore scalability.</li>
-            <li><strong>When NOT to use:</strong> Do not optimize based on developer intuition before knowing what "faster" means (average latency, tail predictability, or peak throughput) and under what load/data-size conditions it matters.</li>
-            <li><strong>How it breaks:</strong> Trading safety or clean encapsulation for clever micro-optimizations introduces subtle race conditions—the hardest class of bugs to diagnose—while often failing to move the true bottleneck.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A team builds a tunable thread pool for an almost entirely CPU-bound application targeting a single-CPU machine. After full load testing, what optimal thread pool size does JCIP's anecdote report, and why?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p><strong>Check:</strong> Optimal pool size = <strong>1</strong>. Because the workload was CPU-bound on a single processor, adding threads introduced context-switching and synchronization overhead without any additional CPU capacity to exploit.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Moving from a single-process monolith to a three-tier architecture increased single-request latency by 4 ms, yet architects call it a scalability win. Explain the paradox.</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Latency/service time measures "how fast" one unit finishes, while scalability measures "how much" total throughput can grow by adding resources. Inter-tier handoffs add per-request overhead, but separating tiers lets you add hardware independently to scale capacity beyond a monolith's ceiling.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Before tuning a concurrent service, what five questions does JCIP Section 11.1.2 tell you to answer?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> (1) What do you mean by "faster"? (2) Under what conditions (light/heavy load, small/large data) is it faster, backed by measurements? (3) How often do those conditions arise in your system? (4) Will this code run under different conditions elsewhere? (5) What maintenance/safety risks are you trading for the gain?
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="sec-11-2" class="item-card">
-      <div class="item-header"><h3>11.2: Amdahl's Law</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=155" target="_blank" rel="noopener">PDF p. 155</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Every concurrent program contains some fraction <code>F</code> of work that must execute serially—such as dequeuing from a shared task queue, acquiring a lock, or merging results. Amdahl's Law proves mathematically that this serial bottleneck caps maximum speedup at <code>1 / F</code> no matter how many CPU cores you add, and shows how processor utilization collapses as core counts grow.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a farm crew harvesting a field: hiring more workers speeds up picking crops, but if every worker has to walk back and weigh their basket on a single scale (the serial fraction <code>F</code>), adding a hundredth worker leaves 90 of them standing in line at the scale. Even if the scale takes only 10% of the job, you can never finish more than 10&times; faster—and with 100 workers, you only get 9.2&times; speedup (9% efficiency)!</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Amdahl's Formula:</strong> If <code>F</code> is the serial fraction and <code>N</code> is the number of processors, maximum speedup satisfies:
-              <code>Speedup &le; 1 / (F + (1 - F) / N)</code>. As <code>N &rarr; &infin;</code>, maximum speedup converges to <code>1 / F</code>.
-            </li>
-            <li><strong>Quantitative impact:</strong> With <code>F = 0.10</code> (10% serial), 10 CPUs yield at most 5.3&times; speedup (53% utilization); 100 CPUs yield at most 9.2&times; (9% utilization). With <code>F = 0.50</code>, max speedup is 2&times; forever.</li>
-            <li><strong>Hidden serialization in frameworks:</strong> In <code>WorkerThread</code> (<code>queue.take(); task.run();</code>), even independent tasks serialize on <code>queue.take()</code> and on result aggregation (shared logs/containers or a final merge). Swapping <code>Collections.synchronizedList(new LinkedList&lt;&gt;())</code> (whole-operation lock) for non-blocking <code>ConcurrentLinkedQueue</code> (atomic per-pointer CAS updates) shrinks <code>F</code> dramatically: on an 8-way Sparc V880, <code>ConcurrentLinkedQueue</code> scales up to CPU count while synchronized <code>LinkedList</code> peaks at 3 threads and collapses by 4–5 threads under context-switch contention.</li>
-            <li><strong>"In the limit" thinking:</strong> Evaluate designs as if running on hundreds or thousands of cores: lock splitting (2 locks) hits a fixed ceiling quickly, whereas lock striping (<code>K</code> locks) can grow <code>K</code> with core count.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Coarse-grained single lock serializes entire queue op
-Queue&lt;Task&gt; queue = (Queue&lt;Task&gt;)
-    Collections.synchronizedList(new LinkedList&lt;Task&gt;());
-// Under 4+ threads, dequeue/enqueue lock contention
-// dominates and throughput drops below single-thread!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Shrink serial fraction F with scalable concurrent queue
-Queue&lt;Task&gt; queue = new ConcurrentLinkedQueue&lt;Task&gt;();
-// Only individual link-pointer CAS updates are serialized,
-// letting throughput scale up to available CPU cores.</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Algorithms that scale well to high core counts (e.g., lock striping or non-blocking queues) are more complex than coarse-locked structures; if concrete requirements are already met by splitting a lock in two, over-engineering striping is unnecessary.</li>
-            <li><strong>When NOT to use:</strong> Do not assume a program that scales cleanly on a 4-core laptop will scale on 64+ cores—hidden serial fractions stay invisible until <code>N</code> grows large.</li>
-            <li><strong>How it breaks:</strong> Ignoring result-handling serialization (writing every worker result to a shared synchronized log file or single map) restores a large <code>F</code> even when the work queue itself is lock-free.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Compute the maximum Amdahl speedup and per-CPU utilization for a program where <code>F = 0.10</code> (10% serial) on <code>N = 10</code> processors vs. <code>N = 100</code> processors.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p><strong>Check:</strong></p>
-              <ul>
-                <li><code>N = 10</code>: <code>1 / (0.10 + 0.90 / 10) = 1 / 0.19 &asymp; 5.26</code> (5.3&times;, ~53% utilization).</li>
-                <li><code>N = 100</code>: <code>1 / (0.10 + 0.90 / 100) = 1 / 0.109 &asymp; 9.17</code> (9.2&times;, ~9% utilization).</li>
-                <li>Limit (<code>N &rarr; &infin;</code>): <code>1 / 0.10 = 10&times;</code>.</li>
-              </ul>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Each worker thread in a pool runs completely independent CPU work, stores results in a thread-local list, and merges all lists into a single shared summary at the end. Is <code>F = 0</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> No. Both dequeuing tasks from the shared work queue and the final merge step are serial components (<code>F &gt; 0</code>). As JCIP notes, all concurrent applications have some sources of serialization.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Why did <code>ConcurrentLinkedQueue</code> scale to CPU count while <code>synchronizedList(LinkedList)</code> collapsed after 3 threads in Figure 11.2, even though both executed the exact same worker tasks?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>synchronizedList(LinkedList)</code> holds one exclusive lock for the entire <code>offer</code>/<code>remove</code> call, causing heavy lock contention and context switches above 3 threads; <code>ConcurrentLinkedQueue</code> uses a non-blocking algorithm that serializes only atomic pointer updates.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="sec-11-3" class="item-card">
-      <div class="item-header"><h3>11.3: Costs Introduced by Threads</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=158" target="_blank" rel="noopener">PDF p. 158</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Parallelism only wins when its throughput gains outweigh three hardware/OS taxes imposed by multithreading: (1) <em>context switching</em> when runnable threads exceed CPUs or block, (2) <em>memory synchronization</em> via memory barriers and shared bus traffic, and (3) <em>blocking</em> that suspends threads into the OS kernel.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Context switching is like swapping chefs at a single prep station: you don't just pay the seconds spent walking in and out—the incoming chef arrives to a cold stove with someone else's ingredients out (CPU cache misses) and wastes time warming up again. Memory barriers are like stopping all assistants from rearranging dishes until the whiteboard checklist is flushed. Uncontended locks are a quick sticky-note check; contended locks force the chef to go wait in the breakroom until the manager wakes them up.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Context switching (~5,000–10,000 clock cycles / several microseconds):</strong> Preempting or blocking a thread incurs OS/JVM scheduler overhead plus cold-cache misses when the new thread resumes. Monitor kernel time with <code>vmstat</code> (Unix) or <code>perfmon</code> (Windows); kernel usage over 10% signals heavy scheduling from I/O or lock contention.</li>
-            <li><strong>Memory synchronization:</strong> <code>synchronized</code> and <code>volatile</code> emit memory barriers that flush/invalidate caches and write buffers and restrict compiler reordering, plus generate traffic on the shared memory bus.</li>
-            <li><strong>Uncontended vs. contended locks:</strong> Fast-path uncontended synchronization costs only ~20–250 cycles inside the JVM, and modern JITs use <em>escape analysis</em> + <em>lock elision</em> (removing locks on thread-confined objects like <code>stooges</code> in <code>getStoogeNames()</code>) and <em>lock coarsening</em> (merging adjacent synchronized blocks on the same lock).</li>
-            <li><strong>Blocking cost:</strong> When a lock is contended, the JVM either spin-waits (good for short waits) or suspends the thread via the OS (good for long waits, but costs two extra context switches plus a wakeup syscall by the lock releaser).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Meaningless synchronization (lock on unshared object)
-// or worrying prematurely about uncontended locks:
-synchronized (new Object()) {
-    // Eliminated by JVM, provides zero thread safety!
-}
-// Worse: dropping needed synchronization to save 20-250 cycles.</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Keep needed synchronization; let JIT elide/coarsen
-// uncontended local locks (e.g., stack-confined Vector):
-public String getStoogeNames() {
-    List&lt;String&gt; stooges = new Vector&lt;String&gt;();
-    stooges.add("Moe");
-    stooges.add("Larry");
-    stooges.add("Curly");
-    return stooges.toString(); // JIT escape analysis elides locks
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Schedulers assign each thread a minimum time quantum to amortize context-switch cache misses, trading slightly higher latency for better overall throughput; similarly, non-blocking CAS algorithms without backoff can generate more shared-bus cache-coherence traffic under heavy contention than locks.</li>
-            <li><strong>When NOT to use:</strong> Do not optimize away uncontended <code>synchronized</code> blocks—they are cheap (~20–250 cycles) and removing them risks catastrophic memory-visibility bugs. Focus optimization strictly on <em>contended</em> locks.</li>
-            <li><strong>How it breaks:</strong> Frequent blocking on I/O, condition waits, or contended locks prevents threads from using their scheduling quanta, causing context-switch storms and >10% kernel CPU burn.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>What two compiler optimizations allow a modern JVM to eliminate or reduce the synchronization overhead of <code>getStoogeNames()</code> (which creates a local <code>Vector</code> and calls <code>add</code> three times followed by <code>toString</code>)?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p><strong>Check:</strong> (1) <strong>Escape analysis + lock elision</strong>: after inlining, the JIT proves <code>stooges</code> never escapes the stack/thread, so all four lock acquisitions can be removed entirely. (2) <strong>Lock coarsening</strong>: even without escape analysis, the JIT merges adjacent synchronized blocks using the same lock into a single acquire/release pair.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: <code>vmstat</code> reports that kernel CPU time is 18% on your multi-core Java server. What does JCIP Section 11.3.1 suggest is happening?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> High kernel usage (over 10%) indicates heavy OS thread scheduling and context-switching activity, typically driven by frequent blocking on I/O or lock contention.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Why does suspending a thread on a contended lock hurt throughput far more than an uncontended lock acquisition?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Uncontended locking stays inside the JVM (~20–250 cycles), whereas OS thread suspension incurs two additional context switches (~5,000–10,000 cycles each plus cache misses) and requires the lock-releasing thread to ask the OS to resume the waiter.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="sec-11-4" class="item-card">
-      <div class="item-header"><h3>11.4: Reducing Lock Contention</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=160" target="_blank" rel="noopener">PDF p. 160</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Exclusive resource locks are the primary impediment to scalability because they serialize access and trigger expensive context switches when contended. By Little's Law, contention likelihood grows with the product of <em>request frequency</em> and <em>hold duration</em>—so scalability comes from shrinking lock hold time, splitting/striping locks to lower request frequency per lock, removing "hot fields", or replacing exclusive locks altogether.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>If one checkout counter serves the whole store, you shrink the line in three ways: (1) <strong>Get in, get out</strong>—bag your own groceries outside the counter so you only stand at the register to pay (narrow lock scope); (2) <strong>Open more lanes</strong>—one lane for produce and one for electronics (<em>lock splitting</em>), or 16 numbered checkout lanes hashed by basket ID (<em>lock striping</em>); (3) <strong>Remove the shared clipboard</strong>—don't make every cashier write to one central tally sheet (avoiding <em>hot fields</em> like a global <code>size</code> counter).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Narrow lock scope ("Get in, Get Out"):</strong> Move non-shared computation and blocking I/O out of <code>synchronized</code> blocks (e.g., <code>BetterAttributeStore</code> constructs the key and runs <code>Pattern.matches</code> outside <code>synchronized(this)</code>, or delegates directly to <code>ConcurrentHashMap</code>).</li>
-            <li><strong>Lock splitting:</strong> When one lock guards independent state variables (like <code>users</code> and <code>queries</code> in <code>ServerStatus</code>), guard each with its own lock. Best payoff is on moderately contended locks.</li>
-            <li><strong>Lock striping:</strong> Partition a variable-sized collection across <code>N</code> locks (e.g., <code>StripedMap</code> uses <code>locks[hash % N_LOCKS]</code> with 16 locks, matching <code>ConcurrentHashMap</code>). Avoid hot fields (like a single global <code>size</code> counter) by maintaining per-stripe counts or volatile cached counts.</li>
-            <li><strong>Alternatives &amp; anti-patterns:</strong> Use <code>ReadWriteLock</code> for read-mostly data, immutability for read-only data, and <code>Atomic*</code> CAS variables for isolated hot fields. Monitor CPU with <code>vmstat</code>/<code>mpstat</code>/<code>perfmon</code> + thread dumps. And <strong>just say no to object pooling</strong> for light/medium objects: <code>new Object()</code> takes ~10 machine instructions via thread-local allocation blocks, whereas pools add synchronization contention and GC overhead.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Coarse lock held during expensive regex + string build
-public synchronized boolean userLocationMatches(
-        String name, String regexp) {
-    String key = "users." + name + ".location";
-    String location = attributes.get(key);
-    if (location == null) return false;
-    return Pattern.matches(regexp, location);
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// 1. Narrow scope ("get in, get out")
-public boolean userLocationMatches(String name, String regexp) {
-    String key = "users." + name + ".location";
-    String location;
-    synchronized (this) {
-        location = attributes.get(key);
-    }
-    if (location == null) return false;
-    return Pattern.matches(regexp, location);
-}
-// 2. Or delegate to ConcurrentHashMap / use StripedMap:
-// synchronized (locks[hash(key) % N_LOCKS]) { ... }</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Lock striping makes whole-collection exclusive operations (like map resizing) harder and costlier because all stripe locks must be acquired (requiring recursion for intrinsic locks), and non-atomic iteration like <code>StripedMap.clear()</code> means <code>clear()</code> or <code>size()</code> may reflect concurrent updates.</li>
-            <li><strong>When NOT to use:</strong> Never shrink a synchronized block so far that it splits an atomic multi-variable invariant across two separate lock acquisitions; and don't over-split tiny blocks where lock acquire/release overhead (or JVM lock coarsening) negates any gain.</li>
-            <li><strong>How it breaks:</strong> Adding a single cached <code>size</code> field to a striped map reintroduces a "hot field" that every <code>put</code>/<code>remove</code> must synchronize on, destroying the scalability you just built; similarly, object pooling turns fast thread-local allocation into a contended pool lock and old-to-young GC references.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In <code>StripedMap</code> (16 locks in <code>locks[]</code>), why does <code>ConcurrentHashMap</code> avoid keeping a single shared <code>int size</code> field, and how does it implement <code>size()</code> scalably?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p><strong>Check:</strong> A single shared <code>size</code> field would become a <em>hot field</em> updated by every <code>put</code> and <code>remove</code>, reintroducing exclusive serialization. Instead, <code>ConcurrentHashMap</code> maintains a separate count per stripe (guarded by that stripe's lock) and sums the per-stripe counts during <code>size()</code>.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: <code>mpstat</code> shows 2 of 16 CPUs at 100% and 14 CPUs nearly idle under heavy traffic; thread dumps show many threads <code>waiting to lock monitor</code> on one map. What should you inspect and fix first?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Asymmetric CPU utilization plus repeated <code>waiting to lock monitor</code> entries in thread dumps points to a hot exclusive lock limiting parallelism. Narrow its scope, split/stripe it, or replace it with a concurrent structure like <code>ConcurrentHashMap</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A teammate proposes an object pool for medium-sized DTOs to reduce GC pressure in a 16-thread server. Why does JCIP 11.4.7 say "Just say no"?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Modern JVM allocation takes ~10 instructions using thread-local allocation blocks with almost zero coordination, whereas fetching from a shared pool requires synchronization (even uncontended sync costs more than allocation, and contended blocking costs hundreds of times more), plus risks stale state, use-after-return bugs, and old-to-young GC references.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="sec-11-5" class="item-card">
-      <div class="item-header"><h3>11.5: Example: Comparing Map Performance</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=166" target="_blank" rel="noopener">PDF p. 166</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Single-threaded microbenchmarks deceive developers into choosing synchronized wrappers (<code>Collections.synchronizedMap</code>) because their 1-thread throughput looks similar to <code>ConcurrentHashMap</code>. Under multithreaded access, however, a single map-wide lock transitions from uncontended to contended at just two threads, whereas lock-free reads and striped writes keep throughput climbing as threads and cores increase.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>On a Tuesday morning with one customer, a one-room boutique (<code>synchronizedMap</code>) and a 16-aisle supermarket with open browsing (<code>ConcurrentHashMap</code>) check out that single customer at nearly the same speed. As soon as even two or four shoppers arrive wanting to browse and buy simultaneously, the boutique locks the front door so only one person enters at a time, while the supermarket lets readers browse freely and writes proceed independently across 16 aisles.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Concurrent maps (<code>ConcurrentHashMap</code>, <code>ConcurrentSkipListMap</code>):</strong> Built for concurrency from the ground up; <code>ConcurrentHashMap</code> optimizes for the common case (successful <code>get()</code>) with zero locking for most reads and lock striping for writes and the few reads needing locks.</li>
-            <li><strong>Synchronized wrappers (<code>synchronizedMap(HashMap)</code>, <code>synchronizedMap(TreeMap)</code>):</strong> Guard the entire map with a single mutex.</li>
-            <li><strong>Observed scalability (8-way Sparc V880, Java 6):</strong> With 1 thread, synchronized <code>HashMap</code> roughly matches <code>ConcurrentHashMap</code>. At 2 threads, synchronized maps transition from mostly uncontended to mostly contended and plummet as context switches dominate; <code>ConcurrentHashMap</code> and <code>ConcurrentSkipListMap</code> continue scaling upward with thread count.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Single global mutex collapses once 2+ threads contend
-Map&lt;Key, Value&gt; cache =
-    Collections.synchronizedMap(new HashMap&lt;Key, Value&gt;());
-Map&lt;Key, Value&gt; sorted =
-    Collections.synchronizedSortedMap(new TreeMap&lt;Key, Value&gt;());</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Lock-free common reads + striped/concurrent writes
-ConcurrentMap&lt;Key, Value&gt; cache =
-    new ConcurrentHashMap&lt;Key, Value&gt;();
-ConcurrentNavigableMap&lt;Key, Value&gt; sorted =
-    new ConcurrentSkipListMap&lt;Key, Value&gt;();</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Tight benchmark loops that pound a map with zero thread-local work exaggerate contention compared to real applications that do substantial per-request work between map lookups; also, <code>ConcurrentHashMap</code> cannot be locked exclusively as a whole by clients (use <code>putIfAbsent</code>/<code>replace</code>/<code>remove</code> atomic ops instead).</li>
-            <li><strong>When NOT to use:</strong> If a map is strictly thread-confined, use an unsynchronized <code>HashMap</code>; if clients genuinely must perform compound multi-key transactions under one lock, external locking is required anyway.</li>
-            <li><strong>How it breaks:</strong> Trusting a 1-thread benchmark and shipping <code>Collections.synchronizedMap</code> into a multi-core server causes throughput to fall off a cliff as soon as concurrency reaches 2+ active callers.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>At what thread count does <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> begin suffering badly in Figure 11.3, and why does its per-operation cost suddenly explode there?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p><strong>Check:</strong> At just <strong>2 threads</strong>. In the tight lookup/mutate loop, going from 1 to 2 threads shifts lock acquisitions from mostly uncontended (fast JVM path) to mostly contended, so per-operation time becomes dominated by OS context switches and scheduling delays rather than actual map work.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You need a thread-safe sorted map in Java 6+ accessed concurrently by 16 worker threads. What class replaces <code>Collections.synchronizedSortedMap(new TreeMap&lt;&gt;())</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>ConcurrentSkipListMap</code>, which scales cleanly across multiple threads just like <code>ConcurrentHashMap</code> does for hash maps.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Why does <code>ConcurrentHashMap</code> outperform <code>synchronizedMap(HashMap)</code> even more dramatically on read-heavy workloads?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>ConcurrentHashMap</code> is specifically optimized for retrieving existing entries: most successful <code>get()</code> operations require no locking at all, while writes use lock striping so multiple threads access the map concurrently without blocking.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="sec-11-6" class="item-card">
-      <div class="item-header"><h3>11.6: Reducing Context Switch Overhead</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=167" target="_blank" rel="noopener">PDF p. 167</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>When request-processing threads perform blocking I/O or contend on a shared stream lock inline (such as writing log messages via <code>println</code>), every block forces the OS to deschedule the thread, switch another in, and queue the woken thread behind others later—inflating both service time and lock contention. Offloading blocking I/O to a dedicated consumer thread turns request handling into a straight-line, non-blocking path.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Compare fighting a fire with "100 people each running back and forth with buckets" versus a <strong>bucket brigade</strong>. If every worker runs from the well to the fire, everyone jams up at the faucet and at the flames (contending on the output stream lock) and wastes energy switching modes. In a bucket brigade (like <code>LogWriter</code>), request threads hand the message onto a lightweight queue and stay on their primary job, while one dedicated logger thread pours smoothly to disk without competing with anyone for the stream.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Inline logging bottleneck:</strong> Calling <code>println</code> inside request threads combines I/O blocking (OS descheduling + re-queue delay) with contention for the shared output-stream lock—and if a thread blocks on I/O while holding any application lock, contention worsens further.</li>
-            <li><strong>Dedicated background logger (<code>LogWriter</code>):</strong> Request threads simply enqueue the log message onto a <code>BlockingQueue</code> (lightweight, usually uncontended as long as the queue isn't full) and return immediately.</li>
-            <li><strong>Single-writer I/O:</strong> Moving all I/O to one background thread eliminates contention for the output stream lock entirely, keeps request threads running uninterrupted through their quanta, and reduces total context switches across the system.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Inline I/O + shared PrintStream lock inside request path
-public void handleRequest(Request req) {
-    process(req);
-    System.out.println("Handled " + req.id()); // blocks &amp; contends!
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Hand off to dedicated logger thread (bucket brigade)
-// Request thread pays only a fast queue.put(msg)
-public void handleRequest(Request req) throws InterruptedException {
-    process(req);
-    logService.log("Handled " + req.id()); // straight-line path
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Asynchronous logging introduces four design obligations (Ch 7, <code>LogService</code>): (1) interruption handling if <code>put()</code> blocks, (2) service guarantees (flushing queued messages before shutdown), (3) saturation policy when producers outpace the logger, and (4) clean lifecycle/shutdown signaling.</li>
-            <li><strong>When NOT to use:</strong> If durability requires that a log record be safely flushed to disk <em>before</em> returning a response to the client (audit/WAL semantics), asynchronous queuing violates that guarantee.</li>
-            <li><strong>How it breaks:</strong> If an unbounded queue is used and producers outrun disk I/O, memory exhausts; if a bounded queue fills up, producers block on the queue anyway—so you still need an intentional capacity and saturation strategy.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does moving logging I/O from 20 request threads to 1 dedicated logger thread improve <em>overall</em> system throughput rather than merely hiding the latency from the caller?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p><strong>Check:</strong> Because having a single thread write to the output stream eliminates contention for the output-stream lock and stops request threads from blocking on I/O mid-request—substantially reducing OS context switches, cache-miss storms, and scheduling overhead so more CPU cycles go to useful work.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A thread holds lock <code>L</code> while logging a debug line synchronously to disk. Why does JCIP 11.6 cite Section 11.4.1 ("get in, get out") here?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Blocking on I/O while holding a lock stretches the lock's hold duration enormously, turning a fast uncontended lock into a contended hotspot and triggering extra context switches across every waiting thread.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Name the four lifecycle/design complications JCIP Footnote 16 warns you must solve when moving logging to a background thread.</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> (1) Interruption handling during queue/log operations, (2) service guarantees (ensuring queued messages are drained before shutdown), (3) saturation policy when producers outpace the logger, and (4) service lifecycle/state propagation so producers know when the logger is shutting down.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Sections in Ch 11 (6 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-11-1">
+          <span class="hub-num">11.1</span>
+          <a href="items/sec-11-1.html">Thinking about Performance</a>
+          <span class="hub-meta">PDF p. 153</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-11-2">
+          <span class="hub-num">11.2</span>
+          <a href="items/sec-11-2.html">Amdahl's Law</a>
+          <span class="hub-meta">PDF p. 155</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-11-3">
+          <span class="hub-num">11.3</span>
+          <a href="items/sec-11-3.html">Costs Introduced by Threads</a>
+          <span class="hub-meta">PDF p. 158</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-11-4">
+          <span class="hub-num">11.4</span>
+          <a href="items/sec-11-4.html">Reducing Lock Contention</a>
+          <span class="hub-meta">PDF p. 160</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-11-5">
+          <span class="hub-num">11.5</span>
+          <a href="items/sec-11-5.html">Example: Comparing Map Performance</a>
+          <span class="hub-meta">PDF p. 166</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-11-6">
+          <span class="hub-num">11.6</span>
+          <a href="items/sec-11-6.html">Reducing Context Switch Overhead</a>
+          <span class="hub-meta">PDF p. 167</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
-      <a class="btn" href="10-avoiding-liveness-hazards.html">&larr; Ch 10 (Liveness Hazards)</a>
-      <a class="btn" href="index.html">Hub</a>
-      <a class="btn btn-primary" href="12-testing-concurrent-programs.html">Next: Ch 12 (Testing) &rarr;</a>
+      <a class="btn" href="10-avoiding-liveness-hazards.html">&larr; Ch 10</a>
+      <a class="btn" href="index.html">JCIP Hub</a>
+      <a class="btn btn-primary" href="items/sec-11-1.html">Start Section 11.1 &rarr;</a>
+      <a class="btn" href="12-testing-concurrent-programs.html">Next: Ch 12 &rarr;</a>
     </div>
   </main>
 

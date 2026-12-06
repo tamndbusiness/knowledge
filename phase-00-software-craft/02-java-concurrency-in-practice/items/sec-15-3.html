@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>15.3: Atomic Variable Classes — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../15-atomic-variables-and-nonblocking.html">Ch 15</a>
+        <span>/</span>
+        <strong>15.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=214" target="_blank" rel="noopener">Open PDF (p. 214)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-15-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 15: Atomic Variables and Non-blocking Synchronization &middot; Concept 69 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-15-3" class="item-card">
+      <div class="item-header">
+        <h3>15.3: Atomic Variable Classes</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=214" target="_blank" rel="noopener">PDF p. 214</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Locking guards a whole object or subsystem at once, forcing unrelated threads onto one lock, while <code>volatile</code> supports only single-variable visibility without atomic conditional updates. The 12 classes in <code>java.util.concurrent.atomic</code> generalize <code>volatile</code> into "better volatiles" that narrow contention down to a single variable (or array element) and support atomic read-modify-write via CAS—scaling far better under realistic contention.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>If you need two numbers (<code>lower &lt;= upper</code>) to stay consistent together, updating two separate <code>AtomicInteger</code> fields is like changing your shirt and pants in two separate unlocked trips—someone could glance in between and see a mismatch. Instead, <code>CasNumberRange</code> writes both numbers onto an immutable index card (<code>IntPair</code>) and uses one <code>AtomicReference&lt;IntPair&gt;</code> to swap the entire card in a single atomic snap!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Four groups (12 classes):</strong> (1) <em>Scalars</em>: <code>AtomicInteger</code>, <code>AtomicLong</code>, <code>AtomicBoolean</code>, <code>AtomicReference</code>; (2) <em>Field updaters</em>; (3) <em>Arrays</em>: <code>AtomicIntegerArray</code>, <code>AtomicLongArray</code>, <code>AtomicReferenceArray</code> (provide volatile/atomic semantics per <em>element</em>, unlike <code>volatile int[]</code>); (4) <em>Compound variables</em>: <code>AtomicStampedReference</code>, <code>AtomicMarkableReference</code>.</li>
+            <li><strong>Memory semantics:</strong> <code>get()</code> and <code>set()</code> match <code>volatile</code> reads/writes; a successful <code>compareAndSet()</code> has the memory effects of both a <code>volatile</code> read and a <code>volatile</code> write.</li>
+            <li><strong>Multivariable invariants via <code>AtomicReference</code> (<code>CasNumberRange</code>, Listing 15.3):</strong> Bundle related fields into an <code>@Immutable</code> value object (<code>IntPair</code>), read <code>oldv = values.get()</code>, validate invariant, construct <code>newv</code>, and retry <code>values.compareAndSet(oldv, newv)</code> until it succeeds.</li>
+            <li><strong>Performance crossover (Figures 15.1–15.2):</strong> Under unrealistic extreme contention (threads doing almost nothing except hitting the shared variable), <code>ReentrantLock</code> outperforms <code>AtomicInteger</code> by suspending threads and reducing bus traffic; under realistic low-to-moderate contention, atomics win; eliminating sharing completely with <code>ThreadLocal</code> scales best of all.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Race: two independent Atomics cannot enforce lower &lt;= upper atomically;
+// Also never use mutable AtomicInteger as a HashMap key (uses identity hashCode/equals)!
+private final AtomicInteger lower = new AtomicInteger(0);
+private final AtomicInteger upper = new AtomicInteger(0);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// CasNumberRange (Listing 15.3): AtomicReference to immutable holder
+@Immutable
+private static class IntPair {
+    final int lower, upper;
+    IntPair(int l, int u) { lower = l; upper = u; }
+}
+private final AtomicReference&lt;IntPair&gt; values =
+    new AtomicReference&lt;IntPair&gt;(new IntPair(0, 0));
+
+public void setLower(int i) {
+    while (true) {
+        IntPair oldv = values.get();
+        if (i &gt; oldv.upper) throw new IllegalArgumentException();
+        if (values.compareAndSet(oldv, new IntPair(i, oldv.upper))) return;
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Wrapping multi-field state in an immutable object for <code>AtomicReference</code> allocates a new holder object per update (and retries allocate speculatively under contention). Under extreme contention, CAS spin-retries generate heavy cache-coherence bus traffic compared to lock suspension.</li>
+            <li><strong>When NOT to use:</strong> Do not use <code>Atomic*</code> classes as keys in hash-based collections—they extend <code>Number</code>, are <em>mutable</em>, and do NOT override <code>equals</code> or <code>hashCode</code> (each instance is distinct).</li>
+            <li><strong>How it breaks:</strong> Declaring <code>private volatile int[] arr;</code> gives volatile semantics only to the <code>arr</code> reference, <em>not</em> to array element reads/writes—use <code>AtomicIntegerArray</code> for element-level volatile/CAS semantics.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>ReentrantLockPseudoRandom</code> beat <code>AtomicPseudoRandom</code> under high contention in Figure 15.1, while <code>AtomicPseudoRandom</code> wins under moderate contention in Figure 15.2—and which approach beats both?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Under extreme contention, locking suspends colliding threads, throttling CPU use and shared-memory-bus synchronization traffic; <code>AtomicInteger</code> retries immediately, amplifying contention. Under realistic low-to-moderate contention, atomics avoid scheduling/context-switch overhead and scale better. Using <code>ThreadLocal</code> beats both because true scalability comes from eliminating shared state entirely (changing semantics so each thread has its own PRNG sequence).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How can you perform CAS operations on a <code>float</code> or <code>double</code> value when <code>java.util.concurrent.atomic</code> only offers <code>AtomicInteger</code> and <code>AtomicLong</code>?</summary>
+            <div class="qa-answer">
+              Convert between floating-point and integer bit patterns using <code>Float.floatToIntBits</code>/<code>intBitsToFloat</code> with <code>AtomicInteger</code>, or <code>Double.doubleToLongBits</code>/<code>longBitsToDouble</code> with <code>AtomicLong</code> (similarly, cast <code>short</code>/<code>byte</code> to/from <code>int</code>).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Someone puts <code>AtomicInteger</code> instances as keys in a <code>ConcurrentHashMap</code> and looks up entries with <code>new AtomicInteger(5)</code>. Why does <code>map.get(new AtomicInteger(5))</code> return <code>null</code>?</summary>
+            <div class="qa-answer">
+              Atomic scalar classes do <strong>not</strong> redefine <code>equals</code> or <code>hashCode</code>; they inherit reference identity from <code>Object</code> (and are mutable), making them unsuitable as keys in hash-based collections.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-15-2.html">&larr; Section 15.2</a>
+      <a class="btn" href="../15-atomic-variables-and-nonblocking.html">Ch 15 Hub</a>
+      <a class="btn btn-primary" href="sec-15-4.html">Next: Section 15.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

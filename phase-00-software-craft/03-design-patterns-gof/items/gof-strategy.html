@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Strategy — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Strategy</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=335" target="_blank" rel="noopener">Open PDF (p. 335)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-strategy">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 33 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-strategy" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Strategy</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=335" target="_blank" rel="noopener">PDF p. 335</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Object Behavioral; a.k.a. Policy):</strong> Define a family of algorithms, encapsulate each one, and make them interchangeable. Strategy lets the algorithm vary independently from clients that use it. Hard-wiring multiple algorithms (e.g., line-breaking, sorting, pricing, or retry policies) inside a <code>Context</code> via inheritance or conditional flags bloats the class, prevents runtime swapping, and exposes algorithm-specific data structures.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a GPS navigation app: the map screen and turn-by-turn speaker (<code>Context</code>) stay identical whether you select "Fastest Route," "Avoid Tolls," or "Scenic Bike Path." Instead of building three separate GPS devices (subclassing), the app plugs in one interchangeable routing chip (<code>Strategy</code>) and lets you swap chips on the fly without changing the rest of the app.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Strategy</code> (common algorithm interface), <code>ConcreteStrategy</code> (implements one variant), and <code>Context</code> (configured with a <code>Strategy</code> reference and delegates work to it).</li>
+            <li><strong>Passing data to Strategy:</strong> Either pass only the needed arguments ("take the data to the strategy"—loose coupling, though simple strategies may ignore unused parameters) or pass the <code>Context</code> itself so the strategy pulls what it needs (tighter coupling to <code>Context</code>'s interface).</li>
+            <li><strong>Optional default strategy:</strong> <code>Context</code> can hold a sensible default strategy (or check for null/default) so simple callers don't have to pick one.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.util.Comparator&lt;T&gt;</code> (<code>list.sort(Comparator.comparing(User::name))</code>), <code>java.util.concurrent.RejectedExecutionHandler</code>, and every <code>@FunctionalInterface</code> (<code>Function</code>, <code>Predicate</code>) eliminate boilerplate ConcreteStrategy subclasses via lambdas and method references.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Conditional algorithm selection wired into Context
+public class Composition {
+  enum Algo { SIMPLE, TEX, ARRAY }
+  public void repair(Algo algo) {
+    if (algo == Algo.SIMPLE) { /* greedy line break */ }
+    else if (algo == Algo.TEX) { /* Knuth-Plass DP */ }
+    else { /* fixed-interval break */ }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@FunctionalInterface
+public interface LineBreakStrategy {
+  int[] computeBreaks(List&lt;Component&gt; items, int lineWidth);
+}
+
+public final class Composition {
+  private LineBreakStrategy strategy;
+
+  public Composition(LineBreakStrategy strategy) {
+    this.strategy = Objects.requireNonNull(strategy);
+  }
+  public void setStrategy(LineBreakStrategy strategy) {
+    this.strategy = Objects.requireNonNull(strategy);
+  }
+  public int[] repair(List&lt;Component&gt; items, int lineWidth) {
+    return strategy.computeBreaks(items, lineWidth);
+  }
+}
+
+// Stateless strategies can be lambdas, method references, or shared Flyweights:
+var quick = new Composition((items, width) -&gt; greedyBreaks(items, width));
+list.sort(Comparator.comparingInt(Item::priority).reversed());</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Client awareness required:</strong> Clients must understand how strategies differ (e.g., latency vs. accuracy) in order to choose the right one—don't expose Strategy when variation isn't meaningful to callers.</li>
+            <li><strong>Interface communication overhead:</strong> A wide <code>Strategy</code> signature forces <code>Context</code> to prepare parameters that trivial strategies ignore.</li>
+            <li><strong>Object allocation overhead:</strong> Creating stateful strategy objects per call adds GC pressure; keep strategies stateless so they can be shared as <strong>Flyweights</strong> or static lambdas.</li>
+            <li><strong>Related Patterns:</strong> <strong>Flyweight</strong> (shared stateless strategies), <strong>Template Method</strong> (inheritance varying steps vs. Strategy's delegation of the whole algorithm), <strong>State</strong>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does GoF highlight "communication overhead between Strategy and Context" in <code>Compositor::Compose(natural[], stretch[], shrink[], ...)</code>, and what are the two ways to resolve it?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Because all <code>ConcreteStrategy</code> implementations share one interface, <code>Composition</code> passes arrays like <code>stretch[]</code> and <code>shrink[]</code> even to <code>SimpleCompositor</code> and <code>ArrayCompositor</code>, which ignore them. The two approaches are: (1) pass all data as parameters (maximizing decoupling at some parameter-prep cost) or (2) pass the <code>Context</code> reference itself so complex strategies pull only the fields they need (at the cost of exposing more of <code>Context</code>).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You have 4 discount calculation rules, each needing only <code>OrderTotal</code>. Should you create 4 <code>ConcreteStrategy</code> classes or use a Java <code>@FunctionalInterface</code> / <code>enum</code>?</summary>
+            <div class="qa-answer">
+              Prefer a <code>@FunctionalInterface</code> (like <code>UnaryOperator&lt;BigDecimal&gt;</code> or a domain interface) with lambdas/method references—or an <code>enum</code> implementing the Strategy interface when the set of policies is closed and needs serialization/lookup by name—avoiding unnecessary class boilerplate while keeping full GoF interchangeability.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When should you choose Strategy over Template Method for varying an algorithm?</summary>
+            <div class="qa-answer">
+              Choose <strong>Strategy</strong> when the <em>entire</em> algorithm needs to be swapped dynamically at runtime or reused across unrelated contexts via composition. Choose <strong>Template Method</strong> when the overall skeleton is invariant and subclasses only customize specific internal steps via inheritance.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-state.html">&larr; State</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-template-method.html">Next: Template Method &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

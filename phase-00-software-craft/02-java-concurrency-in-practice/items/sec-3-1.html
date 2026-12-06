@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3.1: Visibility — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../03-sharing-objects.html">Ch 3</a>
+        <span>/</span>
+        <strong>3.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=39" target="_blank" rel="noopener">Open PDF (p. 39)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-3-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Sharing Objects &middot; Concept 10 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-3-1" class="item-card">
+      <div class="item-header">
+        <h3>3.1: Visibility</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=39" target="_blank" rel="noopener">PDF p. 39</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>To extract maximum speed from modern CPUs, the Java Memory Model allows compilers and processors to cache variables in registers/CPU caches and reorder independent instructions—so long as single-threaded execution appears unchanged. Without synchronization, another thread may never see a write (stale data), may see writes out of program order (reordering), or may even read torn halves of a non-volatile 64-bit <code>long</code> or <code>double</code>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of threads without synchronization like two accountants working on private scratchpads before ever syncing with the shared ledger. In <code>NoVisibility</code>, the main thread scribbles <code>number = 42</code> and <code>ready = true</code> on its desk; the reader thread may stare at its own cached sticky note saying <code>ready = false</code> forever (especially when the <code>-server</code> JIT hoists the check out of a loop), or see the <code>ready = true</code> sticky note blow across the room before <code>number = 42</code> arrives and print <code>0</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Stale data &amp; reordering (<code>NoVisibility</code>, <code>MutableInteger</code>):</strong> Reading without synchronization (like <code>READ_UNCOMMITTED</code>, or worse—arbitrarily stale) can see stale values or reordered writes; both getters and setters must synchronize on the same lock (<code>SynchronizedInteger</code>).</li>
+            <li><strong>Out-of-thin-air 64-bit exception:</strong> JVM fetches/stores are atomic except for non-<code>volatile</code> 64-bit <code>long</code> and <code>double</code>, which the JVM may split into two 32-bit operations—allowing a reader to combine high 32 bits of one write with low 32 bits of another.</li>
+            <li><strong>Locking for visibility:</strong> When Thread A exits a <code>synchronized</code> block and Thread B subsequently enters a block guarded by the <em>same</em> lock, everything visible to A before releasing the lock becomes visible to B.</li>
+            <li><strong><code>volatile</code> variables:</strong> A weaker, non-blocking synchronization mechanism preventing register caching and reordering; writing a <code>volatile</code> has release semantics and reading has acquire semantics. Safe only when writes don't depend on current value (e.g., status flags like <code>volatile boolean asleep</code>), the variable participates in no multi-variable invariants, and no locking is otherwise needed.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class NoVisibility {
+    private static boolean ready; // unsynchronized!
+    private static int number;
+
+    private static class ReaderThread extends Thread {
+        public void run() {
+            while (!ready) // server JIT may hoist into infinite loop
+                Thread.yield();
+            System.out.println(number); // could even print 0!
+        }
+    }
+    public static void main(String[] args) {
+        new ReaderThread().start();
+        number = 42;
+        ready = true;
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// For general state: synchronize BOTH reads and writes on the same lock
+@ThreadSafe
+public class SynchronizedInteger {
+    @GuardedBy("this") private int value;
+    public synchronized int get() { return value; }
+    public synchronized void set(int value) { this.value = value; }
+}
+
+// For independent status/shutdown flags: use volatile
+volatile boolean asleep;
+while (!asleep)
+    countSomeSheep();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>volatile</code> avoids locking and blocking overhead, but guarantees <em>only visibility</em>—not atomicity for compound actions like <code>count++</code>.</li>
+            <li><strong>When NOT to use:</strong> Never use <code>volatile</code> for read-modify-write counters updated by multiple threads, or for variables constrained by invariants with other fields; never rely on <code>-client</code> JVM testing to hide missing <code>volatile</code> (always test with <code>-server</code>).</li>
+            <li><strong>How it breaks:</strong> Synchronizing only <code>set()</code> on <code>MutableInteger</code> while leaving <code>get()</code> unsynchronized still allows threads calling <code>get()</code> to observe stale values indefinitely.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the three criteria that must all hold before using a <code>volatile</code> variable instead of locking, and explain what two surprising outputs <code>NoVisibility</code> can produce.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>NoVisibility</code> can (1) loop forever if <code>ready</code> never becomes visible to <code>ReaderThread</code>, or (2) print <code>0</code> if the write to <code>ready</code> becomes visible before the write to <code>number</code> due to reordering. Three <code>volatile</code> criteria: (1) writes do not depend on the variable's current value (or only a single thread ever updates it); (2) the variable does not participate in invariants with other state variables; and (3) locking is not required for any other reason while accessing the variable.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A shared <code>private long latestTimestamp;</code> is written by Thread A and read without locking by Thread B, and you don't care if B sees a slightly stale timestamp. Is this safe?</summary>
+            <div class="qa-answer">
+              No! Because <code>long</code> and <code>double</code> are 64-bit, non-<code>volatile</code> unsynchronized access lacks out-of-thin-air safety: Thread B could read the high 32 bits of one timestamp combined with the low 32 bits of another, observing a completely bogus value. Declare it <code>volatile</code> or guard it with a lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Thread A writes several non-volatile fields <code>x = 1; y = 2;</code> and then writes <code>volatile boolean initialized = true;</code>. Thread B reads <code>initialized</code> and sees <code>true</code>, then reads <code>x</code> and <code>y</code>. What is guaranteed?</summary>
+            <div class="qa-answer">
+              Writing a <code>volatile</code> variable has memory semantics like exiting a synchronized block, and reading it has semantics like entering one: all variables visible to Thread A prior to writing <code>initialized</code> become visible to Thread B after B reads <code>initialized == true</code>. (However, JCIP warns not to overuse subtle piggybacking where locking would be clearer.)
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-2-5.html">&larr; Section 2.5</a>
+      <a class="btn" href="../03-sharing-objects.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="sec-3-2.html">Next: Section 3.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

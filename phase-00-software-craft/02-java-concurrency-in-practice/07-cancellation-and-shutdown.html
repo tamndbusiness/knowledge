@@ -17,403 +17,59 @@
         <strong>Ch 7 (Sections 7.1–7.4)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=101" target="_blank" rel="noopener">Open PDF (p. 101)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="jcip-ch07">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="02-java-concurrency-in-practice.pdf#page=101" target="_blank" rel="noopener">Open PDF (p. 101)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 7 · Sections 7.1–7.4</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 7 &middot; Sections 7.1–7.4</span>
       <h1>Cancellation and Shutdown</h1>
       <p>Stopping tasks and thread-owning services safely, quickly, and reliably through cooperative interruption, cancellation policies, poison pills, uncaught-exception defenses, and JVM shutdown hooks.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="sections">0 / 4 sections completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Section</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to section">
-        <a href="#sec-7-1">7.1 Task Cancellation</a>
-        <a href="#sec-7-2">7.2 Stopping a Thread-based Service</a>
-        <a href="#sec-7-3">7.3 Handling Abnormal Thread Termination</a>
-        <a href="#sec-7-4">7.4 JVM Shutdown</a>
-      </nav>
-    </div>
-
-    <!-- SECTION 7.1 -->
-    <article id="sec-7-1" class="item-card">
-      <div class="item-header">
-        <h3>7.1: Task Cancellation</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=101" target="_blank" rel="noopener">PDF p. 101</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Java provides no safe preemptive way to kill a thread (<code>Thread.stop</code> was deprecated because forcibly unwinding stacks leaves shared data structures corrupted). Yet custom <code>volatile boolean cancelled</code> flags (<code>BrokenPrimeProducer</code>, Listing 7.3) also fail whenever a task blocks inside <code>BlockingQueue.put()</code>, <code>sleep()</code>, or <code>wait()</code>—it never wakes up to poll the flag. Cooperative thread interruption solves both problems by integrating cancellation directly with blocking library methods while letting tasks clean up invariants at safe cancellation points.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of interruption as slipping an urgent "wrap it up and leave" memo onto a worker's desk rather than yanking the power cord out of the wall. If the worker is asleep at a blocking gate (<code>sleep</code>, <code>wait</code>, <code>queue.put</code>), the gatekeeper wakes them immediately with an <code>InterruptedException</code> (taking the memo off the desk as they wake). If the worker is busy computing, the sticky memo stays on the desk (<code>isInterrupted() == true</code>) until they check it. And because library code is just house-sitting a thread owned by a pool, it must never throw out the homeowner's mail—either propagate <code>InterruptedException</code> up the stack or put the memo back on the desk via <code>Thread.currentThread().interrupt()</code>.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Define a clear cancellation policy (<em>how</em> cancellation is requested, <em>when</em> the task checks, and <em>what</em> cleanup runs) and prefer standard interruption over custom boolean flags whenever blocking calls may occur.</li>
-            <li>Observe the interruption contract: <code>interrupt()</code> sets the target thread's interrupted status; blocking methods clear it and throw <code>InterruptedException</code>. Never swallow <code>InterruptedException</code> unless your code owns the thread's interruption policy—either propagate it or call <code>Thread.currentThread().interrupt()</code>.</li>
-            <li>For non-cancellable retry loops (Listing 7.7), save a local <code>boolean interrupted = false</code> flag and restore the interrupt in a <code>finally</code> block on exit (restoring too early causes immediate re-throw on the next blocking call).</li>
-            <li>Cancel submitted tasks via <code>Future.cancel(true)</code> (never interrupt an arbitrary borrowed thread directly, as in Listing 7.8). For non-interruptible blocking I/O (<code>java.io</code> socket streams), close the socket by overriding <code>Thread.interrupt()</code> (<code>ReaderThread</code>) or <code>Future.cancel()</code> via <code>ThreadPoolExecutor.newTaskFor</code> (<code>CancellingExecutor</code> / <code>SocketUsingTask</code>, Listing 7.12); for <code>InterruptibleChannel</code>, normal interruption closes the channel with <code>ClosedByInterruptException</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Custom flag hangs forever if queue.put() blocks!
-class BrokenPrimeProducer extends Thread {
-  private volatile boolean cancelled = false;
-  public void run() {
-    try {
-      BigInteger p = BigInteger.ONE;
-      while (!cancelled)
-        queue.put(p = p.nextProbablePrime());
-    } catch (InterruptedException consumed) { }
-  }
-  public void cancel() { cancelled = true; }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Interruption unblocks queue.put() AND lets loop poll status
-class PrimeProducer extends Thread {
-  public void run() {
-    try {
-      BigInteger p = BigInteger.ONE;
-      while (!Thread.currentThread().isInterrupted())
-        queue.put(p = p.nextProbablePrime());
-    } catch (InterruptedException consumed) {
-      /* Allow thread to exit cleanly */
-    }
-  }
-  public void cancel() { interrupt(); }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Cooperative interruption cannot terminate a task stuck waiting on an intrinsic <code>synchronized</code> monitor lock or spinning in non-polling native/CPU loops; use <code>Lock.lockInterruptibly()</code> or explicit polling where responsiveness is critical.</li>
-            <li><strong>When NOT to call <code>Thread.interrupted()</code> carelessly:</strong> Calling the static <code>Thread.interrupted()</code> <em>clears</em> the interrupted flag as a side effect—unless you immediately propagate or restore it, callers higher up lose the signal.</li>
-            <li><strong>How it breaks:</strong> Scheduling an interrupt against <code>Thread.currentThread()</code> from inside a borrowed caller thread (<code>timedRun</code>, Listing 7.8) can fire <em>after</em> <code>timedRun</code> returns, corrupting unrelated subsequent code on that thread. Always run timed tasks in an executor and call <code>task.cancel(true)</code> inside <code>finally</code> (Listing 7.10).</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a non-cancellable <code>getNextTask(BlockingQueue&lt;Task&gt; queue)</code> method that retries <code>queue.take()</code> if interrupted while still preserving the thread's interrupted status for the caller when it returns.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public Task getNextTask(BlockingQueue&lt;Task&gt; queue) {
-  boolean interrupted = false;
-  try {
-    while (true) {
-      try {
-        return queue.take();
-      } catch (InterruptedException e) {
-        interrupted = true; // retry without setting status yet
-      }
-    }
-  } finally {
-    if (interrupted)
-      Thread.currentThread().interrupt();
-  }
-}</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A developer cancels a task reading from a legacy <code>Socket.getInputStream().read(buf)</code> by calling <code>future.cancel(true)</code> on a standard <code>ThreadPoolExecutor</code>. Why does the worker thread stay blocked indefinitely?</summary>
-            <div class="qa-answer">
-              Synchronous <code>java.io</code> <code>InputStream.read</code> and <code>OutputStream.write</code> do not respond to thread interruption. To cancel them cleanly through <code>Future.cancel(true)</code>, override <code>newTaskFor</code> in a custom <code>ThreadPoolExecutor</code> (<code>CancellingExecutor</code>) so <code>Future.cancel</code> closes the underlying <code>Socket</code> before calling <code>super.cancel</code>, forcing <code>read</code> to throw <code>SocketException</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Why does <code>Future.cancel(false)</code> exist alongside <code>Future.cancel(true)</code>, and when is each appropriate?</summary>
-            <div class="qa-answer">
-              <code>cancel(false)</code> means "do not start this task if it is still queued, but let it finish if already running"—appropriate for tasks not written to handle interruption. <code>cancel(true)</code> interrupts the running worker thread too, which is safe in standard <code>Executor</code> pools because pool workers define cancellation as their interruption policy.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 7.2 -->
-    <article id="sec-7-2" class="item-card">
-      <div class="item-header">
-        <h3>7.2: Stopping a Thread-based Service</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=109" target="_blank" rel="noopener">PDF p. 109</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Services that own threads (like a logging service or thread pool) outlive the method that creates them; if they are not shut down cleanly, non-daemon worker threads prevent JVM exit, while abruptly interrupting the consumer thread drops queued work and leaves producers permanently blocked on a full <code>BlockingQueue</code>. Meanwhile, a naive <code>if (!shutdownRequested) queue.put(msg)</code> check-then-act races with shutdown and can still wedge producers.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Thread ownership is like a chain of command: the general (application) orders the captain (service) to stand down, and only the captain tells the soldiers (worker threads) to pack up. For a producer-consumer conveyor belt, simply locking the warehouse door leaves forklifts stuck holding pallets unless you either (a) stamp atomic reservation tickets as items enter so the loader finishes every reserved ticket before leaving (<code>LogService</code>), or (b) drop a bright red "END OF SHIFT" box (a poison pill) onto the FIFO belt after the last real item.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Expose explicit lifecycle methods (<code>start</code>, <code>stop</code>, <code>awaitTermination</code>) whenever a thread-owning service outlives its creator; never interrupt worker threads owned by another service directly.</li>
-            <li>For custom producer-consumer shutdown without losing queued work (<code>LogService</code>, Listing 7.15), synchronize only the check-and-increment of <code>isShutdown</code> and <code>reservations</code> (never hold the lock across blocking <code>queue.put</code>), and have the consumer exit only when <code>isShutdown &amp;&amp; reservations == 0</code>; or better yet, delegate to a single-threaded <code>ExecutorService</code> (Listing 7.16).</li>
-            <li>When producer/consumer counts are known and the queue is unbounded, use a <strong>poison pill</strong> sentinel (<code>IndexingService</code>, Listings 7.17–7.19): producers put <code>POISON</code> in a <code>finally</code> block (retrying on interrupt) and consumers stop upon taking it.</li>
-            <li>For batch work inside a single method (<code>checkMail</code>, Listing 7.20), create a private local <code>ExecutorService</code> and pair <code>exec.shutdown()</code> with <code>exec.awaitTermination(timeout, unit)</code> in <code>finally</code>; to identify in-progress tasks interrupted by <code>shutdownNow()</code>, wrap execution with <code>TrackingExecutor</code> (Listing 7.21), checking <code>isShutdown() &amp;&amp; Thread.currentThread().isInterrupted()</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Check-then-act race: producer sees !shutdownRequested,
-// pauses, consumer shuts down, producer blocks forever in put()
-public void log(String msg) throws InterruptedException {
-  if (!shutdownRequested)
-    queue.put(msg);
-  else
-    throw new IllegalStateException("logger is shut down");
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Atomic reservation without holding lock during blocking put()
-public void log(String msg) throws InterruptedException {
-  synchronized (this) {
-    if (isShutdown) throw new IllegalStateException("shut down");
-    ++reservations;
-  }
-  queue.put(msg); // consumer drains until reservations == 0
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>shutdown()</code> is safer (drains all queued tasks) but slower; <code>shutdownNow()</code> is faster but returns only unstarted tasks—it cannot tell you which already-started tasks did not finish unless you instrument them with <code>TrackingExecutor</code> or task checkpointing.</li>
-            <li><strong>When NOT to use poison pills:</strong> On bounded queues (a producer might block trying to insert the pill after cancellation, or deadlock if consumers already exited) or when producer/consumer counts are dynamic and unbounded.</li>
-            <li><strong>How it breaks:</strong> <code>TrackingExecutor</code> has an unavoidable false-positive race: if <code>shutdownNow()</code> fires right after a task's last instruction finishes but before the pool marks it complete, <code>getCancelledTasks()</code> reports an already-completed task as cancelled—tasks must therefore be idempotent (like web crawling) or callers must tolerate duplicates.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>How do you generalize the poison-pill shutdown pattern from 1 producer and 1 consumer to <em>P</em> producers and <em>C</em> consumers, and why does <code>checkMail</code> (Listing 7.20) use an <code>AtomicBoolean</code> instead of a <code>volatile boolean</code> local variable?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Each of the <em>P</em> producers puts <em>C</em> poison pills (or each producer puts 1 pill and consumers stop after receiving <em>P</em> pills, when there is 1 consumer; with multiple consumers, each producer enqueues <em>C</em> pills, though large <em>P &times; C</em> becomes unwieldy). <code>checkMail</code> uses <code>final AtomicBoolean hasNewMail</code> because an anonymous inner <code>Runnable</code> can capture only <code>final</code> (or effectively final) local variables—a primitive <code>volatile boolean</code> local cannot be reassigned from inside <code>run()</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You shut down a bounded-queue producer-consumer service with <code>IndexingService</code>'s poison pill, and when the producer is interrupted in <code>finally</code> it tries <code>queue.put(POISON)</code>—and hangs forever. Why?</summary>
-            <div class="qa-answer">
-              Because the queue is bounded and full! Poison pills work reliably only with unbounded queues (or if consumers are guaranteed never to exit before draining). If the queue is full and consumers exited early on interrupt, <code>queue.put(POISON)</code> blocks indefinitely.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You build <code>TrackingExecutor</code> to record unfinished tasks after <code>shutdownNow()</code>, but one task swallows <code>InterruptedException</code> without calling <code>Thread.currentThread().interrupt()</code> before returning. What breaks?</summary>
-            <div class="qa-answer">
-              In <code>TrackingExecutor</code>'s <code>finally</code> block, <code>isShutdown() &amp;&amp; Thread.currentThread().isInterrupted()</code> evaluates to <code>false</code>, so the cancelled task is silently omitted from <code>getCancelledTasks()</code> and lost across restarts.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 7.3 -->
-    <article id="sec-7-3" class="item-card">
-      <div class="item-header">
-        <h3>7.3: Handling Abnormal Thread Termination</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=116" target="_blank" rel="noopener">PDF p. 116</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>In a single-threaded console app, an uncaught <code>RuntimeException</code> crashes the process and prints an obvious stack trace. In a concurrent application, a worker thread, GUI event-dispatch thread, or <code>Timer</code> thread can die silently—leaving the rest of the process running in a degraded or frozen state ("thread leakage") while nobody watches <code>System.err</code>.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A thread pool worker is like a stunt driver running tracks built by strangers (<code>Runnable</code>s): you must install a roll cage (<code>try-catch</code> / <code>try-finally</code> around task execution) so a blown tire in one stunt doesn't kill the driver or take the whole track offline, <em>plus</em> a black-box recorder (<code>UncaughtExceptionHandler</code>) so if a crash still happens, the control tower logs exactly which thread died and why.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>In task-processing frameworks (worker threads, event loops, plugin runners), wrap arbitrary <code>Runnable</code> invocations in a <code>try-catch</code> or <code>try-finally</code> block (Listing 7.23) so the framework is notified via <code>threadExited(this, thrown)</code> and can replace the thread if the pool is not shutting down.</li>
-            <li>Attach a <code>Thread.UncaughtExceptionHandler</code> (such as <code>UEHLogger</code>, Listing 7.25) to all threads—via a custom <code>ThreadFactory</code> for thread pools or <code>Thread.setDefaultUncaughtExceptionHandler</code>—so uncaught exceptions reach your structured logger rather than vanishing on <code>System.err</code>.</li>
-            <li>Know the <code>execute</code> vs. <code>submit</code> distinction: exceptions thrown by tasks submitted with <code>execute()</code> reach the thread's <code>UncaughtExceptionHandler</code>; exceptions thrown by tasks submitted with <code>submit()</code> are captured as part of the task's result and rethrown wrapped in <code>ExecutionException</code> when calling <code>Future.get()</code> (or inspected via <code>ThreadPoolExecutor.afterExecute</code>).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Bare worker loop with no try-finally or UEH:
-// one RuntimeException leaks the thread silently
-public void run() {
-  while (!isInterrupted()) {
-    getTaskFromWorkQueue().run();
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Defense-in-depth: try-finally notification + UEHLogger
-public void run() {
-  Throwable thrown = null;
-  try {
-    while (!isInterrupted())
-      runTask(getTaskFromWorkQueue());
-  } catch (Throwable e) {
-    thrown = e;
-  } finally {
-    threadExited(this, thrown); // replace worker if needed
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Catching <code>RuntimeException</code> around untrusted tasks keeps a pool or event thread alive, though critics note an unchecked bug could leave application-wide state corrupted; in practice, crashing the whole server on a single bad request is rarely acceptable.</li>
-            <li><strong>When NOT to rely on <code>UncaughtExceptionHandler</code> alone:</strong> When tasks are submitted via <code>executor.submit(...)</code>—their exceptions are swallowed into the <code>Future</code> and <em>never</em> invoke <code>UncaughtExceptionHandler</code>. If you fire-and-forget a <code>submit()</code> without calling <code>Future.get()</code> or overriding <code>afterExecute()</code>, failures disappear completely.</li>
-            <li><strong>How it breaks:</strong> Only the thread's owner should modify its <code>UncaughtExceptionHandler</code> (via <code>ThreadFactory</code>); mutating a borrowed pool thread's handler inside a task breaks pool invariants. Also note JVM handler lookup order: per-thread handler &rarr; <code>ThreadGroup</code> hierarchy &rarr; default uncaught exception handler.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A developer configures a custom <code>ThreadFactory</code> with <code>UEHLogger</code> on a <code>ThreadPoolExecutor</code>, calls <code>exec.submit(badRunnable)</code>, and never calls <code>get()</code> on the returned <code>Future</code>. When <code>badRunnable</code> throws <code>NullPointerException</code>, why is nothing logged?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Tasks submitted with <code>submit()</code> are wrapped in a <code>FutureTask</code>, which treats any thrown exception (checked or unchecked) as part of the task's return status and stores it to be rethrown as <code>ExecutionException</code> by <code>Future.get()</code>. Because <code>FutureTask.run()</code> catches the exception internally, it never propagates out to the worker thread's <code>UncaughtExceptionHandler</code>. Use <code>execute()</code>, check <code>Future.get()</code>, or override <code>ThreadPoolExecutor.afterExecute()</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You set both <code>Thread.setDefaultUncaughtExceptionHandler(h1)</code> and a <code>ThreadGroup</code> handler <code>h2</code>, with no per-thread handler on thread <code>T</code>. Which handler runs when <code>T</code> throws an uncaught <code>RuntimeException</code>?</summary>
-            <div class="qa-answer">
-              The <code>ThreadGroup</code> chain runs (<code>h2</code>), and the default <code>ThreadGroup</code> implementation delegates up to the top-level group, which delegates to the default system handler (<code>h1</code>) only if no <code>ThreadGroup</code> handled it. Only <em>one</em> handler is invoked (per-thread handler takes highest priority, then <code>ThreadGroup</code>, then default handler).
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Losing 1 worker out of a 50-thread pool is barely noticeable, whereas losing the Swing EDT or a <code>Timer</code> thread is fatal. Why?</summary>
-            <div class="qa-answer">
-              In a 50-thread pool, throughput drops slightly (or the pool's <code>try-finally</code> replaces the thread). In a single-threaded subsystem without automatic thread replacement (like <code>Timer</code>), losing the lone thread permanently halts all event/task processing.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 7.4 -->
-    <article id="sec-7-4" class="item-card">
-      <div class="item-header">
-        <h3>7.4: JVM Shutdown</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=118" target="_blank" rel="noopener">PDF p. 118</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>When a process exits (last non-daemon thread finishes, <code>System.exit</code>, or <code>SIGINT</code>/Ctrl-C), open files, logs, or temp resources may still need cleanup—yet background housekeeping threads must not keep the JVM alive forever. The JVM distinguishes orderly vs. abrupt shutdown, provides shutdown hooks for cleanup, and differentiates normal threads from daemon threads.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a museum closing for the night: <strong>normal threads</strong> are paying visitors (the security guard won't lock the doors while any visitor is inside), while <strong>daemon threads</strong> are automated sprinklers/janitors (once all visitors leave, the building locks up and cuts their power mid-sweep without waiting for them to finish). <strong>Shutdown hooks</strong> are the closing-time checklist triggered as the doors lock—and if you give five guards five independent checklists to run concurrently, one guard might turn off the lights (close the logger) while another is still reading theirs.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Orderly shutdown starts when the last non-daemon thread exits, <code>System.exit</code> is called, or <code>SIGINT</code> arrives; the JVM launches all registered <code>Runtime.addShutdownHook(Thread)</code> threads concurrently, waits for them to finish, and halts (abandoning any still-running application threads).</li>
-            <li>Keep shutdown hooks thread-safe, deadlock-free, defensive about application state, and fast; prefer registering a <strong>single</strong> shutdown hook that invokes service shutdown actions sequentially in dependency order so hooks don't race or tear down shared services (like logging) under each other.</li>
-            <li>Use <strong>daemon threads</strong> sparingly—only for pure in-memory housekeeping (e.g., evicting expired cache entries) that can be abandoned abruptly with no <code>finally</code> blocks executed or stacks unwound; never use daemon threads for I/O.</li>
-            <li>Avoid object <code>finalize()</code> methods completely; use <code>finally</code> blocks and explicit <code>close()</code> methods instead.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Multiple independent hooks race on shared services;
-// daemon threads doing I/O get cut off mid-flush!
-Runtime.getRuntime().addShutdownHook(new Thread(cache::flushToDisk));
-Runtime.getRuntime().addShutdownHook(new Thread(logService::close));
-Thread t = new Thread(diskWriter);
-t.setDaemon(true); // dangerous for I/O!
-t.start();</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Single ordered shutdown hook + explicit lifecycle methods
-Runtime.getRuntime().addShutdownHook(new Thread(() -&gt; {
-  try {
-    webServer.stop();
-    cache.flushToDisk();
-    logService.stop(); // closed last so others can log
-  } catch (InterruptedException e) {
-    Thread.currentThread().interrupt();
-  }
-}));</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Blocking inside a shutdown hook delays process exit; a deadlocked or infinite-looping shutdown hook hangs orderly JVM shutdown permanently, forcing an abrupt <code>SIGKILL</code> / <code>Runtime.halt</code> (which skips all hooks).</li>
-            <li><strong>When NOT to use daemon threads:</strong> Any task performing file/socket/database I/O or holding resources requiring cleanup—when the last normal thread exits, daemon threads vanish mid-execution without running <code>finally</code> blocks.</li>
-            <li><strong>How it breaks:</strong> Threads inherit daemon status from their creator thread; spawning a pool from a daemon thread accidentally turns all pool workers into daemon threads. Also, finalizers offer zero guarantees on <em>when</em> or <em>if</em> they run, add significant GC/allocation overhead, and run on JVM-managed threads requiring synchronization.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does Brian Goetz recommend registering <em>one</em> shutdown hook that shuts down services sequentially rather than one shutdown hook per service (as in Listing 7.26), and what happens to a daemon thread's <code>finally</code> blocks when the JVM halts?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Because the JVM starts all registered shutdown hooks <em>concurrently</em> in no guaranteed order, separate hooks can deadlock or cause one service (like <code>LogService</code>) to close before another hook finishes using it. A single hook executing shutdown steps sequentially in dependency order eliminates inter-hook races. For daemon threads, when the JVM halts after the last non-daemon thread exits, daemon threads are abandoned immediately: stacks are not unwound and <code>finally</code> blocks do <strong>not</strong> execute.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A background thread created from a daemon timer creates a new <code>Executors.newFixedThreadPool(4)</code> using the default <code>ThreadFactory</code>, and tasks write audit records to disk. Why are audit records occasionally truncated on exit?</summary>
-            <div class="qa-answer">
-              A newly created thread inherits the daemon status of the thread that created it (unless the factory explicitly calls <code>setDaemon(false)</code>). Because the pool was initialized on a daemon thread, its workers became daemon threads and are abruptly abandoned mid-I/O when normal threads exit.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You register a shutdown hook that logs to a <code>LogService</code>, and <code>LogService</code> itself registered a separate shutdown hook calling <code>exec.shutdown()</code>. During <code>SIGTERM</code>, your hook throws <code>RejectedExecutionException</code> or drops logs. Why?</summary>
-            <div class="qa-answer">
-              Both shutdown hooks run concurrently with undefined ordering. <code>LogService</code>'s hook closed the logger before your hook finished writing. Never let shutdown hooks depend on services that could be shut down concurrently by other hooks; sequence all shutdowns from a single coordinating hook.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Sections in Ch 7 (4 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-7-1">
+          <span class="hub-num">7.1</span>
+          <a href="items/sec-7-1.html">Task Cancellation</a>
+          <span class="hub-meta">PDF p. 101</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-7-2">
+          <span class="hub-num">7.2</span>
+          <a href="items/sec-7-2.html">Stopping a Thread-based Service</a>
+          <span class="hub-meta">PDF p. 109</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-7-3">
+          <span class="hub-num">7.3</span>
+          <a href="items/sec-7-3.html">Handling Abnormal Thread Termination</a>
+          <span class="hub-meta">PDF p. 116</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-7-4">
+          <span class="hub-num">7.4</span>
+          <a href="items/sec-7-4.html">JVM Shutdown</a>
+          <span class="hub-meta">PDF p. 118</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
-      <a class="btn" href="06-task-execution.html">&larr; Ch 6 (Task Execution)</a>
-      <a class="btn btn-primary" href="08-applying-thread-pools.html">Next: Ch 8 (Applying Thread Pools) &rarr;</a>
+      <a class="btn" href="06-task-execution.html">&larr; Ch 6</a>
+      <a class="btn" href="index.html">JCIP Hub</a>
+      <a class="btn btn-primary" href="items/sec-7-1.html">Start Section 7.1 &rarr;</a>
+      <a class="btn" href="08-applying-thread-pools.html">Next: Ch 8 &rarr;</a>
     </div>
   </main>
 

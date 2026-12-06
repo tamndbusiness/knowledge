@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4.4: Adding Functionality to Existing Thread-safe Classes — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../04-composing-objects.html">Ch 4</a>
+        <span>/</span>
+        <strong>4.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=63" target="_blank" rel="noopener">Open PDF (p. 63)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-4-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Composing Objects &middot; Concept 18 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-4-4" class="item-card">
+      <div class="item-header">
+        <h3>4.4: Adding Functionality to Existing Thread-safe Classes</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=63" target="_blank" rel="noopener">PDF p. 63</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Existing thread-safe classes often support almost every operation you need, minus one compound action like <code>putIfAbsent</code>. Naively wrapping calls in a helper method that synchronizes on the <em>helper</em> (<code>ListHelper</code>) synchronizes on the wrong lock and silently races against direct callers. We need strategies that respect—or cleanly encapsulate—the underlying locking policy.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine trying to add an atomic "check-and-put" rule to someone else's bank vault. Synchronizing on your own helper object (<code>ListHelper</code>) is like putting a padlock on your <em>clipboard</em> outside the bank: other customers still walk straight into the bank vault with the bank's own key! You must either (1) ask the bank to build the feature inside (modify source), (2) build an annex using the bank's exact documented key (subclassing or client-side locking), or (3) lock the whole original vault inside your own private outer vault (<strong>composition</strong> in <code>ImprovedList</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Modify the original class (best if you own it):</strong> Keeps the entire synchronization policy in one source file.</li>
+            <li><strong>Extend the class (<code>BetterVector</code>):</strong> Subclass and add a <code>synchronized</code> method using the same intrinsic lock—works only if the base class commits to its locking strategy and exposes enough state.</li>
+            <li><strong>Client-side locking (<code>ListHelper</code> fixed):</strong> Synchronize explicitly on the wrapped collection object itself (<code>synchronized (list)</code>), <em>never</em> on the helper's <code>this</code>—requires the target class (like <code>Vector</code> or <code>Collections.synchronizedList</code>) to document and commit to its lock.</li>
+            <li><strong>Composition (<code>ImprovedList</code>, least fragile):</strong> Wrap the underlying <code>List</code> privately, synchronize all <code>List</code> methods and <code>putIfAbsent</code> on <code>ImprovedList</code>'s own intrinsic lock, and ensure clients never access the wrapped list directly after passing it in.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class ListHelper&lt;E&gt; {
+    public List&lt;E&gt; list = Collections.synchronizedList(new ArrayList&lt;&gt;());
+
+    // WRONG LOCK: synchronizes on ListHelper, not 'list'!
+    public synchronized boolean putIfAbsent(E x) {
+        boolean absent = !list.contains(x);
+        if (absent) list.add(x);
+        return absent;
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Least fragile: Composition via Java Monitor Pattern (Listing 4.16)
+@ThreadSafe
+public class ImprovedList&lt;T&gt; implements List&lt;T&gt; {
+    private final List&lt;T&gt; list;
+
+    public ImprovedList(List&lt;T&gt; list) { this.list = list; }
+
+    public synchronized boolean putIfAbsent(T x) {
+        boolean absent = !list.contains(x);
+        if (absent)
+            list.add(x);
+        return absent;
+    }
+
+    public synchronized void clear() { list.clear(); }
+    // ... similarly delegate all other List methods
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Composition (<code>ImprovedList</code>) adds a thin uncontended synchronization layer when wrapping an already-synchronized list (negligible cost, Chapter 11), and completely insulates you if the wrapped list changes its locking strategy.</li>
+            <li><strong>When NOT to use:</strong> Do not use subclassing or client-side locking on classes whose specification does not commit to a public locking protocol (e.g., <code>ConcurrentHashMap</code> cannot be client-side locked).</li>
+            <li><strong>How it breaks:</strong> Extension distributes locking across separate files (silently breaking if the superclass switches locks); client-side locking violates encapsulation even worse by spreading locking into unrelated classes; composition breaks only if callers keep and use a reference to the unwrapped inner list.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, rank the four approaches for adding an atomic compound operation to an existing thread-safe class, and explain the exact bug in the broken <code>ListHelper</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Four approaches: (1) modify the original class directly (safest when source is owned); (2) composition (<code>ImprovedList</code>—least fragile when you can't modify the original); (3) subclassing/extension (<code>BetterVector</code>—fragile if base locking changes); (4) client-side locking (<code>synchronized (list)</code>—most fragile, violates encapsulation of synchronization policy). Broken <code>ListHelper</code> makes <code>putIfAbsent</code> <code>synchronized</code> on the <code>ListHelper</code> instance instead of on <code>list</code>, giving only the illusion of synchronization while other threads call <code>list</code> methods using <code>list</code>'s lock.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why does <code>ImprovedList</code> remain thread-safe even if you pass a plain, non-thread-safe <code>new ArrayList&lt;&gt;()</code> into its constructor (assuming the caller drops its reference to the <code>ArrayList</code>)?</summary>
+            <div class="qa-answer">
+              Because <code>ImprovedList</code> applies the Java monitor pattern: it confines the underlying <code>List</code> and guards <em>all</em> delegated methods as well as <code>putIfAbsent</code> with <code>ImprovedList</code>'s own intrinsic lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Suppose a third-party class documents that its intrinsic lock guards all state, so you subclass it like <code>BetterVector</code>. In version 2.0, the vendor switches internally to a private lock object. What happens to your subclass?</summary>
+            <div class="qa-answer">
+              Your subclass compiles and runs without warnings, yet <strong>silently loses thread safety</strong> because your subclass methods lock <code>this</code> while the base class now locks its private object.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-4-3.html">&larr; Section 4.3</a>
+      <a class="btn" href="../04-composing-objects.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="sec-4-5.html">Next: Section 4.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

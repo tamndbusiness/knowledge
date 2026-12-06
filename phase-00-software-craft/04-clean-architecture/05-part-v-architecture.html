@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Part V: Architecture — Clean Architecture</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Clean Architecture</a>
+        <span>/</span>
+        <strong>Part V (Ch 15–29)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn btn-primary" href="04-clean-architecture.pdf#page=146" target="_blank" rel="noopener">Open PDF (p. 146)</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Part V &middot; Chapters 15–29</span>
+      <h1>Architecture</h1>
+      <p>Drawing boundaries, Dependency Rule, Clean Architecture, Humble Objects, Services, and HAL.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="chapters">0 / 15 chapters completed (0%)</div>
+      </div>
+    </section>
+
+    <section class="section-card">
+      <h2>Chapters in Part V (15 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="ca-ch15">
+          <span class="hub-num">Ch 15</span>
+          <a href="items/ch-15.html">What Is Architecture?</a>
+          <span class="hub-meta">PDF p. 147</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch16">
+          <span class="hub-num">Ch 16</span>
+          <a href="items/ch-16.html">Independence</a>
+          <span class="hub-meta">PDF p. 158</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch17">
+          <span class="hub-num">Ch 17</span>
+          <a href="items/ch-17.html">Boundaries: Drawing Lines</a>
+          <span class="hub-meta">PDF p. 168</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch18">
+          <span class="hub-num">Ch 18</span>
+          <a href="items/ch-18.html">Boundary Anatomy</a>
+          <span class="hub-meta">PDF p. 181</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch19">
+          <span class="hub-num">Ch 19</span>
+          <a href="items/ch-19.html">Policy and Level</a>
+          <span class="hub-meta">PDF p. 188</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch20">
+          <span class="hub-num">Ch 20</span>
+          <a href="items/ch-20.html">Business Rules</a>
+          <span class="hub-meta">PDF p. 193</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch21">
+          <span class="hub-num">Ch 21</span>
+          <a href="items/ch-21.html">Screaming Architecture</a>
+          <span class="hub-meta">PDF p. 199</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch22">
+          <span class="hub-num">Ch 22</span>
+          <a href="items/ch-22.html">The Clean Architecture</a>
+          <span class="hub-meta">PDF p. 203</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch23">
+          <span class="hub-num">Ch 23</span>
+          <a href="items/ch-23.html">Presenters and Humble Objects</a>
+          <span class="hub-meta">PDF p. 210</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch24">
+          <span class="hub-num">Ch 24</span>
+          <a href="items/ch-24.html">Partial Boundaries</a>
+          <span class="hub-meta">PDF p. 215</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch25">
+          <span class="hub-num">Ch 25</span>
+          <a href="items/ch-25.html">Layers and Boundaries</a>
+          <span class="hub-meta">PDF p. 219</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch26">
+          <span class="hub-num">Ch 26</span>
+          <a href="items/ch-26.html">The Main Component</a>
+          <span class="hub-meta">PDF p. 228</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch27">
+          <span class="hub-num">Ch 27</span>
+          <a href="items/ch-27.html">Services: Great and Small</a>
+          <span class="hub-meta">PDF p. 233</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch28">
+          <span class="hub-num">Ch 28</span>
+          <a href="items/ch-28.html">The Test Boundary</a>
+          <span class="hub-meta">PDF p. 243</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ca-ch29">
+          <span class="hub-num">Ch 29</span>
+          <a href="items/ch-29.html">Clean Embedded Architecture</a>
+          <span class="hub-meta">PDF p. 247</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="04-part-iv-component-principles.html">&larr; Part IV</a>
+      <a class="btn" href="index.html">Clean Architecture Hub</a>
+      <a class="btn btn-primary" href="items/ch-15.html">Start Ch 15 &rarr;</a>
+      <a class="btn" href="06-part-vi-details.html">Next: Part VI &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

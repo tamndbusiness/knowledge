@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5.4: Blocking and Interruptible Methods — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../05-building-blocks.html">Ch 5</a>
+        <span>/</span>
+        <strong>5.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=75" target="_blank" rel="noopener">Open PDF (p. 75)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-5-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Building Blocks &middot; Concept 23 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-5-4" class="item-card">
+      <div class="item-header">
+        <h3>5.4: Blocking and Interruptible Methods</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=75" target="_blank" rel="noopener">PDF p. 75</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Blocking methods like <code>Thread.sleep</code> and <code>BlockingQueue.take</code> suspend a thread (<code>BLOCKED</code>, <code>WAITING</code>, or <code>TIMED_WAITING</code>) waiting for an external event beyond its control. Without a cooperative cancellation signal, a blocked thread could hang forever during shutdown. Java uses <code>Thread.interrupt()</code> and checked <code>InterruptedException</code> so blocking operations can unwind cleanly and early.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Interruption is a polite tap on the shoulder, not a trapdoor: Thread A cannot force Thread B to drop everything mid-instruction—it sets Thread B's "interrupted" flag. If Thread B is sleeping or waiting at a blocking gate, it wakes up immediately, clears the flag, and throws <code>InterruptedException</code>. Catching and ignoring that exception is like muting a fire alarm and never telling the floor manager upstairs—nobody higher up the call stack ever knows the building is being evacuated!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Cooperative interruption status:</strong> Every <code>Thread</code> has a boolean interrupted flag; calling <code>thread.interrupt()</code> requests cancellation at a convenient stopping point.</li>
+            <li><strong><code>InterruptedException</code> contract:</strong> Methods declaring <code>throws InterruptedException</code> signal that they block and will attempt to stop blocking early if interrupted.</li>
+            <li><strong>Policy 1 — Propagate:</strong> Let <code>InterruptedException</code> propagate to the caller (either don't catch it, or catch, do brief cleanup, and rethrow).</li>
+            <li><strong>Policy 2 — Restore the interrupt (<code>TaskRunnable</code>):</strong> When an interface (like <code>Runnable.run()</code>) forbids throwing checked <code>InterruptedException</code>, catch it and immediately call <code>Thread.currentThread().interrupt()</code> so callers higher up the stack can observe the interruption.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Swallowing InterruptedException erases the cancellation signal!
+public void run() {
+    try {
+        processTask(queue.take());
+    } catch (InterruptedException e) {
+        // DO NOTHING: higher-level code never knows thread was interrupted!
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Listing 5.10: Restore interrupted status when unable to propagate
+public class TaskRunnable implements Runnable {
+    BlockingQueue&lt;Task&gt; queue;
+
+    public void run() {
+        try {
+            processTask(queue.take());
+        } catch (InterruptedException e) {
+            // restore interrupted status so callers/executors see it
+            Thread.currentThread().interrupt();
+        }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Propagating <code>InterruptedException</code> forces callers to handle cancellation explicitly, whereas swallowing it looks convenient in IDEs but breaks shutdown and task cancellation.</li>
+            <li><strong>When NOT to use:</strong> The <em>only</em> time swallowing an interrupt is acceptable is when you are directly subclassing <code>Thread</code> and therefore control all code higher up on its call stack.</li>
+            <li><strong>How it breaks:</strong> Catching <code>InterruptedException</code> without rethrowing or calling <code>Thread.currentThread().interrupt()</code> destroys evidence of the interrupt, causing loops and worker pools to ignore shutdown requests.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, state the two valid ways library/task code should handle <code>InterruptedException</code>, and identify the one exception where swallowing it is permissible.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Two valid choices: (1) <strong>Propagate</strong> the <code>InterruptedException</code> to your caller (directly or after brief cleanup); or (2) <strong>Restore the interrupt</strong> by catching <code>InterruptedException</code> and calling <code>Thread.currentThread().interrupt()</code> when the method signature (e.g., <code>Runnable.run()</code>) cannot throw it. Only code extending <code>Thread</code> itself—which owns the top of the call stack—may swallow an interrupt.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What happens to a thread's boolean interrupted status when <code>queue.take()</code> wakes up and throws <code>InterruptedException</code>?</summary>
+            <div class="qa-answer">
+              Throwing <code>InterruptedException</code> <strong>clears</strong> the thread's interrupted status flag—which is exactly why catching it without calling <code>Thread.currentThread().interrupt()</code> loses the interrupt unless you restore it!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: What distinguishes a <em>blocking</em> operation from a slow CPU-bound loop?</summary>
+            <div class="qa-answer">
+              A blocked thread is suspended by the OS/JVM (in <code>BLOCKED</code>, <code>WAITING</code>, or <code>TIMED_WAITING</code>) waiting for an external event beyond its control (I/O completion, lock release, timer, or another thread's computation) before returning to <code>RUNNABLE</code>, whereas a slow CPU loop remains <code>RUNNABLE</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-5-3.html">&larr; Section 5.3</a>
+      <a class="btn" href="../05-building-blocks.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="sec-5-5.html">Next: Section 5.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

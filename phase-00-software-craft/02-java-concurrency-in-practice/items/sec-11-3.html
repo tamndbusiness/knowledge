@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>11.3: Costs Introduced by Threads — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../11-performance-and-scalability.html">Ch 11</a>
+        <span>/</span>
+        <strong>11.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=158" target="_blank" rel="noopener">Open PDF (p. 158)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-11-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Performance and Scalability &middot; Concept 48 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-11-3" class="item-card">
+      <div class="item-header"><h3>11.3: Costs Introduced by Threads</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=158" target="_blank" rel="noopener">PDF p. 158</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Parallelism only wins when its throughput gains outweigh three hardware/OS taxes imposed by multithreading: (1) <em>context switching</em> when runnable threads exceed CPUs or block, (2) <em>memory synchronization</em> via memory barriers and shared bus traffic, and (3) <em>blocking</em> that suspends threads into the OS kernel.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Context switching is like swapping chefs at a single prep station: you don't just pay the seconds spent walking in and out—the incoming chef arrives to a cold stove with someone else's ingredients out (CPU cache misses) and wastes time warming up again. Memory barriers are like stopping all assistants from rearranging dishes until the whiteboard checklist is flushed. Uncontended locks are a quick sticky-note check; contended locks force the chef to go wait in the breakroom until the manager wakes them up.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Context switching (~5,000–10,000 clock cycles / several microseconds):</strong> Preempting or blocking a thread incurs OS/JVM scheduler overhead plus cold-cache misses when the new thread resumes. Monitor kernel time with <code>vmstat</code> (Unix) or <code>perfmon</code> (Windows); kernel usage over 10% signals heavy scheduling from I/O or lock contention.</li>
+            <li><strong>Memory synchronization:</strong> <code>synchronized</code> and <code>volatile</code> emit memory barriers that flush/invalidate caches and write buffers and restrict compiler reordering, plus generate traffic on the shared memory bus.</li>
+            <li><strong>Uncontended vs. contended locks:</strong> Fast-path uncontended synchronization costs only ~20–250 cycles inside the JVM, and modern JITs use <em>escape analysis</em> + <em>lock elision</em> (removing locks on thread-confined objects like <code>stooges</code> in <code>getStoogeNames()</code>) and <em>lock coarsening</em> (merging adjacent synchronized blocks on the same lock).</li>
+            <li><strong>Blocking cost:</strong> When a lock is contended, the JVM either spin-waits (good for short waits) or suspends the thread via the OS (good for long waits, but costs two extra context switches plus a wakeup syscall by the lock releaser).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Meaningless synchronization (lock on unshared object)
+// or worrying prematurely about uncontended locks:
+synchronized (new Object()) {
+    // Eliminated by JVM, provides zero thread safety!
+}
+// Worse: dropping needed synchronization to save 20-250 cycles.</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Keep needed synchronization; let JIT elide/coarsen
+// uncontended local locks (e.g., stack-confined Vector):
+public String getStoogeNames() {
+    List&lt;String&gt; stooges = new Vector&lt;String&gt;();
+    stooges.add("Moe");
+    stooges.add("Larry");
+    stooges.add("Curly");
+    return stooges.toString(); // JIT escape analysis elides locks
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Schedulers assign each thread a minimum time quantum to amortize context-switch cache misses, trading slightly higher latency for better overall throughput; similarly, non-blocking CAS algorithms without backoff can generate more shared-bus cache-coherence traffic under heavy contention than locks.</li>
+            <li><strong>When NOT to use:</strong> Do not optimize away uncontended <code>synchronized</code> blocks—they are cheap (~20–250 cycles) and removing them risks catastrophic memory-visibility bugs. Focus optimization strictly on <em>contended</em> locks.</li>
+            <li><strong>How it breaks:</strong> Frequent blocking on I/O, condition waits, or contended locks prevents threads from using their scheduling quanta, causing context-switch storms and >10% kernel CPU burn.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>What two compiler optimizations allow a modern JVM to eliminate or reduce the synchronization overhead of <code>getStoogeNames()</code> (which creates a local <code>Vector</code> and calls <code>add</code> three times followed by <code>toString</code>)?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> (1) <strong>Escape analysis + lock elision</strong>: after inlining, the JIT proves <code>stooges</code> never escapes the stack/thread, so all four lock acquisitions can be removed entirely. (2) <strong>Lock coarsening</strong>: even without escape analysis, the JIT merges adjacent synchronized blocks using the same lock into a single acquire/release pair.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: <code>vmstat</code> reports that kernel CPU time is 18% on your multi-core Java server. What does JCIP Section 11.3.1 suggest is happening?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> High kernel usage (over 10%) indicates heavy OS thread scheduling and context-switching activity, typically driven by frequent blocking on I/O or lock contention.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does suspending a thread on a contended lock hurt throughput far more than an uncontended lock acquisition?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Uncontended locking stays inside the JVM (~20–250 cycles), whereas OS thread suspension incurs two additional context switches (~5,000–10,000 cycles each plus cache misses) and requires the lock-releasing thread to ask the OS to resume the waiter.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-11-2.html">&larr; Section 11.2</a>
+      <a class="btn" href="../11-performance-and-scalability.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="sec-11-4.html">Next: Section 11.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

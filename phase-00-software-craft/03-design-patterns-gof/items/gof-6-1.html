@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Creational Pattern Trade-offs — Factory Method vs. Abstract Factory vs. Builder vs. Prototype — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../06-conclusion-and-comparisons.html">Ch 6</a>
+        <span>/</span>
+        <strong>Creational Pattern Trade-o</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=155" target="_blank" rel="noopener">Open PDF (p. 155)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-6-1">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 6: Conclusion &amp; Pattern-vs-Pattern Comparisons &middot; Concept 36 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-6-1" class="item-card">
+      <div class="item-header">
+        <h3>Creational Pattern Trade-offs — Factory Method vs. Abstract Factory vs. Builder vs. Prototype</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=155" target="_blank" rel="noopener">PDF p. 155</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Hard-coding <code>new ConcreteProduct()</code> couples business logic to concrete types. As the GoF Creational Discussion explains, there are only two fundamental ways to parameterize a system by the classes of objects it creates: <strong>subclassing the creator</strong> (inheritance, Class scope) or <strong>delegating creation to a parameterized factory object</strong> (composition, Object scope). Choosing the wrong mechanism either proliferates trivial subclasses or introduces heavy factory hierarchies prematurely.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine custom ordering a tool kit. <strong>Factory Method</strong> is hiring a specialist carpenter and letting their apprentice swap out one specific hammer via inheritance—simple to start, but you need a new apprentice subclass for every single tool change. <strong>Abstract Factory</strong> is plugging in an entire matched vendor catalog ("all Bosch tools" vs. "all Makita tools") so every part stays compatible. <strong>Builder</strong> is handing an assembly specification to a technician who builds a multi-part custom kit step by step before handing over the finished product. <strong>Prototype</strong> is keeping a working display sample on the shelf and running it through a 3D copier (<code>clone()</code>)—no parallel factory class hierarchy required.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Factory Method (Class scope / inheritance):</strong> Defines one overridable creation hook in a creator hierarchy (lowest initial complexity; only adds an operation, not new factory classes).</li>
+            <li><strong>Abstract Factory (Object scope / composition):</strong> Parameterizes a client with a factory object that produces a <em>family</em> of several related products. Only beats Factory Method for single-product parameterization if a factory hierarchy already exists.</li>
+            <li><strong>Builder (Object scope / composition):</strong> Parameterizes a director/caller with an incremental builder object whose protocol constructs a complex, multi-step object representation (or enforces required/optional invariants in Java).</li>
+            <li><strong>Prototype (Object scope / composition):</strong> Eliminates the parallel creator/factory hierarchy by having the product instance itself act as the factory via copying/cloning—ideal when product configurations vary dynamically at runtime.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Premature Abstract Factory hierarchy for a single product type:
+// Parallel factory class per product adds boilerplate with zero gain
+interface GraphicFactory { Graphic create(); }
+class CircleFactory implements GraphicFactory {
+  public Graphic create() { return new Circle(); }
+}
+class LineFactory implements GraphicFactory {
+  public Graphic create() { return new Line(); }
+}
+// Even worse: cascading Factory Method subclasses just to vary 1 field!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Match the creational mechanism to what actually varies:
+// 1) Start simple: Factory Method hook (or Supplier&lt;Graphic&gt;)
+abstract class GraphicTool {
+  protected abstract Graphic createGraphic();
+}
+
+// 2) Evolve to Prototype when runtime variants proliferate:
+interface Graphic { Graphic copy(); }
+final class PaletteTool {
+  private final Graphic prototype;
+  PaletteTool(Graphic prototype) { this.prototype = prototype; }
+  Graphic spawn() { return prototype.copy(); }
+}
+
+// 3) Use Abstract Factory for cohesive families, Builder for step-by-step assembly:
+// WidgetFactory { Button createButton(); ScrollBar createScrollBar(); }
+// HttpRequest.newBuilder().uri(u).timeout(d).build();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Evolution rule of thumb (PDF p. 156):</strong> Designs commonly start with <strong>Factory Method</strong> and evolve toward <strong>Abstract Factory</strong>, <strong>Prototype</strong>, or <strong>Builder</strong> only as flexibility demands outgrow subclassing.</li>
+            <li><strong>Factory Method trap:</strong> Creating a new subclass just to change one product class causes class proliferation and <em>cascading overrides</em> if the creator itself is instantiated by another factory method.</li>
+            <li><strong>Prototype trap:</strong> In Java, <code>Object.clone()</code> is shallow, broken for <code>final</code> fields, and bypasses constructors; prefer explicit copy constructors, <code>copy()</code> methods, or <code>Supplier&lt;T&gt;</code> factories unless deep graph cloning is genuinely needed.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>A GoF-style diagram editor has 25 <code>Graphic</code> shapes (<code>Circle</code>, <code>Polygon</code>, pre-styled <code>StickyNote</code>) placed by palette tools. Compare why the GoF authors prefer <strong>Prototype</strong> over <strong>Factory Method</strong> and <strong>Abstract Factory</strong> here, and write the minimal Java <code>PaletteTool</code> using a modern alternative.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              With <strong>Factory Method</strong>, you need 25 thin <code>GraphicTool</code> subclasses. With <strong>Abstract Factory</strong> (one product per factory), you still need 25 parallel <code>GraphicsFactory</code> classes. <strong>Prototype</strong> needs zero factory/tool subclasses—each <code>Graphic</code> implements <code>copy()</code> (which also supports a "Duplicate" menu action), or in modern Java, <code>PaletteTool</code> simply holds a <code>Supplier&lt;Graphic&gt;</code> (e.g., <code>() -&gt; new StickyNote(Color.YELLOW)</code>).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You are generating an immutable quarterly compliance report that must be exported in both PDF and HTML formats using the exact same section traversal order, and each report has 10 optional formatting flags. Should you choose Abstract Factory or Builder?</summary>
+            <div class="qa-answer">
+              <strong>Builder.</strong> Abstract Factory returns a family of distinct products immediately (<code>createHeader()</code>, <code>createFooter()</code>), whereas Builder encapsulates an <em>incremental, step-by-step construction protocol</em> (<code>beginSection()</code>, <code>addRow()</code>, <code>build()</code>) so the same director/traversal builds either a PDF or HTML representation.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A greenfield service currently supports only PostgreSQL repositories, but teammates want to add an <code>AbstractFactory</code>, a <code>Builder</code>, and a <code>PrototypeRegistry</code> on day one "for future flexibility." What does the GoF Creational Discussion recommend?</summary>
+            <div class="qa-answer">
+              Start with a simple constructor, static factory, or single <strong>Factory Method</strong> hook. As GoF p. 156 notes, Factory Method adds minimal complexity, and patterns like Abstract Factory, Builder, or Prototype are targets to evolve toward <em>only when you discover where more flexibility is actually needed</em>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-visitor.html">&larr; Visitor</a>
+      <a class="btn" href="../06-conclusion-and-comparisons.html">Ch 6 Hub</a>
+      <a class="btn btn-primary" href="gof-6-2.html">Next: Structural Pattern Disambi &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

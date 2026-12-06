@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Adapter (Class, Object Structural · Wrapper) — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../04-structural-patterns.html">Ch 4</a>
+        <span>/</span>
+        <strong>Adapter</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=159" target="_blank" rel="noopener">Open PDF (p. 159)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-adapter">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Structural Patterns &middot; Concept 18 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-adapter" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Adapter (Class, Object Structural · Wrapper)</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=159" target="_blank" rel="noopener">PDF p. 159</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>GoF Intent:</strong> Convert the interface of a class into another interface clients expect. Adapter lets classes work together that couldn't otherwise because of incompatible interfaces. A reusable third-party class (like a UI toolkit's <code>TextView</code> exposing <code>getOrigin</code>/<code>getExtent</code>) often matches the domain capability you need (a drawing editor's <code>Shape</code> expecting <code>boundingBox</code> and <code>createManipulator</code>), yet you cannot—and should not—rewrite the toolkit to depend on your app-specific interface.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a travel power plug adapter when you carry a North American laptop into a European wall outlet. Neither the laptop's power brick nor the hotel wall is broken or worth rewiring—their prongs simply have incompatible shapes. A small passive bridge-piece translates the interface (and if the wall lacks a switch, the adapter can even supply one, just like <code>TextShape</code> implementing <code>createManipulator()</code> that <code>TextView</code> lacks).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>Target</code> (<code>Shape</code>) defines the interface <code>Client</code> (<code>DrawingEditor</code>) expects; <code>Adaptee</code> (<code>TextView</code>) defines the existing incompatible interface; <code>Adapter</code> (<code>TextShape</code>) translates <code>Target</code> calls into <code>Adaptee</code> calls (and supplies missing behavior such as <code>createManipulator()</code>).</li>
+            <li><strong>Class vs. Object Adapter in Java:</strong> A <em>Class Adapter</em> uses inheritance (in Java, <code>extends TextView implements Shape</code>, requiring <code>Target</code> to be an interface and <code>Adaptee</code> non-<code>final</code>), committing to one concrete adaptee class. An <em>Object Adapter</em> uses composition (<code>TextShape implements Shape</code> holding a <code>TextView</code> reference), letting one adapter work with <code>Adaptee</code> and all its subclasses.</li>
+            <li><strong>Pluggable Adapters &amp; JDK Examples:</strong> GoF highlights <em>pluggable adapters</em> using a narrow interface via abstract methods, delegate objects, or closures (in Java, functional interfaces like <code>Function&lt;T, R&gt;</code>). Real JDK examples: <code>Arrays.asList(array)</code> (adapts an array to <code>List</code>), <code>new InputStreamReader(in)</code> (adapts byte <code>InputStream</code> to character <code>Reader</code>), and <code>Collections.list(enumeration)</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Leaking Adaptee types into client code with instanceof checks,
+// or duplicating TextView logic inside a custom Shape
+public void render(Object element) {
+  if (element instanceof Shape s) {
+    drawBounds(s.boundingBox());
+  } else if (element instanceof TextView tv) {
+    // Client forced to know incompatible Adaptee API!
+    drawBounds(convertOriginAndExtent(tv.getOrigin(), tv.getExtent()));
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface Shape {
+  BoundingBox boundingBox();
+  boolean isEmpty();
+  Manipulator createManipulator();
+}
+
+// Object Adapter: composes Adaptee (and any subclass of TextView)
+public final class TextShape implements Shape {
+  private final TextView textView;
+  public TextShape(TextView textView) { this.textView = Objects.requireNonNull(textView); }
+
+  @Override public BoundingBox boundingBox() {
+    Point origin = textView.getOrigin();
+    Dimension extent = textView.getExtent();
+    return new BoundingBox(origin, origin.translate(extent.width(), extent.height()));
+  }
+  @Override public boolean isEmpty() { return textView.isEmpty(); }
+  @Override public Manipulator createManipulator() { return new TextManipulator(this); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Class vs. Object Trade-offs:</strong> Class adapter avoids extra pointer indirection and can override <code>Adaptee</code> methods, but cannot adapt <code>Adaptee</code>'s subclasses and fails if <code>Adaptee</code> is <code>final</code> or <code>Target</code> is an abstract class. Object adapter works with any <code>Adaptee</code> subtype, though overriding <code>Adaptee</code> behavior requires subclassing <code>Adaptee</code> separately.</li>
+            <li><strong>Transparency &amp; Two-Way Adapters:</strong> Because an adapted object no longer conforms to <code>Adaptee</code>'s interface, code expecting <code>Adaptee</code> cannot use the adapter unless you build a <em>two-way adapter</em> implementing both interfaces.</li>
+            <li><strong>How it breaks:</strong> Adapting mismatched semantics silently—such as <code>Arrays.asList(arr)</code> throwing <code>UnsupportedOperationException</code> on <code>add()</code>/<code>remove()</code> because fixed-size arrays cannot grow—surprises callers expecting full <code>Target</code> mutability.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Implement a <strong>pluggable adapter</strong> for a <code>TreeDisplay</code> component in Java (inspired by GoF p. 162–165) that can render any hierarchical data (such as <code>java.io.File</code> directories or an AST) without forcing domain nodes to inherit from a library base class.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>// Narrow interface parameterized with lambdas (GoF parameterized pluggable adapter)
+public final class TreeDisplay&lt;N&gt; {
+  private final Function&lt;N, List&lt;N&gt;&gt; childrenOf;
+  private final Function&lt;N, String&gt; labelOf;
+
+  public TreeDisplay(Function&lt;N, List&lt;N&gt;&gt; childrenOf, Function&lt;N, String&gt; labelOf) {
+    this.childrenOf = childrenOf;
+    this.labelOf = labelOf;
+  }
+  public void render(N node, String indent) {
+    System.out.println(indent + labelOf.apply(node));
+    for (N child : childrenOf.apply(node)) render(child, indent + "  ");
+  }
+}
+// Usage for File: new TreeDisplay&lt;File&gt;(f -&gt; List.of(Objects.requireNonNullElse(f.listFiles(), new File[0])), File::getName);</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You are integrating two existing subsystems that were designed independently and cannot be modified. One teammate proposes Bridge, another proposes Adapter. Which fits, and why?</summary>
+            <div class="qa-answer">
+              <strong>Adapter.</strong> GoF distinguishes them by lifecycle timing: Adapter is applied <em>after</em> classes are designed to reconcile incompatible existing interfaces; Bridge is designed <em>up-front</em> so an abstraction and multiple implementations can vary independently.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A legacy <code>XmlPaymentGateway</code> is declared <code>public final</code>, and your system expects a <code>PaymentProcessor</code> interface. Can you write a GoF Class Adapter in Java?</summary>
+            <div class="qa-answer">
+              No. A Class Adapter subclasses the <code>Adaptee</code>, which is impossible when <code>XmlPaymentGateway</code> is <code>final</code> (and even if non-<code>final</code>, wouldn't work if <code>Target</code> were an abstract class rather than an interface). Use an <strong>Object Adapter</strong> holding a private <code>XmlPaymentGateway</code> field.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-singleton.html">&larr; Singleton</a>
+      <a class="btn" href="../04-structural-patterns.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="gof-bridge.html">Next: Bridge &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

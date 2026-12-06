@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5.6: Building an Efficient, Scalable Result Cache — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../05-building-blocks.html">Ch 5</a>
+        <span>/</span>
+        <strong>5.6</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=80" target="_blank" rel="noopener">Open PDF (p. 80)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-5-6">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Building Blocks &middot; Concept 25 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-5-6" class="item-card">
+      <div class="item-header">
+        <h3>5.6: Building an Efficient, Scalable Result Cache</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=80" target="_blank" rel="noopener">PDF p. 80</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Memoizing an expensive function (<code>Computable&lt;A, V&gt;</code>) looks trivial until concurrency enters: global locking (<code>Memorizer1</code>) serializes unrelated keys, plain <code>ConcurrentHashMap&lt;A, V&gt;</code> (<code>Memorizer2</code>) wastes CPU recomputing identical in-flight keys, and storing <code>Future&lt;V&gt;</code> with <code>get</code>-then-<code>put</code> (<code>Memorizer3</code>) still has a small check-then-act race window. Combining <code>ConcurrentMap.putIfAbsent</code> with <code>FutureTask</code> and cancellation cleanup produces a scalable, race-free cache (<code>Memorizer</code>).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an office answering tough math problems: <code>Memorizer1</code> locks the whole office while one clerk solves <code>f(27)</code>; <code>Memorizer2</code> lets five clerks run concurrently, but if two get <code>f(27)</code> at once, neither sees a note saying "Bill is already solving <code>f(27)</code>!" Putting a <code>FutureTask</code> placeholder in the map is like hanging an "In Progress by Bill—wait here for the answer" ticket; using atomic <code>putIfAbsent</code> inside a <code>while (true)</code> loop ensures only one ticket gets hung per key, and removing cancelled tickets stops broken promises from haunting the cache forever.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>Memorizer1</code> (<code>HashMap</code> + <code>synchronized compute</code>):</strong> Thread-safe, but worse scalability than no cache at all when threads queue behind slow computations.</li>
+            <li><strong><code>Memorizer2</code> (<code>ConcurrentHashMap&lt;A, V&gt;</code>):</strong> Concurrent across keys, but two threads arriving together for an uncached key both recompute the expensive value.</li>
+            <li><strong><code>Memorizer3</code> (<code>ConcurrentHashMap&lt;A, Future&lt;V&gt;&gt;</code>):</strong> Second thread calls <code>f.get()</code> and waits for the first thread's <code>FutureTask</code>—yet <code>if (cache.get(arg) == null) ... cache.put(arg, ft)</code> still has a narrow check-then-act race window.</li>
+            <li><strong><code>Memorizer</code> (Final: <code>putIfAbsent</code> + <code>while (true)</code> + cleanup):</strong> Uses atomic <code>cache.putIfAbsent(arg, ft)</code>; only the thread getting <code>null</code> calls <code>ft.run()</code>. On <code>CancellationException</code>, removes <code>(arg, f)</code> via <code>cache.remove(arg, f)</code> and retries to prevent <strong>cache pollution</strong>. Used cleanly inside the <code>Factorizer</code> servlet.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Memorizer3: non-atomic check-then-act still allows duplicate computation!
+Future&lt;V&gt; f = cache.get(arg);
+if (f == null) {
+    FutureTask&lt;V&gt; ft = new FutureTask&lt;&gt;(eval);
+    f = ft;
+    cache.put(arg, ft); // race window if another thread also saw null!
+    ft.run();
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Listing 5.19: Final Memorizer closing the race &amp; avoiding cache pollution
+public class Memorizer&lt;A, V&gt; implements Computable&lt;A, V&gt; {
+    private final ConcurrentMap&lt;A, Future&lt;V&gt;&gt; cache = new ConcurrentHashMap&lt;&gt;();
+    private final Computable&lt;A, V&gt; c;
+
+    public Memorizer(Computable&lt;A, V&gt; c) { this.c = c; }
+
+    public V compute(final A arg) throws InterruptedException {
+        while (true) {
+            Future&lt;V&gt; f = cache.get(arg);
+            if (f == null) {
+                Callable&lt;V&gt; eval = () -&gt; c.compute(arg);
+                FutureTask&lt;V&gt; ft = new FutureTask&lt;&gt;(eval);
+                f = cache.putIfAbsent(arg, ft);
+                if (f == null) { f = ft; ft.run(); }
+            }
+            try {
+                return f.get();
+            } catch (CancellationException e) {
+                cache.remove(arg, f); // avoid cache pollution!
+            } catch (ExecutionException e) {
+                throw launderThrowable(e.getCause());
+            }
+        }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>Memorizer</code> eliminates lock contention and duplicate work for concurrent identical requests, though unbounded entries still grow memory without an eviction or expiration policy.</li>
+            <li><strong>When NOT to use:</strong> Do not deploy <code>Memorizer</code> unbounded in long-running servers with vast key spaces without adding expiration (e.g., timestamped <code>FutureTask</code> subclass + periodic scan) or bounded eviction.</li>
+            <li><strong>How it breaks:</strong> Caching a <code>Future</code> risks <strong>cache pollution</strong>: if a computation is cancelled or fails with a transient <code>RuntimeException</code>, every future caller for that key would receive the cached failure forever unless <code>cache.remove(arg, f)</code> removes the poisoned entry.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, trace the four-step evolution from <code>Memorizer1</code> &rarr; <code>Memorizer2</code> &rarr; <code>Memorizer3</code> &rarr; <code>Memorizer</code>, naming the exact defect fixed at each step.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Memorizer1</code> (<code>HashMap</code> + <code>synchronized</code>) &rarr; fixes safety, fails on scalability (serializes all callers). <code>Memorizer2</code> (<code>ConcurrentHashMap&lt;A, V&gt;</code>) &rarr; fixes scalability across keys, fails by computing the same in-flight key multiple times. <code>Memorizer3</code> (<code>ConcurrentHashMap&lt;A, Future&lt;V&gt;&gt;</code>) &rarr; fixes waiting on in-flight work, still has a narrow check-then-act race (<code>get</code> then <code>put</code>). <code>Memorizer</code> &rarr; uses <code>cache.putIfAbsent(arg, ft)</code> to close the race, plus <code>while (true)</code> and <code>cache.remove(arg, f)</code> on <code>CancellationException</code> to prevent cache pollution.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>Memorizer</code>, why does the <code>catch (CancellationException e)</code> block call <code>cache.remove(arg, f)</code> (two-argument conditional remove) instead of <code>cache.remove(arg)</code>?</summary>
+            <div class="qa-answer">
+              Because another thread could have already removed the cancelled <code>Future</code> and inserted a newer valid <code>Future</code> for <code>arg</code>! Using <code>ConcurrentMap.remove(arg, f)</code> atomically removes the entry <em>only if</em> it still maps to the exact cancelled <code>Future</code> instance <code>f</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: What happens in <code>Memorizer</code> if <code>c.compute(arg)</code> throws a transient <code>RuntimeException</code> (e.g., temporary downstream timeout) and you only remove on <code>CancellationException</code>?</summary>
+            <div class="qa-answer">
+              The <code>FutureTask</code> remains in the cache in a completed-with-exception state, causing <strong>cache pollution</strong>: every subsequent call for <code>arg</code> will keep throwing <code>ExecutionException</code> (unwrapped by <code>launderThrowable</code>) instead of retrying. For transient failures, you should also call <code>cache.remove(arg, f)</code> when catching <code>ExecutionException</code> (or distinguish permanent vs. transient errors).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-5-5.html">&larr; Section 5.5</a>
+      <a class="btn" href="../05-building-blocks.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="sec-6-1.html">Next: Section 6.1 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3.4: Immutability — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../03-sharing-objects.html">Ch 3</a>
+        <span>/</span>
+        <strong>3.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=47" target="_blank" rel="noopener">Open PDF (p. 47)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-3-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Sharing Objects &middot; Concept 13 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-3-4" class="item-card">
+      <div class="item-header">
+        <h3>3.4: Immutability</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=47" target="_blank" rel="noopener">PDF p. 47</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Nearly all atomicity and visibility hazards—stale reads, lost updates, torn multi-field invariants—arise from multiple threads accessing mutable state. An <strong>immutable object</strong> whose state cannot change after construction has only one state for its entire lifetime, making it <em>inherently thread-safe</em> and freely shareable without locks or defensive copies.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A mutable cache is a whiteboard you keep erasing and rewriting while people read it—someone will inevitably read the new number next to the old factors. An immutable object (<code>OneValueCache</code>) is a laminated, printed card: once printed in the constructor, nobody can ever smudge it. To "update" the cache in <code>VolatileCachedFactorizer</code>, you simply print a brand-new laminated card and swap the <code>volatile</code> pointer on the bulletin board in one atomic reference assignment.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Three strict conditions for immutability:</strong> (1) Its state cannot be modified after construction; (2) all its fields are <code>final</code>; and (3) it is properly constructed (<code>this</code> does not escape during construction).</li>
+            <li><strong>Encapsulated mutable internals (<code>ThreeStooges</code>):</strong> An immutable class can wrap a mutable object (a <code>private final Set&lt;String&gt;</code>) as long as no code can mutate or obtain a reference to that internal structure after construction.</li>
+            <li><strong>Immutable holder + <code>volatile</code> reference (<code>OneValueCache</code> + <code>VolatileCachedFactorizer</code>):</strong> Group related fields (<code>lastNumber</code>, <code>lastFactors</code>) into an immutable class using defensive copies (<code>Arrays.copyOf</code>), and store it in a <code>volatile</code> field accessed once per path.</li>
+            <li><strong>Default to <code>final</code>:</strong> Just as fields should be <code>private</code> unless wider visibility is needed, make fields <code>final</code> unless they need to be mutable.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Missing defensive copy breaks immutability!
+public final class BrokenCache {
+    private final BigInteger lastNumber;
+    private final BigInteger[] lastFactors;
+
+    public BrokenCache(BigInteger i, BigInteger[] factors) {
+        lastNumber = i;
+        lastFactors = factors; // caller can mutate array later!
+    }
+    public BigInteger[] getFactors() {
+        return lastFactors; // caller can mutate internal array!
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@Immutable
+class OneValueCache {
+    private final BigInteger lastNumber;
+    private final BigInteger[] lastFactors;
+
+    public OneValueCache(BigInteger i, BigInteger[] factors) {
+        lastNumber  = i;
+        lastFactors = Arrays.copyOf(factors, factors.length);
+    }
+    public BigInteger[] getFactors(BigInteger i) {
+        if (lastNumber == null || !lastNumber.equals(i))
+            return null;
+        return Arrays.copyOf(lastFactors, lastFactors.length);
+    }
+}
+
+@ThreadSafe
+public class VolatileCachedFactorizer implements Servlet {
+    private volatile OneValueCache cache = new OneValueCache(null, null);
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = cache.getFactors(i);
+        if (factors == null) {
+            factors = factor(i);
+            cache = new OneValueCache(i, factors);
+        }
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Replacing immutable objects allocates new instances on updates, though modern JVM allocation and generational GC make this far cheaper than developers assume—and avoids locking and defensive-copying costs.</li>
+            <li><strong>When NOT to use:</strong> <code>volatile</code> + immutable holder works when each update replaces the whole tuple independently; if the new value must be computed atomically from the old value without lost updates (e.g., incrementing), use locking or CAS (<code>AtomicReference</code>).</li>
+            <li><strong>How it breaks:</strong> Making all fields <code>final</code> does <em>not</em> make an object immutable if any <code>final</code> field points to a mutable array or collection that escapes (like forgetting <code>Arrays.copyOf</code> in <code>OneValueCache</code>).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, state the three exact requirements for an object to be immutable according to JCIP, and explain why <code>VolatileCachedFactorizer</code> is thread-safe with zero locks.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Three requirements: (1) its state cannot be modified after construction; (2) all its fields are <code>final</code>; and (3) it is properly constructed (<code>this</code> does not escape during construction). <code>VolatileCachedFactorizer</code> is thread-safe because <code>OneValueCache</code> is immutable (capturing both related fields atomically in one object), <code>cache</code> is <code>volatile</code> (ensuring immediate visibility of the new instance), and each code path reads or writes <code>cache</code> only once.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>VolatileCachedFactorizer</code>, what happens if you forget <code>volatile</code> on the <code>cache</code> field even though <code>OneValueCache</code> is immutable?</summary>
+            <div class="qa-answer">
+              Consuming threads would never crash from torn <code>OneValueCache</code> fields (thanks to initialization safety of immutable objects), <em>but</em> without <code>volatile</code>, threads might keep reading a stale cached reference (e.g., the initial empty <code>OneValueCache(null, null)</code>) and miss updates indefinitely.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>OneValueCache</code>, why didn't the constructor check <code>factors != null</code> in the <code>new OneValueCache(null, null)</code> line—wait, what if <code>factors</code> is <code>null</code>?</summary>
+            <div class="qa-answer">
+              Good catch from reading carefully: in production code, <code>Arrays.copyOf(factors, factors.length)</code> would throw <code>NullPointerException</code> if <code>factors</code> is <code>null</code> (in JCIP Listing 3.13, initial dummy <code>new OneValueCache(null, null)</code> assumes a null-safe guard or non-null array). Always guard <code>factors == null ? null : Arrays.copyOf(...)</code> in real code!
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-3-3.html">&larr; Section 3.3</a>
+      <a class="btn" href="../03-sharing-objects.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="sec-3-5.html">Next: Section 3.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

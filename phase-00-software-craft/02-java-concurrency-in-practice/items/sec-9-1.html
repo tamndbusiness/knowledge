@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>9.1: Why are GUIs Single-threaded? — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../09-gui-and-single-threaded-subsystems.html">Ch 9</a>
+        <span>/</span>
+        <strong>9.1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=133" target="_blank" rel="noopener">Open PDF (p. 133)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-9-1">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: Single-Threaded Subsystems &amp; Event Loops &middot; Concept 38 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-9-1" class="item-card">
+      <div class="item-header">
+        <h3>9.1: Why are GUIs Single-threaded?</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=133" target="_blank" rel="noopener">PDF p. 133</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Early attempts at multithreaded GUI toolkits (such as early AWT) repeatedly failed with race conditions and deadlocks for two structural reasons: (1) OS input events "bubble up" from native drivers to components to listeners, while application updates "bubble down" from listeners to components to OS rendering—acquiring the exact same locks in opposite orders; and (2) MVC callbacks create cyclic call paths across Controller, Model, and View. Single-threaded subsystems (Swing/SWT's EDT, Android/iOS main threads, browser JS event loops, Netty I/O event loops, Redis) eliminate locking altogether by confining all subsystem state to a single event-dispatch thread.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Picture a busy air-traffic control tower with only <em>one</em> radio frequency (the Event Dispatch Thread / event loop) instead of 20 controllers shouting over locked phones. Because every arrival and departure command goes into one sequential FIFO queue and runs one tiny step at a time, no two pilots ever collide over inconsistent lock ordering. This is the exact same reason browser UI threads, Netty's single-threaded <code>EventLoop</code> per channel, and Redis's command loop serialize mutations onto one thread: <strong>thread confinement replaces locks</strong>—as long as no single handler hogs the mic.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Confine all mutable subsystem state (UI components/models in Swing, DOM in browsers, channel state in Netty, in-memory store in Redis) exclusively to the single event-dispatch thread (EDT).</li>
+            <li>Process fine-grained events sequentially from an event queue (structurally identical to a single-threaded <code>Executor</code>).</li>
+            <li>Use the small set of thread-safe bridge primitives to hop onto the event loop from other threads: <code>SwingUtilities.invokeLater(Runnable)</code> (async enqueue), <code>invokeAndWait(Runnable)</code> (blocking enqueue, forbidden from the EDT itself!), <code>isEventDispatchThread()</code>, repaint/revalidation requests, and listener registration.</li>
+            <li>Verify thread confinement before mutating subsystem state—never touch confined objects from background worker threads.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Background thread mutating event-loop-confined state directly
+// causes silent corruption, races, or toolkit exceptions
+backgroundExecutor.execute(() -&gt; {
+  String data = fetchFromNetwork();
+  statusLabel.setText(data); // VIOLATES single-thread rule!
+  tableModel.addRow(data);   // Unsafe off-EDT mutation!
+});</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Confine all state mutations to the event loop via async dispatch
+// (Equivalent to channel.eventLoop().execute(...) in Netty)
+backgroundExecutor.execute(() -&gt; {
+  String data = fetchFromNetwork();
+  SwingUtilities.invokeLater(() -&gt; {
+    statusLabel.setText(data);
+    tableModel.addRow(data);
+  });
+});</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Confining the subsystem to one thread removes lock overhead and lock-ordering deadlocks inside the framework, shifting responsibility onto the application developer to never block the event thread or touch confined state from outside.</li>
+            <li><strong>When NOT to keep work on the event loop:</strong> Any operation involving network I/O, disk reads, heavy computation, or blocking locks—because tasks run sequentially, one slow task freezes the entire UI (or stalls all connections/clients multiplexed on that Netty/Redis event loop, even blocking a "Cancel" button click!).</li>
+            <li><strong>How it breaks:</strong> Calling <code>invokeAndWait</code> from <em>inside</em> the event dispatch thread deadlocks (the EDT blocks waiting for a task queued behind itself); similarly, touching confined objects off-thread doesn't always crash immediately—it produces intermittent, hard-to-reproduce visual glitches and corrupted state.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why did multithreaded GUI toolkits repeatedly suffer from lock-ordering deadlocks even when every individual component was made thread-safe, and what modern backend systems use the same single-threaded event-loop confinement model?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Because input events bubble <em>up</em> (OS &rarr; toolkit/parent &rarr; component &rarr; listener) while application updates bubble <em>down</em> (listener &rarr; component &rarr; OS), and MVC interactions cycle between Controller, Model, and View—forcing locks on the same objects to be acquired in opposite orders. Modern systems using the exact same single-threaded event-queue confinement include browser JavaScript/UI main threads, Android/iOS UI threads, Netty's per-channel <code>EventLoop</code>, and Redis's single-threaded command loop.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A Netty handler or UI button listener calls <code>SwingUtilities.invokeAndWait(task)</code> (or <code>eventLoop.submit(task).get()</code>) while already executing on that same event loop thread. What happens?</summary>
+            <div class="qa-answer">
+              Self-deadlock (a special case of thread starvation deadlock). The event thread blocks waiting for <code>task</code> to finish, while <code>task</code> sits in the event queue waiting for the event thread to finish the current handler. Swing explicitly forbids calling <code>invokeAndWait</code> from the EDT.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A user starts a 10-second spell-check directly inside an event-loop handler and immediately clicks "Cancel". Why doesn't the Cancel handler run?</summary>
+            <div class="qa-answer">
+              Because the single event thread processes one task at a time sequentially. The mouse-click event for "Cancel" sits in the event queue behind the 10-second spell-check task and cannot be dispatched until the spell-check returns control to the event loop.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-8-5.html">&larr; Section 8.5</a>
+      <a class="btn" href="../09-gui-and-single-threaded-subsystems.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="sec-9-2.html">Next: Section 9.2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

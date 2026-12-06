@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 31: The Web Is a Detail — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../06-part-vi-details.html">Part VI</a>
+        <span>/</span>
+        <strong>Ch 31</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=271" target="_blank" rel="noopener">Open PDF (p. 271)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch31">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part VI: Details &middot; Chapter 31 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch31" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 31: The Web Is a Detail</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=271" target="_blank" rel="noopener">PDF p. 271</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Since the 1960s, software has swung like an <strong>endless pendulum</strong> between centralizing computation on servers (mainframes, server farms, server-rendered templates, Node/SSR) and pushing computation out to terminals (client-server, applets, Ajax/SPAs). Worse, UI look-and-feel changes frequently at the whim of "marketing geniuses" (such as Company Q turning a desktop finance app into a browser clone and then back again). Because the Web is simply a GUI—and a GUI is an I/O device—coupling core business rules to HTTP, HTML, or frontend paradigms guarantees painful rewrites on the next swing of the pendulum.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of the Web as a lively stage interpreter translating between a visitor and a back-office specialist. The interpreter's "dance" with a web visitor (dropdowns, drag-and-drop, inline validation, page redirects) looks totally different from the dance with a mobile app or CLI user. You don't force the specialist to memorize browser choreography—you let the interpreter handle the chatty back-and-forth until all fields are filled out, hand the specialist a clean <strong>paper order slip</strong> (input data structure), and receive a clean <strong>result slip</strong> (output data structure) to present back on stage.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Recognize the Web as a GUI / I/O device:</strong> HTTP requests, cookies, JSON/HTML rendering, and browser navigation belong strictly in the outer UI/Adapter circle.</li>
+            <li><strong>Don't try to abstract the "chatty dance" like a UNIX stream:</strong> Unlike simple terminal I/O, modern web/desktop UIs have rich, framework-specific validation, drag-and-drop, and multi-step interactions that cannot be hidden behind a generic character device.</li>
+            <li><strong>Draw the boundary at the Use Case:</strong> Let the UI complete its interactive dance until input data is ready, package it into a plain <strong>Input Data Structure</strong> (request model), and invoke the use case interactor.</li>
+            <li><strong>Return a plain Output Data Structure:</strong> The interactor executes business policy and passes back a plain response model to a presenter/UI adapter, keeping each use case device-independent.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Core transfer rule knows about HTTP, sessions, and redirects
+public class TransferFundsService {
+  public ModelAndView execute(HttpServletRequest req, HttpSession session) {
+    String from = req.getParameter("fromAcct");
+    BigDecimal amt = new BigDecimal(req.getParameter("amount"));
+    if (amt.signum() &lt;= 0) {
+      return new ModelAndView("redirect:/transfer?err=bad_amount");
+    }
+    // ...
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Web controller handles HTTP dance; use case takes pure I/O data
+public record TransferInput(String fromAcct, String toAcct, long cents) {}
+public record TransferOutput(boolean ok, String referenceCode) {}
+
+public interface TransferInputBoundary {
+  TransferOutput execute(TransferInput input);
+}
+
+// Web Controller translates HttpServletRequest -&gt; TransferInput,
+// then formats TransferOutput into JSON/HTML/redirect.</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Over-abstracting UI widgets:</strong> Attempting to build a lowest-common-denominator UI framework so one screen auto-renders identically on desktop, CLI, and SPA fails because the "chatty dance" differs per medium. Abstract at the <em>use-case boundary</em>, not at the widget level.</li>
+            <li><strong>Refining the boundary takes iterations:</strong> Chapter 31 explicitly warns this abstraction is not effortless and often takes several iterations to get the input/output data structures right.</li>
+            <li><strong>Leaking HTTP semantics inward:</strong> Returning HTTP status codes (<code>404</code>, <code>422</code>) or <code>ResponseEntity</code> from interactors ties business logic back to the Web, breaking reuse in CLI jobs, message consumers, or gRPC endpoints.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain why Uncle Bob concedes you cannot abstract a rich Web UI the way UNIX abstracts a byte-stream device, and show where the clean boundary between Web and Application sits instead.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              The interaction between a user and a Web/GUI is <strong>chatty</strong> and medium-specific (client-side validation, Ajax/drag-and-drop, navigation flows), unlike a simple UNIX character stream. Instead of abstracting the interactive UI dance itself, place the boundary at the <strong>use case</strong>: once the UI dance finishes collecting valid input, it passes a plain Input Data Structure to the use case and receives a plain Output Data Structure back to feed into the UI's presentation dance.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your company built a server-rendered web portal, and two years later management decides to replace it with a thick SPA + mobile app, and later a GraphQL/CLI tool. What prevents you from rewriting business rules each time?</summary>
+            <div class="qa-answer">
+              Treating the Web as an I/O device detail behind a use-case boundary: controllers/presenters handle HTTP, HTML, or GraphQL choreography and communicate with interactors solely through plain input/output data structures.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: An architect tries to define a generic <code>ScreenWidget</code> abstraction inside the domain layer so use cases can directly draw textboxes and handle button-click events for both desktop and web. Why does Chapter 31 reject this?</summary>
+            <div class="qa-answer">
+              The chatty dance between a browser and a web app is fundamentally different from a desktop GUI's dance. Abstracting UI interactions into domain-controlled widgets couples domain logic to UI mechanics; use cases should only accept completed input structs and return output structs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-30.html">&larr; Ch 30</a>
+      <a class="btn" href="../06-part-vi-details.html">Part VI Hub</a>
+      <a class="btn btn-primary" href="ch-32.html">Next: Ch 32 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

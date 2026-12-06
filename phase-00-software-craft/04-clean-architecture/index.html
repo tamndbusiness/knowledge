@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Clean Architecture — Robert C. Martin — Learning Hub</title>
+  <title>Clean Architecture — Learning Hub</title>
   <link rel="stylesheet" href="../../assets/learn.css">
 </head>
 <body>
@@ -12,7 +12,9 @@
       <nav class="breadcrumb" aria-label="Breadcrumb">
         <a href="../../index.html">Roadmap</a>
         <span>/</span>
-        <span>Phase 0: Software Craft &amp; Java Foundations</span>
+        <span>Phase 0: Software Craft</span>
+        <span>/</span>
+        <strong>Clean Architecture</strong>
       </nav>
       <div class="topbar-actions">
         <a class="btn btn-primary" href="04-clean-architecture.pdf" target="_blank" rel="noopener">Open Original PDF</a>
@@ -21,25 +23,89 @@
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Phase 0: Software Craft &amp; Java Foundations</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Phase 0 &middot; Book 04 &middot; 6 Parts &middot; 34 Chapter Pages</span>
       <h1>Clean Architecture — Robert C. Martin</h1>
-      <p>Topic folder ready. Interactive Feynman &amp; Active Recall lessons for this topic will be added next; meanwhile, the original PDF is linked above.</p>
+      <p>Master software architecture, SOLID, component cohesion &amp; coupling, boundaries, the Dependency Rule, and keeping databases/web/frameworks as replaceable details—each chapter in its own focused 6-step page.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="chapters">0 / 34 chapters completed (0%)</div>
+      </div>
+    </section>
+
+    <section class="feynman-box">
+      <h2>6-Step Deep Learning Workflow (Per Chapter)</h2>
+      <p>1. <strong>First Principles:</strong> Pinpoint the coupling, rigidity, or deployability failure solved.</p>
+      <p>2. <strong>Feynman &amp; Mental Model:</strong> Grasp the boundary rule via a plain-English real-world analogy.</p>
+      <p>3. <strong>Core Mechanism:</strong> Trace the dependency arrows + Avoid vs. Prefer idiomatic Java design.</p>
+      <p>4. <strong>Trade-offs &amp; Failure Modes:</strong> Identify over-engineering traps, YAGNI limits, and boundary leaks.</p>
+      <p>5. <strong>Active Recall &amp; Micro-PoC:</strong> Close references and refactor a boundary from a blank page.</p>
+      <p>6. <strong>Spaced Repetition (Day 1 &rarr; 3 &rarr; 7 &rarr; 21):</strong> Drill scenario flashcards targeting architectural decisions.</p>
     </section>
 
     <section class="section-card">
-      <h2>How to Study This Topic (Feynman + Active Recall)</h2>
-      <ol>
-        <li><strong>Skim &amp; Build a Mental Model:</strong> Read the core concepts in <a href="04-clean-architecture.pdf" target="_blank" rel="noopener">04-clean-architecture.pdf</a> and summarize the main idea in plain English.</li>
-        <li><strong>Explain It Simply:</strong> Teach the architecture, trade-offs, or rules out loud without looking at the PDF—note any gaps and re-read only those sections.</li>
-        <li><strong>Active Recall Test:</strong> Close the PDF and sketch the key diagram, edge cases, or failure modes from memory.</li>
-      </ol>
+      <h2>Parts I–VI (34 Standalone Chapter Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-group-ids="ca-ch01,ca-ch02">
+          <span class="hub-num">Part I</span>
+          <a href="01-part-i-introduction.html">Introduction</a>
+          <span class="hub-meta">Ch 1–2 &middot; PDF p. 27</span>
+          <span class="status-pill" data-status-pill>0 / 2</span>
+        </li>
+        <li class="hub-item" data-hub-group-ids="ca-ch03,ca-ch04,ca-ch05,ca-ch06">
+          <span class="hub-num">Part II</span>
+          <a href="02-part-ii-paradigms.html">Starting with the Bricks: Programming Paradigms</a>
+          <span class="hub-meta">Ch 3–6 &middot; PDF p. 45</span>
+          <span class="status-pill" data-status-pill>0 / 4</span>
+        </li>
+        <li class="hub-item" data-hub-group-ids="ca-ch07,ca-ch08,ca-ch09,ca-ch10,ca-ch11">
+          <span class="hub-num">Part III</span>
+          <a href="03-part-iii-solid-principles.html">Design Principles (SOLID)</a>
+          <span class="hub-meta">Ch 7–11 &middot; PDF p. 77</span>
+          <span class="status-pill" data-status-pill>0 / 5</span>
+        </li>
+        <li class="hub-item" data-hub-group-ids="ca-ch12,ca-ch13,ca-ch14">
+          <span class="hub-num">Part IV</span>
+          <a href="04-part-iv-component-principles.html">Component Principles</a>
+          <span class="hub-meta">Ch 12–14 &middot; PDF p. 109</span>
+          <span class="status-pill" data-status-pill>0 / 3</span>
+        </li>
+        <li class="hub-item" data-hub-group-ids="ca-ch15,ca-ch16,ca-ch17,ca-ch18,ca-ch19,ca-ch20,ca-ch21,ca-ch22,ca-ch23,ca-ch24,ca-ch25,ca-ch26,ca-ch27,ca-ch28,ca-ch29">
+          <span class="hub-num">Part V</span>
+          <a href="05-part-v-architecture.html">Architecture</a>
+          <span class="hub-meta">Ch 15–29 &middot; PDF p. 146</span>
+          <span class="status-pill" data-status-pill>0 / 15</span>
+        </li>
+        <li class="hub-item" data-hub-group-ids="ca-ch30,ca-ch31,ca-ch32,ca-ch33,ca-ch34">
+          <span class="hub-num">Part VI</span>
+          <a href="06-part-vi-details.html">Details</a>
+          <span class="hub-meta">Ch 30–34 &middot; PDF p. 264</span>
+          <span class="status-pill" data-status-pill>0 / 5</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section-card">
+      <h2>Appendix (Optional Reference Reading)</h2>
+      <ul class="hub-list">
+        <li class="hub-item">
+          <span class="hub-num">App A</span>
+          <a href="04-clean-architecture.pdf#page=305" target="_blank" rel="noopener">Appendix A: Architecture Archaeology (PDF p. 305)</a>
+          <span class="hub-meta">Historical systems memoirs</span>
+          <span class="status-pill">Reference PDF</span>
+        </li>
+      </ul>
     </section>
 
     <div class="footer-nav">
       <a class="btn" href="../../index.html">&larr; Back to Roadmap</a>
-      <a class="btn btn-primary" href="04-clean-architecture.pdf" target="_blank" rel="noopener">Open 04-clean-architecture.pdf</a>
+      <a class="btn" href="01-part-i-introduction.html">Part I Hub</a>
+      <a class="btn btn-primary" href="items/ch-01.html">Start Chapter 1 &rarr;</a>
     </div>
   </main>
+
+  <script src="../../assets/learn.js"></script>
 </body>
 </html>

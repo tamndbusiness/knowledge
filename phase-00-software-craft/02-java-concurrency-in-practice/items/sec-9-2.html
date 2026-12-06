@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>9.2: Short-running GUI Tasks — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../09-gui-and-single-threaded-subsystems.html">Ch 9</a>
+        <span>/</span>
+        <strong>9.2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=135" target="_blank" rel="noopener">Open PDF (p. 135)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-9-2">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: Single-Threaded Subsystems &amp; Event Loops &middot; Concept 39 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-9-2" class="item-card">
+      <div class="item-header">
+        <h3>9.2: Short-running GUI Tasks</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=135" target="_blank" rel="noopener">PDF p. 135</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Most event-loop interactions are tiny, fast state updates (toggling a button color, updating a counter, firing a view-refresh callback, parsing a small in-memory frame). Spinning up background threads for sub-millisecond work adds needless synchronization and thread-hopping complexity when the event thread can safely run the whole action sequentially with zero locking.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A short-running event task is a quick "tap and go" at the reception desk—no need to file a work order with the back-office warehouse when you can hand the guest their keycard in 1 millisecond. Building a unified <code>GuiExecutor</code> (Listing 9.2) on top of the event loop works like a smart intercom: if you're already standing at the reception desk (<code>isEventDispatchThread()</code>), just speak immediately (<code>r.run()</code>); if you're calling from the back office, drop a slip in the reception inbox (<code>invokeLater(r)</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Model the event loop conceptually as a single-threaded <code>Executor</code> (as in Listing 9.1's conceptual <code>SwingUtilities</code> backed by <code>newSingleThreadExecutor</code>).</li>
+            <li>Wrap event-loop dispatch behind an <code>Executor</code> singleton like <code>GuiExecutor</code> (Listing 9.2): if <code>isEventDispatchThread()</code> is true, execute <code>r.run()</code> inline; otherwise delegate to <code>invokeLater(r)</code> (just as Netty's <code>if (eventLoop.inEventLoop()) task.run(); else eventLoop.execute(task);</code>).</li>
+            <li>Keep short-lived handlers (like Listing 9.3's button color change or Figure 9.2's model-to-view <code>fireXxx</code> updates) completely inside the event thread—so control never leaves the thread and no synchronization is required.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Firing model events off the event thread, or scattering
+// raw SwingUtilities.invokeLater checks across every caller
+void updateFromAnywhere(String status) {
+  model.setStatus(status); // calls fireTableDataChanged() directly!
+  // fireXxx invokes view listeners on caller's thread -&gt; race!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// GuiExecutor pattern (Listing 9.2): run inline if on loop,
+// otherwise schedule onto the event loop
+public void execute(Runnable r) {
+  if (SwingUtilities.isEventDispatchThread())
+    r.run();
+  else
+    SwingUtilities.invokeLater(r);
+}
+// Short action stays 100% on the event thread:
+GuiExecutor.instance().execute(() -&gt; model.setStatus("ready"));</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Running inline when already on the event thread avoids queue-hop latency and extra task allocations, while preserving strict single-thread safety.</li>
+            <li><strong>When NOT to stay inline on the event loop:</strong> Whenever the handler could hit disk, network, large collections, or contested locks—what looks "short" with 10 items in dev can freeze the event loop with 100,000 items in production.</li>
+            <li><strong>How it breaks:</strong> Model notification methods (like Swing's <code>fireXxx</code> or synchronous observer callbacks) invoke view listeners <em>directly</em> on the calling thread rather than posting to the event queue—calling them from a background thread leaks background execution straight into confined presentation components.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>GuiExecutor.execute(Runnable r)</code> (Listing 9.2) check <code>SwingUtilities.isEventDispatchThread()</code> instead of unconditionally calling <code>invokeLater(r)</code>, and why must <code>fireXxx</code> model-change methods be called only on the event thread?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Checking <code>isEventDispatchThread()</code> lets callers already on the event thread run <code>r.run()</code> synchronously right away instead of deferring it to the back of the event queue, while non-event threads safely enqueue <code>r</code> via <code>invokeLater</code>. Model <code>fireXxx</code> methods invoke registered view listeners directly on the caller's thread rather than enqueueing an event—so calling <code>fireXxx</code> off the event thread runs view UI updates on the wrong thread, violating thread confinement.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In a modern reactive or Netty system, you see <code>if (eventLoop.inEventLoop()) r.run(); else eventLoop.execute(r);</code>. Which JCIP Chapter 9 pattern is this, and what subtle ordering change happens when <code>r</code> runs inline vs. queued?</summary>
+            <div class="qa-answer">
+              It is the <code>GuiExecutor</code> pattern (Listing 9.2). Running inline executes <code>r</code> <em>immediately</em> before the current method returns (depth-first), whereas <code>execute(r)</code> defers <code>r</code> behind any tasks already waiting in the event loop queue (FIFO).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Under what two conditions can you safely ignore locking inside an event-loop handler?</summary>
+            <div class="qa-answer">
+              When (1) the task is genuinely short-lived so it won't stall the loop, and (2) it accesses only event-thread-confined objects (or objects that are themselves thread-safe).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-9-1.html">&larr; Section 9.1</a>
+      <a class="btn" href="../09-gui-and-single-threaded-subsystems.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="sec-9-3.html">Next: Section 9.3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

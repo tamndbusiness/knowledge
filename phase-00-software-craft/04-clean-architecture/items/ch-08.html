@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 8: OCP: The Open-Closed Principle — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../03-part-iii-solid-principles.html">Part III</a>
+        <span>/</span>
+        <strong>Ch 8</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=87" target="_blank" rel="noopener">Open PDF (p. 87)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch08">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part III: Design Principles (SOLID) &middot; Chapter 8 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch08" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 8: OCP: The Open-Closed Principle</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=87" target="_blank" rel="noopener">PDF p. 87</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Coined by Bertrand Meyer in 1988, the Open-Closed Principle states: <strong>"A software artifact should be open for extension but closed for modification."</strong> If a straightforward extension—such as turning a scrollable web financial summary (red negatives) into a paginated black-and-white printed report (parenthesized negatives)—forces edits across existing core business logic, the architecture has failed. At the architectural level, OCP is achieved by combining <strong>SRP</strong> (separating things that change for different reasons, like calculation vs. formatting) and <strong>DIP</strong> (inverting dependencies so every component boundary arrow points in <em>one direction only</em>, toward the component you want to protect).</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a fortress built in concentric rings of elevation—like a castle keep on a hill. The Interactor (financial calculation rules) sits at the highest, most protected citadel. Presenters sit lower; Views (Web HTML, Print PDF) sit on the outer perimeter; the Database sits on another outer edge. Every dependency arrow runs <em>uphill</em> toward what you want to protect: <strong>"If component A should be protected from changes in component B, then component B should depend on component A."</strong> You can add a brand-new Print View outpost on the outer wall without touching a single stone inside the Interactor keep.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Partition by SRP:</strong> Split the workflow along separate reasons to change—e.g., <code>FinancialReportGenerator</code> (Interactor) vs. <code>Database</code> vs. <code>Presenters</code> vs. <code>Views</code>.</li>
+            <li><strong>Enforce Unidirectional Boundaries (Directional Control):</strong> Place interfaces like <code>FinancialDataGateway</code> and <code>FinancialReportPresenter</code> inside the Interactor component so <code>FinancialDataMapper</code> and presenters <em>implement</em> them, pointing all cross-boundary source dependencies inward toward the Interactor.</li>
+            <li><strong>Establish a Protection Hierarchy by Level:</strong> Views depend on Presenters &rarr; Controller &rarr; Interactor; Database depends on Interactor. Highest-level policy is maximally closed to peripheral changes.</li>
+            <li><strong>Apply Information Hiding:</strong> Add an inbound boundary interface (like <code>FinancialReportRequester</code>) between Controller and Interactor so the Controller does not incur transitive dependencies on <code>FinancialEntities</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Violates OCP: adding a Print view forces modifying the Interactor
+public class FinancialReportGenerator {
+  private final SqlFinancialDataMapper db = new SqlFinancialDataMapper();
+
+  public void generate(String format) {
+    var data = db.fetchSummary();
+    if ("WEB".equals(format)) { /* render scrollable HTML with red negatives */ }
+    else if ("PRINT".equals(format)) { /* paginate &amp; wrap negatives in () */ }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Interactor owns Gateway &amp; Presenter interfaces; extensions add new classes only
+public interface FinancialDataGateway { ReportData loadSummary(ReportCriteria c); }
+public interface FinancialReportPresenter { void present(FinancialReportResponse r); }
+public interface FinancialReportRequester { void requestReport(ReportCriteria c); }
+
+public final class FinancialReportGenerator implements FinancialReportRequester {
+  private final FinancialDataGateway gateway;
+  private final FinancialReportPresenter presenter;
+
+  public FinancialReportGenerator(FinancialDataGateway g, FinancialReportPresenter p) {
+    this.gateway = g; this.presenter = p;
+  }
+
+  @Override public void requestReport(ReportCriteria criteria) {
+    ReportData data = gateway.loadSummary(criteria);
+    presenter.present(FinancialReportResponse.summarize(data));
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Protecting every boundary with Request/Response data structures, Gateways, and Presenters introduces indirection and extra interface/DTO boilerplate that looks heavy at first glance.</li>
+            <li><strong>When NOT to use:</strong> Remember Chapter 13's observation that 100% closure is impossible—closure must be <em>strategic</em>. Do not create plugin interfaces for axes of variation that never occur, or wrap trivial internal helpers inside the same component.</li>
+            <li><strong>How it breaks:</strong> Allowing even one source dependency arrow to cross a component boundary backward (e.g., Interactor importing a Presenter concrete class or Controller referencing a Domain Entity directly) breaks the protection hierarchy—creating transitive coupling that forces core recompilation whenever peripheral details change.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>State Martin's dependency-direction rule for OCP ("If component A should be protected from changes in component B..."), then explain the two distinct jobs performed by <code>FinancialDataGateway</code>/<code>FinancialReportPresenter</code> versus <code>FinancialReportRequester</code> in Chapter 8's diagram.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Protection rule:</strong> "If component A should be protected from changes in component B, then component B should depend on component A."<br>
+              <strong>Two interface roles:</strong> (1) <code>FinancialDataGateway</code> and <code>FinancialReportPresenter</code> provide <em>Directional Control</em>—inverting dependencies so Database and Presenters point inward toward the Interactor; (2) <code>FinancialReportRequester</code> provides <em>Information Hiding</em>—preventing the Controller from developing transitive dependencies on the Interactor's internal <code>FinancialEntities</code>.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your Java <code>ReportController</code> already calls <code>FinancialReportGenerator</code> via a <code>FinancialReportRequester</code> interface, yet <code>FinancialReportGenerator</code> accepts a <code>JpaReportEntity</code> parameter. How does this violate Chapter 8's OCP architecture?</summary>
+            <div class="qa-answer">
+              Two violations: first, the Interactor depends outward on JPA/Database concretions instead of owning a pure <code>FinancialDataGateway</code> returning plain data structures; second, any caller passing or receiving that entity gains a <strong>transitive dependency</strong> on JPA and internal entities—breaking both directional control and information hiding.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Stakeholders ask to add an Excel export alongside existing Web and Print financial reports. Under Chapter 8's component layout, which components change and which stay untouched?</summary>
+            <div class="qa-answer">
+              You add a new <code>ExcelPresenter</code> and <code>ExcelView</code> (and wire them at startup). The <strong>Interactor</strong> (<code>FinancialReportGenerator</code>), the <strong>Database</strong> component, and the existing Web/Print Presenters &amp; Views require <strong>zero modifications</strong> because all arrows point toward the higher-level policies.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-07.html">&larr; Ch 7</a>
+      <a class="btn" href="../03-part-iii-solid-principles.html">Part III Hub</a>
+      <a class="btn btn-primary" href="ch-09.html">Next: Ch 9 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

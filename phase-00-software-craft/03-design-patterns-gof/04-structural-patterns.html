@@ -14,756 +14,74 @@
         <span>/</span>
         <a href="index.html">Design Patterns (GoF)</a>
         <span>/</span>
-        <strong>Ch 4 (Structural Patterns)</strong>
+        <strong>Ch 4 (7 Patterns)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="03-design-patterns-gof.pdf#page=157" target="_blank" rel="noopener">Open PDF (p. 157)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="gof-ch04">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="03-design-patterns-gof.pdf#page=157" target="_blank" rel="noopener">Open PDF (p. 157)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 4 · 7 Structural Patterns</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 4 &middot; 7 Patterns</span>
       <h1>Structural Patterns</h1>
       <p>Structural patterns explain how classes and objects combine into larger structures—either statically through inheritance (<em>Class Adapter</em>) or dynamically through object composition—so incompatible APIs cooperate, hierarchies stay uniform, and shared or lazy objects scale cleanly.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="concepts">0 / 7 concepts completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Pattern</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to pattern">
-        <a href="#gof-adapter">Adapter</a>
-        <a href="#gof-bridge">Bridge</a>
-        <a href="#gof-composite">Composite</a>
-        <a href="#gof-decorator">Decorator</a>
-        <a href="#gof-facade">Facade</a>
-        <a href="#gof-flyweight">Flyweight</a>
-        <a href="#gof-proxy">Proxy</a>
-      </nav>
-    </div>
-
-    <!-- 1. ADAPTER -->
-    <article id="gof-adapter" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Adapter (Class, Object Structural · Wrapper)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=159" target="_blank" rel="noopener">PDF p. 159</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Convert the interface of a class into another interface clients expect. Adapter lets classes work together that couldn't otherwise because of incompatible interfaces. A reusable third-party class (like a UI toolkit's <code>TextView</code> exposing <code>getOrigin</code>/<code>getExtent</code>) often matches the domain capability you need (a drawing editor's <code>Shape</code> expecting <code>boundingBox</code> and <code>createManipulator</code>), yet you cannot—and should not—rewrite the toolkit to depend on your app-specific interface.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a travel power plug adapter when you carry a North American laptop into a European wall outlet. Neither the laptop's power brick nor the hotel wall is broken or worth rewiring—their prongs simply have incompatible shapes. A small passive bridge-piece translates the interface (and if the wall lacks a switch, the adapter can even supply one, just like <code>TextShape</code> implementing <code>createManipulator()</code> that <code>TextView</code> lacks).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Target</code> (<code>Shape</code>) defines the interface <code>Client</code> (<code>DrawingEditor</code>) expects; <code>Adaptee</code> (<code>TextView</code>) defines the existing incompatible interface; <code>Adapter</code> (<code>TextShape</code>) translates <code>Target</code> calls into <code>Adaptee</code> calls (and supplies missing behavior such as <code>createManipulator()</code>).</li>
-            <li><strong>Class vs. Object Adapter in Java:</strong> A <em>Class Adapter</em> uses inheritance (in Java, <code>extends TextView implements Shape</code>, requiring <code>Target</code> to be an interface and <code>Adaptee</code> non-<code>final</code>), committing to one concrete adaptee class. An <em>Object Adapter</em> uses composition (<code>TextShape implements Shape</code> holding a <code>TextView</code> reference), letting one adapter work with <code>Adaptee</code> and all its subclasses.</li>
-            <li><strong>Pluggable Adapters &amp; JDK Examples:</strong> GoF highlights <em>pluggable adapters</em> using a narrow interface via abstract methods, delegate objects, or closures (in Java, functional interfaces like <code>Function&lt;T, R&gt;</code>). Real JDK examples: <code>Arrays.asList(array)</code> (adapts an array to <code>List</code>), <code>new InputStreamReader(in)</code> (adapts byte <code>InputStream</code> to character <code>Reader</code>), and <code>Collections.list(enumeration)</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Leaking Adaptee types into client code with instanceof checks,
-// or duplicating TextView logic inside a custom Shape
-public void render(Object element) {
-  if (element instanceof Shape s) {
-    drawBounds(s.boundingBox());
-  } else if (element instanceof TextView tv) {
-    // Client forced to know incompatible Adaptee API!
-    drawBounds(convertOriginAndExtent(tv.getOrigin(), tv.getExtent()));
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public interface Shape {
-  BoundingBox boundingBox();
-  boolean isEmpty();
-  Manipulator createManipulator();
-}
-
-// Object Adapter: composes Adaptee (and any subclass of TextView)
-public final class TextShape implements Shape {
-  private final TextView textView;
-  public TextShape(TextView textView) { this.textView = Objects.requireNonNull(textView); }
-
-  @Override public BoundingBox boundingBox() {
-    Point origin = textView.getOrigin();
-    Dimension extent = textView.getExtent();
-    return new BoundingBox(origin, origin.translate(extent.width(), extent.height()));
-  }
-  @Override public boolean isEmpty() { return textView.isEmpty(); }
-  @Override public Manipulator createManipulator() { return new TextManipulator(this); }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Class vs. Object Trade-offs:</strong> Class adapter avoids extra pointer indirection and can override <code>Adaptee</code> methods, but cannot adapt <code>Adaptee</code>'s subclasses and fails if <code>Adaptee</code> is <code>final</code> or <code>Target</code> is an abstract class. Object adapter works with any <code>Adaptee</code> subtype, though overriding <code>Adaptee</code> behavior requires subclassing <code>Adaptee</code> separately.</li>
-            <li><strong>Transparency &amp; Two-Way Adapters:</strong> Because an adapted object no longer conforms to <code>Adaptee</code>'s interface, code expecting <code>Adaptee</code> cannot use the adapter unless you build a <em>two-way adapter</em> implementing both interfaces.</li>
-            <li><strong>How it breaks:</strong> Adapting mismatched semantics silently—such as <code>Arrays.asList(arr)</code> throwing <code>UnsupportedOperationException</code> on <code>add()</code>/<code>remove()</code> because fixed-size arrays cannot grow—surprises callers expecting full <code>Target</code> mutability.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Implement a <strong>pluggable adapter</strong> for a <code>TreeDisplay</code> component in Java (inspired by GoF p. 162–165) that can render any hierarchical data (such as <code>java.io.File</code> directories or an AST) without forcing domain nodes to inherit from a library base class.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>// Narrow interface parameterized with lambdas (GoF parameterized pluggable adapter)
-public final class TreeDisplay&lt;N&gt; {
-  private final Function&lt;N, List&lt;N&gt;&gt; childrenOf;
-  private final Function&lt;N, String&gt; labelOf;
-
-  public TreeDisplay(Function&lt;N, List&lt;N&gt;&gt; childrenOf, Function&lt;N, String&gt; labelOf) {
-    this.childrenOf = childrenOf;
-    this.labelOf = labelOf;
-  }
-  public void render(N node, String indent) {
-    System.out.println(indent + labelOf.apply(node));
-    for (N child : childrenOf.apply(node)) render(child, indent + "  ");
-  }
-}
-// Usage for File: new TreeDisplay&lt;File&gt;(f -&gt; List.of(Objects.requireNonNullElse(f.listFiles(), new File[0])), File::getName);</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You are integrating two existing subsystems that were designed independently and cannot be modified. One teammate proposes Bridge, another proposes Adapter. Which fits, and why?</summary>
-            <div class="qa-answer">
-              <strong>Adapter.</strong> GoF distinguishes them by lifecycle timing: Adapter is applied <em>after</em> classes are designed to reconcile incompatible existing interfaces; Bridge is designed <em>up-front</em> so an abstraction and multiple implementations can vary independently.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A legacy <code>XmlPaymentGateway</code> is declared <code>public final</code>, and your system expects a <code>PaymentProcessor</code> interface. Can you write a GoF Class Adapter in Java?</summary>
-            <div class="qa-answer">
-              No. A Class Adapter subclasses the <code>Adaptee</code>, which is impossible when <code>XmlPaymentGateway</code> is <code>final</code> (and even if non-<code>final</code>, wouldn't work if <code>Target</code> were an abstract class rather than an interface). Use an <strong>Object Adapter</strong> holding a private <code>XmlPaymentGateway</code> field.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 2. BRIDGE -->
-    <article id="gof-bridge" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Bridge (Object Structural · Handle/Body)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=171" target="_blank" rel="noopener">PDF p. 171</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Decouple an abstraction from its implementation so that the two can vary independently. Using inheritance to bind an abstraction (<code>Window</code>, <code>IconWindow</code>, <code>TransientWindow</code>) directly to platform implementations (<code>XWindow</code>, <code>PMWindow</code>) causes a Cartesian <em>N &times; M</em> subclass explosion (<code>XIconWindow</code>, <code>PMIconWindow</code>, <code>MacIconWindow</code>...) and locks client code to a compile-time platform choice.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a universal TV remote control system. You can have different styles of remotes (<em>BasicRemote</em>, <em>VoiceRemote</em>, <em>HotelRemote</em>—the <strong>Abstraction</strong> hierarchy) and different brands of televisions (<em>SonyTV</em>, <em>LGPanel</em>—the <strong>Implementor</strong> hierarchy). Instead of manufacturing a separate <code>VoiceSonyRemote</code>, <code>VoiceLGRemote</code>, and <code>HotelSonyRemote</code>, every remote simply holds a wireless link ("bridge") to a <code>Device</code> interface of primitive commands (<code>tuneChannel</code>, <code>setPower</code>). You can invent a new remote type or support a new TV brand independently.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Abstraction</code> (<code>Window</code>) defines the client-facing interface and holds a reference to an <code>Implementor</code> (<code>WindowImp</code>); <code>RefinedAbstraction</code> (<code>ApplicationWindow</code>, <code>IconWindow</code>) extends <code>Abstraction</code>; <code>Implementor</code> defines low-level primitive operations; <code>ConcreteImplementor</code> (<code>XWindowImp</code>, <code>PMWindowImp</code>) implements those primitives per platform.</li>
-            <li><strong>Interface Granularity:</strong> Note that <code>Implementor</code>'s interface does <em>not</em> have to mirror <code>Abstraction</code>'s—<code>Implementor</code> typically supplies primitive operations (<code>deviceRect</code>, <code>deviceText</code>) while <code>Abstraction</code> builds richer operations (<code>drawRect</code>, <code>drawBorder</code>) on top.</li>
-            <li><strong>Wiring &amp; JDK Examples:</strong> The <code>Implementor</code> can be injected, chosen by threshold (e.g., linked list vs. hash table), or obtained from an <em>Abstract Factory</em> (<code>WindowSystemFactory</code>). Real JDK examples: <strong>JDBC</strong> (<code>java.sql.Connection</code>/<code>Statement</code> abstractions bridged to vendor <code>Driver</code> implementations) and <strong>AWT</strong> (<code>Component</code> bridged to platform <code>ComponentPeer</code>).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// N * M subclass explosion: every new window kind or
-// new OS multiplies concrete subclasses!
-abstract class Window { abstract void drawRect(int x, int y, int w, int h); }
-class XWindow extends Window { ... }
-class PMWindow extends Window { ... }
-class XIconWindow extends XWindow { ... }
-class PMIconWindow extends PMWindow { ... }</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Implementor hierarchy (primitive platform operations)
-public interface WindowImp {
-  void deviceRect(double x0, double y0, double x1, double y1);
-  void deviceText(String text, double x, double y);
-}
-
-// Abstraction hierarchy (varies independently from WindowImp)
-public abstract class Window {
-  protected final WindowImp imp;
-  protected Window(WindowImp imp) { this.imp = Objects.requireNonNull(imp); }
-  public void drawRect(Point p1, Point p2) {
-    imp.deviceRect(p1.x(), p1.y(), p2.x(), p2.y());
-  }
-  public abstract void drawContents();
-}
-
-public final class IconWindow extends Window {
-  private final String title;
-  public IconWindow(WindowImp imp, String title) { super(imp); this.title = title; }
-  @Override public void drawContents() {
-    imp.deviceRect(0, 0, 48, 48);
-    imp.deviceText(title, 4, 56);
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Decouples interface and implementation at runtime (can even swap implementors dynamically, e.g., switching a collection from list-backed to hash-backed above a size threshold), eliminates compile-time implementation dependencies, allows independent extension of both hierarchies, and hides sharing/reference-counting of implementor bodies.</li>
-            <li><strong>Degenerate Bridge (1 Implementor):</strong> Even when only one implementation exists, splitting Abstraction and Implementor hides representation details from clients ("Cheshire Cat" / Pimpl idiom in C++, or interface + package-private impl in Java).</li>
-            <li><strong>Over-Engineering Risk:</strong> Introducing a Bridge when an abstraction has only one stable implementation and no independent <code>RefinedAbstraction</code> hierarchy adds needless indirection and extra forwarding boilerplate.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Design a Bridge for notifications where <code>Notification</code> has refined abstractions (<code>AlertNotification</code>, <code>DigestNotification</code>) and <code>MessageSender</code> has implementors (<code>EmailSender</code>, <code>SlackSender</code>), avoiding 4 subclasses.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Define <code>interface MessageSender { void sendRaw(String subject, String body); }</code> with <code>EmailSender</code> and <code>SlackSender</code>. Define <code>abstract class Notification</code> holding <code>protected final MessageSender sender;</code> and a method <code>abstract void notifyUser(String msg);</code>. Subclass <code>AlertNotification</code> (prepends <code>"[URGENT] "</code> and calls <code>sender.sendRaw(...)</code>) and <code>DigestNotification</code> (formats summary and calls <code>sender.sendRaw(...)</code>).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You look at a class diagram where <code>Window</code> holds a reference to <code>WindowImp</code>, and <code>TextShape</code> holds a reference to <code>TextView</code>. Structurally both use composition + delegation. How do you tell Bridge from Object Adapter?</summary>
-            <div class="qa-answer">
-              Check <strong>intent and design timing</strong>: in Bridge, <code>Window</code> and <code>WindowImp</code> are designed together up-front so two hierarchies (abstractions and implementations) can evolve independently. In Adapter, <code>Target</code> and <code>Adaptee</code> existed separately with incompatible interfaces and <code>Adapter</code> reconciles them after the fact.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: How can <code>Window</code> instantiate the right <code>WindowImp</code> (e.g., <code>XWindowImp</code> vs. <code>PMWindowImp</code>) without hard-coding concrete platform classes inside <code>Window</code>'s constructor?</summary>
-            <div class="qa-answer">
-              Delegate <code>WindowImp</code> creation to an <strong>Abstract Factory</strong> (e.g., <code>WindowSystemFactory.getInstance().makeWindowImp()</code>), or inject the <code>WindowImp</code> via constructor from the application's composition root.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 3. COMPOSITE -->
-    <article id="gof-composite" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Composite (Object Structural)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=183" target="_blank" rel="noopener">PDF p. 183</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Compose objects into tree structures to represent part-whole hierarchies. Composite lets clients treat individual objects and compositions of objects uniformly. Without it, client code handling recursive hierarchies (graphics inside pictures, hardware parts inside chassis inside cabinets, expressions inside expressions) becomes littered with <code>if (isLeaf) ... else ...</code> branching logic everywhere.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a shipping box and an individual product item on a warehouse scale. Both implement one contract: <code>getWeight()</code>. If you weigh a single laptop, it returns its own weight; if you weigh a pallet box containing three laptops and two smaller accessory boxes, the box simply sums <code>getWeight()</code> across everything inside it. The scale operator doesn't need to unpack the box or care whether they are weighing one item or a nested crate of crates.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Component</code> (<code>Equipment</code> / <code>Graphic</code>) declares the uniform interface (and optional child management/parent link); <code>Leaf</code> (<code>FloppyDisk</code>, <code>Rectangle</code>) has no children and executes primitive operations directly; <code>Composite</code> (<code>CompositeEquipment</code>, <code>Picture</code>) stores child <code>Component</code>s and delegates operations across them (often aggregating results); <code>Client</code> manipulates everything through <code>Component</code>.</li>
-            <li><strong>Transparency vs. Safety Trade-off (GoF p. 167–169):</strong> Declaring <code>add()</code>/<code>remove()</code> on <code>Component</code> maximizes <em>transparency</em> (clients never downcast), with leaves throwing <code>UnsupportedOperationException</code> (or no-oping) on <code>add</code>. Declaring <code>add()</code>/<code>remove()</code> only on <code>Composite</code> maximizes compile-time <em>safety</em>, at the cost of losing uniformity (or requiring a <code>getComposite()</code> / <code>Optional&lt;Composite&gt;</code> query).</li>
-            <li><strong>Implementation &amp; JDK Examples:</strong> Maintain parent-child invariants inside <code>add</code>/<code>remove</code> if parent pointers exist; cache aggregate metrics (like bounding boxes) with upward cache invalidation. JDK examples: <code>java.awt.Component</code> / <code>java.awt.Container</code>, <code>javax.swing.tree.TreeNode</code>, and DOM <code>org.w3c.dom.Node</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Client forces explicit tag/type checks everywhere
-public double totalPrice(List&lt;Object&gt; items) {
-  double sum = 0;
-  for (Object item : items) {
-    if (item instanceof Disk d) sum += d.price();
-    else if (item instanceof Chassis c) sum += totalPrice(c.parts());
-  }
-  return sum;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public interface Equipment {
-  String name();
-  long netPriceCents();
-  default void add(Equipment child) {
-    throw new UnsupportedOperationException(name() + " is a leaf");
-  }
-  default List&lt;Equipment&gt; children() { return List.of(); }
-}
-
-public record Disk(String name, long netPriceCents) implements Equipment {}
-
-public final class Chassis implements Equipment {
-  private final String name;
-  private final List&lt;Equipment&gt; parts = new ArrayList&lt;&gt;();
-  public Chassis(String name) { this.name = name; }
-  @Override public String name() { return name; }
-  @Override public void add(Equipment child) { parts.add(Objects.requireNonNull(child)); }
-  @Override public List&lt;Equipment&gt; children() { return List.copyOf(parts); }
-  @Override public long netPriceCents() {
-    return parts.stream().mapToLong(Equipment::netPriceCents).sum();
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Simplifies clients (eliminates tag-and-case dispatch), makes adding new <code>Leaf</code> or <code>Composite</code> subclasses trivial, and naturally represents recursive part-whole trees.</li>
-            <li><strong>Overly General Type Constraint:</strong> Making it easy to compose any <code>Component</code> prevents the type system from restricting which child types a specific <code>Composite</code> may hold (e.g., disallowing a <code>Cabinet</code> inside a <code>Bus</code>)—requiring runtime checks inside <code>add()</code>.</li>
-            <li><strong>How it breaks:</strong> Adding a composite to itself (or an ancestor) creates a cycle that causes infinite recursion (<code>StackOverflowError</code>) in <code>netPriceCents()</code> or <code>draw()</code>; also, sharing leaves across multiple parents breaks single-parent pointers (solve via <em>Flyweight</em> by passing parent/context extrinsically).</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Contrast GoF's two ways to declare <code>add()</code>/<code>remove()</code> in Composite (<strong>transparency</strong> vs. <strong>safety</strong>) and implement the safe <code>asComposite()</code> pattern (GoF's <code>GetComposite()</code> translated to idiomatic Java <code>Optional</code>).</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public interface Component {
-  void draw();
-  default Optional&lt;Composite&gt; asComposite() { return Optional.empty(); }
-}
-// Leaf omits add/remove completely (compile-time safety!)
-// Composite overrides asComposite() { return Optional.of(this); } and defines add/remove.</code></pre>
-              <strong>Transparency</strong> puts <code>add/remove</code> on <code>Component</code> (uniformity, runtime error on leaf); <strong>Safety</strong> puts them only on <code>Composite</code> (compile-time checked, requires <code>asComposite()</code>/type check when mutating).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You build a Composite UI tree where every <code>Component</code> stores a single <code>parent</code> pointer for event bubbling (Chain of Responsibility), and later you want to share a single immutable <code>IconLeaf</code> across 50 menus to save memory. What breaks?</summary>
-            <div class="qa-answer">
-              A shared leaf cannot store a unique <code>parent</code> pointer because it sits under 50 different parents simultaneously! GoF notes (p. 167, 200) that when sharing composite leaves via <strong>Flyweight</strong> (turning the tree into a DAG), you must remove the intrinsic <code>parent</code> field and pass context/parent extrinsically during traversal.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Your Composite AST has <code>BinaryExpr</code>, <code>LiteralExpr</code>, and <code>BlockStmt</code>. You keep adding new operations—type-checking, pretty-printing, bytecode generation—every sprint. Which GoF behavioral pattern pairs with Composite to avoid modifying every node class for every new operation?</summary>
-            <div class="qa-answer">
-              <strong>Visitor</strong> (to localize each new operation into its own Visitor class without adding methods to every <code>Leaf</code>/<code>Composite</code>), alongside <strong>Iterator</strong> for traversing child structures cleanly.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 4. DECORATOR -->
-    <article id="gof-decorator" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Decorator (Object Structural · Wrapper)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=195" target="_blank" rel="noopener">PDF p. 195</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Attach additional responsibilities to an object dynamically. Decorators provide a flexible alternative to subclassing for extending functionality. Using inheritance to combine optional features (borders, scrolling, compression, encryption) across objects triggers a combinatorial subclass explosion (<code>BorderedScrollableTextView</code>, <code>CompressedEncryptedFileStream</code>), applies statically to the entire class instead of individual instances, and cannot be stacked twice (like a double border) or added/removed at runtime.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of dressing for winter weather. You (the core <code>ConcreteComponent</code>) wear a base shirt, then layer on a sweater, a rain shell, and a reflective vest. Each outer layer still answers to "person walking down the street" (same <code>Component</code> interface), forwards movement to the layer underneath, and adds warmth or waterproofing before/after delegating. You can stack layers in any order, even wear two sweaters, and peel layers off whenever you walk indoors—without genetically mutating into a <code>SweaterRainShellPerson</code> subclass.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Component</code> (<code>VisualComponent</code> / <code>InputStream</code>) defines the lightweight shared interface; <code>ConcreteComponent</code> (<code>TextView</code> / <code>FileInputStream</code>) provides the base behavior; <code>Decorator</code> (optional abstract base when multiple decorators exist, e.g., <code>FilterInputStream</code>) holds a <code>Component</code> reference and forwards requests; <code>ConcreteDecorator</code> (<code>BorderDecorator</code>, <code>ScrollDecorator</code>, <code>BufferedInputStream</code>) executes extra work before and/or after delegating.</li>
-            <li><strong>Transparent Enclosure &amp; Lightweight Component:</strong> Because <code>Decorator</code> implements <code>Component</code>, clients remain unaware of wrapping and can nest decorators recursively. Keep <code>Component</code> focused on interface, not heavy data fields—otherwise every decorator pays the memory cost of unused base state.</li>
-            <li><strong>JDK Examples:</strong> Java I/O is the textbook Decorator stack: <code>new BufferedInputStream(new GZIPInputStream(new FileInputStream(path)))</code> and <code>BufferedReader</code> wrapping <code>Reader</code>. Also <code>Collections.synchronizedList(list)</code> / <code>Collections.checkedList(list, type)</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Combinatorial subclassing for every feature combination
-class FileStream { void write(byte[] b) { ... } }
-class CompressedFileStream extends FileStream { ... }
-class BufferedFileStream extends FileStream { ... }
-class BufferedCompressedFileStream extends CompressedFileStream { ... }
-// Cannot change order, cannot apply to MemoryStream, cannot remove!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public interface ByteSink {
-  void write(byte[] data) throws IOException;
-}
-
-public abstract class ByteSinkDecorator implements ByteSink {
-  protected final ByteSink delegate;
-  protected ByteSinkDecorator(ByteSink delegate) {
-    this.delegate = Objects.requireNonNull(delegate);
-  }
-  @Override public void write(byte[] data) throws IOException {
-    delegate.write(data);
-  }
-}
-
-public final class CompressingSink extends ByteSinkDecorator {
-  public CompressingSink(ByteSink delegate) { super(delegate); }
-  @Override public void write(byte[] data) throws IOException {
-    super.write(compress(data)); // transform before delegating
-  }
-  private byte[] compress(byte[] data) { return data; }
-}
-
-// Compose dynamically in any order (like java.io streams):
-ByteSink sink = new BufferingSink(new CompressingSink(new FileByteSink(path)));</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Pay-as-you-go functionality (avoids feature-laden base classes), runtime mix-and-match, and even repeated application (two <code>BorderDecorator</code>s).</li>
-            <li><strong>Object Identity Trap (GoF p. 178):</strong> A decorator and its wrapped component are <em>not identical</em> (<code>decorated != component</code>). Never rely on <code>==</code> reference equality or <code>instanceof ConcreteComponent</code> when objects may be decorated.</li>
-            <li><strong>Lots of Little Objects &amp; Skin vs. Guts:</strong> Deep decorator chains complicate debugging ("lots of little objects" looking identical). When the base <code>Component</code> is intrinsically heavyweight, GoF advises using <strong>Strategy</strong> instead—changing the component's "guts" (e.g., passing an adorner/border strategy list inside) rather than wrapping its "skin."</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Using Java's standard I/O decorators, write a one-line pipeline that reads UTF-8 lines efficiently from a gzipped file, and explain which classes play <code>Component</code>, <code>ConcreteComponent</code>, <code>Decorator</code>, and <code>ConcreteDecorator</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>try (BufferedReader br = new BufferedReader(
-       new InputStreamReader(
-         new GZIPInputStream(new FileInputStream("data.txt.gz")), StandardCharsets.UTF_8))) {
-  return br.readLine();
-}</code></pre>
-              <ul>
-                <li><strong>Byte level:</strong> <code>InputStream</code> (Component), <code>FileInputStream</code> (ConcreteComponent), <code>FilterInputStream</code> (Decorator), <code>GZIPInputStream</code> (ConcreteDecorator).</li>
-                <li><strong>Bridge/Adapter:</strong> <code>InputStreamReader</code> adapts <code>InputStream</code> to <code>Reader</code>.</li>
-                <li><strong>Char level:</strong> <code>Reader</code> (Component), <code>BufferedReader</code> (ConcreteDecorator adding buffering + <code>readLine()</code>).</li>
-              </ul>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Your <code>HeavyView</code> class carries 30 fields of layout, font, and event state. Adding borders via a <code>BorderDecorator</code> (subclassing <code>HeavyView</code>) duplicates all 30 unused fields in every wrapper. What GoF guidance applies?</summary>
-            <div class="qa-answer">
-              First, keep <code>Component</code> lightweight (pure interface/minimal state). If <code>HeavyView</code> cannot be made lightweight, switch from <strong>Decorator ("changing the skin")</strong> to <strong>Strategy ("changing the guts")</strong>: let <code>HeavyView</code> hold a list of lightweight <code>Adorner</code>/<code>BorderStrategy</code> objects with a focused interface.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: How does ordering matter when composing <code>new BorderDecorator(new ScrollDecorator(textView))</code> vs. <code>new ScrollDecorator(new BorderDecorator(textView))</code>?</summary>
-            <div class="qa-answer">
-              Order changes behavior! Wrapping <code>ScrollDecorator</code> inside <code>BorderDecorator</code> puts a fixed border around the scrollable viewport; putting <code>BorderDecorator</code> inside <code>ScrollDecorator</code> makes the border scroll along with the text inside the viewport (just as compressing then encrypting differs from encrypting then compressing).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 5. FACADE -->
-    <article id="gof-facade" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Facade (Object Structural)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=205" target="_blank" rel="noopener">PDF p. 205</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Provide a unified interface to a set of interfaces in a subsystem. Facade defines a higher-level interface that makes the subsystem easier to use. As subsystems evolve (often using patterns like Builder, Composite, and Visitor), they split into many small, customizable classes (e.g., <code>Scanner</code>, <code>Parser</code>, <code>ProgramNodeBuilder</code>, <code>CodeGenerator</code>). Most clients just want to call <code>compile(source, out)</code>—not manually wire five low-level subsystem objects and couple themselves to internal subsystem churn.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of ordering room service through a hotel concierge instead of calling the kitchen chef, the sommelier, the billing desk, and the bellhop yourself in exact sequence. The concierge is a <strong>Facade</strong>: they know which internal departments to call and in what order, shielding regular guests from internal complexity—while still allowing a VIP event planner (an advanced client) to talk directly to the chef when custom behavior is genuinely required.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Facade</code> (<code>Compiler</code>) knows which subsystem classes handle each step and delegates client requests to them; <code>Subsystem classes</code> (<code>Scanner</code>, <code>Parser</code>, <code>ProgramNodeBuilder</code>, <code>RISCCodeGenerator</code>) implement the actual work and keep <strong>zero references to the Facade</strong>.</li>
-            <li><strong>Information Hiding &amp; Layering:</strong> A facade does <em>not</em> prohibit advanced clients from accessing subsystem classes directly—you choose between ease of use and full customizability. In Java, you can hide internal-only subsystem classes as package-private (or unexported in a JPMS <code>module-info.java</code>) while exposing only the <code>public</code> Facade and select public APIs.</li>
-            <li><strong>JDK Examples:</strong> <code>java.nio.file.Files</code> (a high-level facade over <code>FileSystem</code>, <code>FileSystemProvider</code>, <code>SeekableByteChannel</code>, and attribute views), <code>java.net.http.HttpClient</code>, and <code>javax.faces.context.FacesContext</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Every caller forced to know &amp; wire 5 internal subsystem classes
-Scanner scanner = new Scanner(sourceInput);
-ProgramNodeBuilder builder = new ProgramNodeBuilder();
-new Parser().parse(scanner, builder);
-CodeGenerator gen = new RiscCodeGenerator(bytecodeOut);
-builder.getRootNode().traverse(gen);</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Facade encapsulates default wiring; subsystem classes stay unaware of Compiler
-public class Compiler {
-  public void compile(Reader sourceInput, OutputStream bytecodeOut) {
-    Scanner scanner = new Scanner(sourceInput);
-    ProgramNodeBuilder builder = new ProgramNodeBuilder();
-    new Parser().parse(scanner, builder);
-    CodeGenerator generator = new RiscCodeGenerator(bytecodeOut);
-    builder.getRootNode().traverse(generator);
-  }
-}
-
-// 95% of callers use one clean call:
-new Compiler().compile(sourceReader, out);</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Shields clients from subsystem details, promotes weak coupling and layered architecture, eliminates circular dependencies, and cuts recompilation/rebuild blast radius when subsystem internals change.</li>
-            <li><strong>Abstract / Configurable Facade:</strong> You can make <code>Facade</code> an interface or constructor-inject subsystem components (e.g., <code>Compiler(CodeGenerator)</code>) if multiple backend targets are needed—though over-parameterizing the facade defeats its primary mission of simplifying the common case.</li>
-            <li><strong>God-Object Anti-Pattern:</strong> A Facade should orchestrate and delegate, <em>not</em> swallow business logic that belongs inside subsystem classes; otherwise it turns into an unmaintainable God class that every feature touches.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>How does a Java package or JPMS module realize GoF's "Public versus private subsystem classes" guidance (PDF p. 208) when building a <code>Compiler</code> facade?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              Place internal subsystem helpers (e.g., <code>BytecodeEmitter</code>, <code>SymbolTable</code>) in an internal package (not <code>exports</code>-ed in <code>module-info.java</code>) or make them package-private alongside <code>public class Compiler</code> in the same package. Export only <code>Compiler</code> (and any public extension points like <code>Scanner</code>/<code>Parser</code> if advanced callers still need direct access).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Both Facade and Mediator sit between a caller and several objects to simplify interactions. What is the fundamental structural and directional difference?</summary>
-            <div class="qa-answer">
-              <strong>Facade</strong> is <em>unidirectional</em>: it defines a simpler high-level interface to an existing subsystem, adds no new peer behavior, and the subsystem classes have <strong>no knowledge</strong> of the facade. <strong>Mediator</strong> is <em>multidirectional</em>: colleague objects know about and communicate through the Mediator to decouple peer-to-peer interactions, and Mediator often centralizes coordination behavior that belongs in none of the colleagues.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A junior developer says "Facade is just an Adapter for multiple classes." Why is that inaccurate according to GoF (p. 239)?</summary>
-            <div class="qa-answer">
-              An <strong>Adapter</strong> reuses and conforms to an <em>already-defined expected interface</em> (Target) so incompatible classes work together. A <strong>Facade</strong> defines a <em>brand-new, simplified higher-level interface</em> over a complex subsystem.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 6. FLYWEIGHT -->
-    <article id="gof-flyweight" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Flyweight (Object Structural)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=215" target="_blank" rel="noopener">PDF p. 215</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Use sharing to support large numbers of fine-grained objects efficiently. Representing every character in a 200,000-character document (or every particle/tree in a game) as an independent object carrying its own font, color, coordinates, and parent pointer wastes megabytes of heap and GC overhead—making fine-grained object modeling prohibitively expensive unless sharable intrinsic state is separated from context-dependent extrinsic state.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a physical Gutenberg printing press. A 500-page book contains a million letters, yet the typesetter does not carve a million metal letter blocks—they share one small rack of reusable metal molds ('a', 'b', 'c'...). Each metal mold stores only the <em>shape of the letter</em> (<strong>intrinsic state</strong>). Where that letter lands on page 42, line 7, in 12pt bold ink (<strong>extrinsic state</strong>) is supplied by the printing frame during the press run.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Flyweight</code> (<code>Glyph</code>) declares operations accepting extrinsic state; <code>ConcreteFlyweight</code> (<code>Character</code>) stores only immutable, context-independent <strong>intrinsic state</strong> (e.g., <code>char code</code>); <code>UnsharedConcreteFlyweight</code> (<code>Row</code>, <code>Column</code>) composes flyweights without needing to be shared itself; <code>FlyweightFactory</code> (<code>GlyphFactory</code>) pools and returns shared instances; <code>Client</code> stores or computes <strong>extrinsic state</strong> (e.g., <code>GlyphContext</code> tracking font runs in a compact map/B-tree) and passes it into every flyweight call.</li>
-            <li><strong>Applicability Checklist (GoF p. 197):</strong> All five should hold: (1) huge number of objects, (2) high storage cost, (3) most state can be made extrinsic, (4) many objects collapse into few shared instances, and (5) the app does <em>not</em> rely on object identity (<code>==</code>).</li>
-            <li><strong>JDK Examples:</strong> <code>Integer.valueOf(int)</code> cache (caches <code>-128..127</code>), <code>Boolean.TRUE</code>/<code>FALSE</code>, <code>String.intern()</code>, Java <code>enum</code> constants, and <code>Charset.forName()</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Unshared fine-grained objects: 200,000 instances each
-// duplicating charCode, fontName, fontSize, and x/y coordinates!
-public final class RichChar {
-  private final char code;
-  private final Font font;
-  private final int x, y;
-  public RichChar(char code, Font font, int x, int y) { ... }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// ConcreteFlyweight: stores ONLY intrinsic, immutable state
-public final class CharGlyph implements Glyph {
-  private final char code;
-  CharGlyph(char code) { this.code = code; }
-  @Override public void draw(Canvas canvas, GlyphContext ctx) {
-    canvas.drawChar(code, ctx.currentFont(), ctx.x(), ctx.y());
-  }
-}
-
-// FlyweightFactory: guarantees sharing across contexts
-public final class GlyphFactory {
-  private final Map&lt;Character, CharGlyph&gt; pool = new ConcurrentHashMap&lt;&gt;();
-  public CharGlyph getChar(char c) {
-    return pool.computeIfAbsent(c, CharGlyph::new);
-  }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Space-for-Time Trade-off:</strong> Saves massive heap memory when many instances share intrinsic state and extrinsic state is computed or stored compactly (e.g., font runs in <code>GlyphContext</code>), at the cost of extra lookup/computation time to pass extrinsic state.</li>
-            <li><strong>Identity &amp; Parent-Pointer Trap:</strong> Logical occurrences share the same physical instance, so <code>==</code> checks return <code>true</code> for distinct occurrences in a document; similarly, shared Composite leaves <em>cannot</em> store a parent reference.</li>
-            <li><strong>Memory Leak &amp; Thread-Safety Failure:</strong> An unbounded <code>FlyweightFactory</code> map holding strong references to dynamically created flyweights leaks memory forever unless bounded or backed by weak references (e.g., <code>WeakHashMap</code>/cache eviction). Also, if a ConcreteFlyweight accidentally holds mutable state, concurrent contexts corrupt each other.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does GoF state that <strong>State</strong> and <strong>Strategy</strong> objects are often best implemented as Flyweights (p. 226), and what condition must they satisfy?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              If a <code>State</code> or <code>Strategy</code> object holds <strong>no per-context instance variables</strong> (all context data is passed as method parameters—i.e., extrinsic state), then it is pure stateless behavior. Sharing one singleton/flyweight instance per state or strategy across thousands of contexts eliminates repeated allocations.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You apply Flyweight to a tree-rendering system by sharing <code>TreeMesh</code> objects, but every single tree in the forest has a unique generated bark texture stored inside <code>TreeMesh</code>. Did Flyweight actually save memory?</summary>
-            <div class="qa-answer">
-              No! GoF warns (p. 200): removing extrinsic state does not reduce storage if there are as many distinct intrinsic configurations as objects before sharing. Flyweight works only when removing extrinsic state collapses millions of objects into a small pool of shared intrinsic variants.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Why does <code>Integer.valueOf(100) == Integer.valueOf(100)</code> evaluate to <code>true</code> in Java while <code>Integer.valueOf(1000) == Integer.valueOf(1000)</code> evaluates to <code>false</code>?</summary>
-            <div class="qa-answer">
-              <code>Integer.valueOf</code> implements the Flyweight pattern via <code>IntegerCache</code> for values in <code>-128..127</code> (returning the same pooled instance), whereas <code>1000</code> allocates distinct instances outside the default cache—a classic demonstration of GoF's rule that applications using Flyweights must never depend on object identity (<code>==</code>).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- 7. PROXY -->
-    <article id="gof-proxy" class="item-card">
-      <div class="item-header">
-        <h3>Pattern: Proxy (Object Structural · Surrogate)</h3>
-        <a class="page-link" href="03-design-patterns-gof.pdf#page=227" target="_blank" rel="noopener">PDF p. 227</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Provide a surrogate or placeholder for another object to control access to it. Direct object references cannot defer loading an expensive multi-megabyte raster image until it scrolls onto screen, enforce authorization checks before a method runs, marshal calls across a network boundary, or track references—and baking those cross-cutting concerns into either the client or the real subject couples business logic to lifecycle, security, or remoting details.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of an executive assistant standing at a CEO's office door. To anyone scheduling a meeting, the assistant answers the exact same calendar/request phone line as the CEO (same <code>Subject</code> interface). For routine questions ("when is the office open?"), the assistant answers immediately from cached notes without waking the CEO (<em>Virtual Proxy</em>); for unauthorized callers, the assistant blocks entry (<em>Protection Proxy</em>); and for overseas calls, the assistant translates and forwards the message over the wire (<em>Remote Proxy</em>).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Participants:</strong> <code>Subject</code> (<code>Graphic</code>) defines the common interface; <code>RealSubject</code> (<code>Image</code>) is the real expensive/remote/protected object; <code>Proxy</code> (<code>ImageProxy</code>) implements <code>Subject</code>, controls access to <code>RealSubject</code>, and delegates when appropriate.</li>
-            <li><strong>Four Classic GoF Proxy Types:</strong> (1) <strong>Remote proxy</strong> (local representative for another address space), (2) <strong>Virtual proxy</strong> (lazy creation on demand, caching cheap metadata like image dimensions, or copy-on-write), (3) <strong>Protection proxy</strong> (access-rights checks), and (4) <strong>Smart reference</strong> (reference counting, lazy DB loading, or lock checks).</li>
-            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> For Virtual Proxies under concurrency, use thread-safe lazy initialization (<code>volatile</code> or <code>AtomicReference</code>). To eliminate boilerplate forwarding across huge interfaces (Java's equivalent of Smalltalk's <code>doesNotUnderstand:</code>), use <code>java.lang.reflect.Proxy.newProxyInstance(...)</code> with an <code>InvocationHandler</code>. JDK examples: <code>java.lang.reflect.Proxy</code>, <code>Collections.unmodifiableList(list)</code> (Protection Proxy rejecting writes), and Java RMI stubs.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Eagerly loading every embedded image on document open,
-// or scattering null/permission checks in every caller
-public void openDocument(List&lt;String&gt; paths) {
-  for (String path : paths) {
-    graphics.add(new HeavyRasterImage(path)); // blocks startup &amp; wastes RAM!
-  }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public interface Graphic {
-  Dimension getExtent();
-  void draw(Canvas canvas);
-}
-
-// Virtual Proxy: defers heavy disk/network load until draw() or uncached getExtent()
-public final class ImageProxy implements Graphic {
-  private final Path file;
-  private Dimension cachedExtent;
-  private volatile HeavyRasterImage realImage;
-
-  public ImageProxy(Path file, Dimension cachedExtent) {
-    this.file = Objects.requireNonNull(file);
-    this.cachedExtent = cachedExtent; // may be null until loaded
-  }
-  private HeavyRasterImage real() {
-    HeavyRasterImage img = realImage;
-    if (img == null) {
-      synchronized (this) {
-        if (realImage == null) realImage = new HeavyRasterImage(file);
-        img = realImage;
-      }
-    }
-    return img;
-  }
-  @Override public Dimension getExtent() {
-    if (cachedExtent == null) cachedExtent = real().getExtent();
-    return cachedExtent;
-  }
-  @Override public void draw(Canvas canvas) { real().draw(canvas); }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Consequences:</strong> Adds a clean level of indirection enabling lazy loading, copy-on-write optimizations, remote transparency, and centralized access checks without changing clients or <code>RealSubject</code>.</li>
-            <li><strong>Dynamic Proxy Trade-offs:</strong> <code>java.lang.reflect.Proxy</code> works only on <em>interfaces</em> (not concrete classes without bytecode tools) and incurs reflection/boxing overhead, plus <code>equals</code>/<code>hashCode</code>/<code>==</code> identity surprises (echoing GoF's Smalltalk <code>==</code> warning on p. 232).</li>
-            <li><strong>Proxy vs. Decorator Confusion:</strong> While structurally similar, a Virtual Proxy often starts with only an indirect reference (file path/URL/ID) and instantiates <code>RealSubject</code> itself, whereas a Decorator always wraps an already-created <code>Component</code> to layer on new responsibilities.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a Java dynamic <strong>Protection Proxy</strong> using <code>java.lang.reflect.Proxy</code> that wraps any interface <code>T</code> and throws <code>SecurityException</code> whenever a caller without admin role invokes a method whose name starts with <code>"delete"</code> or <code>"update"</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>@SuppressWarnings("unchecked")
-public static &lt;T&gt; T readOnlyGuard(Class&lt;T&gt; iface, T target, BooleanSupplier isAdmin) {
-  return (T) Proxy.newProxyInstance(
-      iface.getClassLoader(),
-      new Class&lt;?&gt;[] { iface },
-      (proxy, method, args) -&gt; {
-        String name = method.getName();
-        if ((name.startsWith("delete") || name.startsWith("update")) &amp;&amp; !isAdmin.getAsBoolean()) {
-          throw new SecurityException("Admin required for " + name);
-        }
-        return method.invoke(target, args);
-      });
-}</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: An ORM returns a dynamic lazy Proxy for <code>Order.getCustomer()</code>. A developer checks <code>if (order.getCustomer().getClass() == Customer.class)</code> or passes the proxy to <code>==</code> against a loaded <code>Customer</code> instance. Why does this fail?</summary>
-            <div class="qa-answer">
-              Just as GoF warns for Smalltalk proxies (p. 232) and Decorators, a proxy is a separate surrogate object with its own generated proxy class—so both <code>==</code> identity and exact <code>getClass()</code> checks against <code>RealSubject</code> fail. Rely on interface contracts and domain identifiers (<code>equals</code>) rather than object identity or concrete class checks.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Contrast how <code>Collections.unmodifiableList(list)</code> (Proxy) differs from <code>Collections.synchronizedList(list)</code> (Decorator) despite both wrapping a <code>List</code>.</summary>
-            <div class="qa-answer">
-              <code>unmodifiableList</code> is a <strong>Protection Proxy</strong>: its intent is to <em>control/restrict access</em> by throwing <code>UnsupportedOperationException</code> on mutating methods. <code>synchronizedList</code> is a <strong>Decorator</strong>: its intent is to <em>add a responsibility</em> (thread-safe mutual exclusion) before delegating every operation.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
+    <section class="section-card">
+      <h2>Concepts in Ch 4 (7 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="gof-adapter">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-adapter.html">Adapter (Class, Object Structural · Wrapper)</a>
+          <span class="hub-meta">PDF p. 159</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-bridge">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-bridge.html">Bridge (Object Structural · Handle/Body)</a>
+          <span class="hub-meta">PDF p. 171</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-composite">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-composite.html">Composite (Object Structural)</a>
+          <span class="hub-meta">PDF p. 183</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-decorator">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-decorator.html">Decorator (Object Structural · Wrapper)</a>
+          <span class="hub-meta">PDF p. 195</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-facade">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-facade.html">Facade (Object Structural)</a>
+          <span class="hub-meta">PDF p. 205</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-flyweight">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-flyweight.html">Flyweight (Object Structural)</a>
+          <span class="hub-meta">PDF p. 215</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="gof-proxy">
+          <span class="hub-num">Pattern</span>
+          <a href="items/gof-proxy.html">Proxy (Object Structural · Surrogate)</a>
+          <span class="hub-meta">PDF p. 227</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
     <section class="checkpoint">
       <h2>Chapter Synthesis: Comparing Structural Patterns (GoF p. 239)</h2>
       <p>Structural patterns look alike on paper because they rely on the same two mechanisms—inheritance and object composition—but differ sharply in <strong>intent</strong>:</p>
@@ -774,8 +92,10 @@ public static &lt;T&gt; T readOnlyGuard(Class&lt;T&gt; iface, T target, BooleanS
     </section>
 
     <div class="footer-nav">
-      <a class="btn" href="03-creational-patterns.html">&larr; Ch 3 (Creational Patterns)</a>
-      <a class="btn btn-primary" href="05-behavioral-patterns.html">Next: Ch 5 (Behavioral Patterns) &rarr;</a>
+      <a class="btn" href="03-creational-patterns.html">&larr; Ch 3</a>
+      <a class="btn" href="index.html">GoF Hub</a>
+      <a class="btn btn-primary" href="items/gof-adapter.html">Start First Concept &rarr;</a>
+      <a class="btn" href="05-behavioral-patterns.html">Next: Ch 5 &rarr;</a>
     </div>
   </main>
 

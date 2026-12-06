@@ -17,568 +17,71 @@
         <strong>Ch 14 (Sections 14.1–14.6)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=195" target="_blank" rel="noopener">Open PDF (p. 195)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="jcip-ch14">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="02-java-concurrency-in-practice.pdf#page=195" target="_blank" rel="noopener">Open PDF (p. 195)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 14 · Sections 14.1–14.6</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Ch 14 &middot; Sections 14.1–14.6</span>
       <h1>Building Custom Synchronizers</h1>
       <p>Master state-dependent preconditions, the strict rules of intrinsic condition queues (<code>wait</code>/<code>notifyAll</code>), explicit <code>Condition</code> wait sets, and how <code>AbstractQueuedSynchronizer</code> (AQS) powers <code>java.util.concurrent</code>.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="sections">0 / 6 sections completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Section</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to section">
-        <a href="#sec-14-1">14.1 State Dependence</a>
-        <a href="#sec-14-2">14.2 Condition Queues</a>
-        <a href="#sec-14-3">14.3 Explicit Condition</a>
-        <a href="#sec-14-4">14.4 Synchronizer Anatomy</a>
-        <a href="#sec-14-5">14.5 AQS</a>
-        <a href="#sec-14-6">14.6 AQS in j.u.c</a>
-      </nav>
-    </div>
-
-    <!-- SECTION 14.1 -->
-    <article id="sec-14-1" class="item-card">
-      <div class="item-header">
-        <h3>14.1: Managing State Dependence</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=195" target="_blank" rel="noopener">PDF p. 195</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>In sequential code, if a precondition fails (e.g., an empty buffer), it can never become true on its own, so failing immediately is the only option. In concurrent code, another thread can make the precondition true milliseconds later. Propagating precondition failures to callers forces retry boilerplate and destroys FIFO fairness, while naive polling/sleeping trades CPU burn against oversleeping latency—motivating condition queues that suspend threads and wake them promptly upon state transitions.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Waiting for toast illustrates the three approaches. <strong>GrumpyBoundedBuffer</strong> is a toaster that throws your bread on the floor if you press the lever early, forcing you to keep walking back and retrying. <strong>SleepyBoundedBuffer</strong> is walking outside to read the paper and setting a kitchen timer for every 5 minutes—if the timer is too short you wear out your shoes (CPU spinning); if too long, your toast sits cold ("oversleeping", Figure 14.1). A <strong>condition queue</strong> is listening for the toaster's bell: you relax until the bell rings, then immediately check the toast.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>First choice:</strong> Build on existing library classes (<code>BlockingQueue</code>, <code>Semaphore</code>, <code>CountDownLatch</code>) whenever possible.</li>
-            <li><strong>Canonical blocking structure (Listing 14.1):</strong> Acquire the lock protecting state variables &rarr; loop <code>while (!precondition)</code> releasing lock, waiting, and reacquiring lock &rarr; perform action while still holding the lock.</li>
-            <li><strong>Why lock must be released while waiting:</strong> If a thread sleeps or blocks while still holding the buffer lock, no producer/consumer can ever enter to change the buffer state—guaranteed deadlock.</li>
-            <li><strong>Condition queues (Listing 14.6):</strong> <code>Object.wait()</code> atomically releases the intrinsic lock and suspends the thread; upon notification, it reacquires the lock before returning. Condition queues do not add new semantic power over sleep-polling (aside from fair explicit queues), but dramatically improve CPU efficiency, context-switch overhead, and responsiveness.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// SleepyBoundedBuffer (Listing 14.5): busy-sleep trade-off
-public V take() throws InterruptedException {
-    while (true) {
-        synchronized (this) {
-            if (!isEmpty()) return doTake();
-        }
-        Thread.sleep(SLEEP_GRANULARITY); // wastes CPU or oversleeps!
-    }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// BoundedBuffer using intrinsic condition queue (Listing 14.6)
-public synchronized void put(V v) throws InterruptedException {
-    while (isFull())
-        wait(); // atomically releases lock &amp; suspends
-    doPut(v);
-    notifyAll();
-}
-public synchronized V take() throws InterruptedException {
-    while (isEmpty())
-        wait();
-    V v = doTake();
-    notifyAll();
-    return v;
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Balking (<code>GrumpyBoundedBuffer</code>) keeps the buffer simple but abuses exceptions for normal control flow ("red light is not an exceptional traffic condition") and prevents FIFO arrival ordering. Poll-and-sleep hides retry logic from callers but forces a hard trade-off between CPU waste and responsiveness.</li>
-            <li><strong>When NOT to use:</strong> Rolling custom <code>BaseBoundedBuffer</code> subclasses in production when <code>ArrayBlockingQueue</code> or <code>LinkedBlockingQueue</code> already exists.</li>
-            <li><strong>How it breaks:</strong> Calling <code>Thread.sleep(...)</code> <em>inside</em> the <code>synchronized</code> block holds the lock while asleep, permanently starving the thread that would satisfy the precondition.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Trace the exact 4-step lock lifecycle of Listing 14.1 (<code>blockingAction</code>) and explain why <code>Object.wait()</code> must release the lock and suspend the thread <em>atomically</em>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              (1) Acquire lock guarding state; (2) test precondition while holding lock; (3) if false, release lock, wait until notified/interrupted/timed out, and reacquire lock before re-testing in a <code>while</code> loop; (4) execute action with lock held. Release-and-suspend must be atomic so a notifying thread cannot run between lock release and suspension, which would cause a missed signal.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Why does <code>GrumpyBoundedBuffer</code> make FIFO fairness among waiting consumers nearly impossible even if callers retry in a loop?</summary>
-            <div class="qa-answer">
-              Once <code>take()</code> throws <code>BufferEmptyException</code> and drops the caller out of the method, the buffer discards all knowledge of who arrived first; whichever caller's sleep timer happens to wake up right after a <code>put()</code> wins the race.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: What is "oversleeping" in <code>SleepyBoundedBuffer</code>, and why is <code>Thread.yield()</code> only a partial compromise?</summary>
-            <div class="qa-answer">
-              Oversleeping occurs when the precondition becomes true right after the polling thread calls <code>Thread.sleep(SLEEP_GRANULARITY)</code>, delaying wakeup for the remainder of the sleep interval (Figure 14.1). Calling <code>Thread.yield()</code> hints the scheduler to switch threads immediately rather than wasting a quantum, but still spins CPU cycles repeatedly if no state change happens soon.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 14.2 -->
-    <article id="sec-14-2" class="item-card">
-      <div class="item-header">
-        <h3>14.2: Using Condition Queues</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=199" target="_blank" rel="noopener">PDF p. 199</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><code>Object.wait</code>, <code>notify</code>, and <code>notifyAll</code> are deceptively error-prone because neither the Java compiler nor the JVM enforces the invisible contract binding a condition queue: the <strong>condition predicate</strong>. Without testing the predicate in a loop under the right lock and notifying on every relevant state transition, programs suffer missed signals, hijacked signals, and broken invariants.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>An intrinsic condition queue is like having both your toaster and your coffee maker wired to the same single bell, plus a loose wire that sometimes rings the bell spuriously. When the bell rings (<code>wait()</code> returns), you still have to open your eyes and check whether <em>your</em> appliance is actually ready (<code>while (!predicate)</code>). If you walk into the kitchen and sit down listening for the bell without checking if the toast already finished while you were outside, you'll starve waiting for a bell that already rang (<em>missed signal</em>—notifications are not sticky!).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Three-way invariant:</strong> (a) The condition predicate is built from state variables guarded by a lock; (b) you must hold that lock to test the predicate and call <code>wait</code>/<code>notify</code>/<code>notifyAll</code>; (c) the lock object and condition-queue object must be the <em>same</em> object.</li>
-            <li><strong>Why <code>while (!conditionPredicate())</code> is mandatory:</strong> When <code>wait()</code> returns (with no priority over new callers in reacquiring the lock), the predicate might be false because: (1) another thread changed state between notification and lock reacquisition, (2) <code>notifyAll()</code> woke threads waiting on a <em>different</em> predicate sharing the queue, or (3) a <em>spurious wakeup</em> occurred.</li>
-            <li><strong>Missed signals vs. hijacked signals:</strong> Failing to test the predicate before calling <code>wait()</code> misses signals (notifications are not sticky). Calling single <code>notify()</code> when multiple predicates share one queue risks waking a waiter for predicate A when predicate B became true—a <em>hijacked signal</em>.</li>
-            <li><strong>When single <code>notify()</code> is safe:</strong> Only when <em>both</em> hold: (1) <strong>Uniform waiters</strong> (one condition predicate, identical post-wait logic) and (2) <strong>One-in, one-out</strong> (each notification enables at most one thread—unlike a broadcast gate).</li>
-            <li><strong>Conditional notification &amp; encapsulation:</strong> Notifying only on empty&rarr;nonempty transitions (<code>wasEmpty</code>, Listing 14.8) avoids wasted wakeups, and keeping the lock/condition queue <code>private</code> prevents alien code from hijacking signals—though it sacrifices client-side locking and complicates subclassing (<code>ThreadGate</code> uses a <code>generation</code> counter, Listing 14.9, so rapid <code>open(); close();</code> still releases waiting threads).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// BUG 1: 'if' instead of 'while' breaks on spurious wakeup / stolen state
-// BUG 2: notify() instead of notifyAll() hijacks signals between full/empty
-public synchronized void put(V v) throws InterruptedException {
-    if (isFull())
-        wait();
-    doPut(v);
-    notify(); // may wake another producer instead of a waiting consumer!
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Canonical state-dependent form (Listing 14.7)
-void stateDependentMethod() throws InterruptedException {
-    synchronized (lock) {
-        while (!conditionPredicate())
-            lock.wait();
-        // lock still held; predicate guaranteed true right here!
-        actOnState();
-    }
-}
-
-// Recloseable gate with generation counter (Listing 14.9)
-public synchronized void await() throws InterruptedException {
-    int arrivalGeneration = generation;
-    while (!isOpen &amp;&amp; arrivalGeneration == generation)
-        wait();
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Using <code>notifyAll()</code> conservatively guarantees safety when multiple predicates share a queue, but wakes all <em>n</em> waiters to contend for the lock only for one to proceed—causing up to <em>O(n<sup>2</sup>)</em> wakeups and heavy context-switch churn.</li>
-            <li><strong>When NOT to use:</strong> Conditional notification and single <code>notify()</code> are error-prone optimizations ("first make it right, then make it fast") and fragile under subclassing unless wait/notify protocols are documented and exposed—or subclassing is prohibited.</li>
-            <li><strong>How it breaks:</strong> Adding a new state-dependent method (e.g., <code>awaitClose()</code> on <code>ThreadGate</code>) without updating exit protocols in <code>close()</code> leaves new waiters stranded; exposing the intrinsic <code>this</code> lock lets external callers wait on it and hijack single notifications.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>ThreadGate</code> (Listing 14.9) need a <code>generation</code> counter instead of simply looping <code>while (!isOpen) wait();</code>?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              If <code>open()</code> and <code>close()</code> are called in rapid succession, by the time threads awakened by <code>notifyAll()</code> reacquire the lock and re-test <code>isOpen</code>, the gate may already be closed again—trapping threads that were waiting when the gate opened. Capturing <code>int arrivalGeneration = generation;</code> and waiting <code>while (!isOpen &amp;&amp; arrivalGeneration == generation)</code> ensures any thread present during an open cycle passes.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A custom bounded stack uses single <code>notify()</code> safely because <code>push</code> never blocks and only <code>pop</code> waits on <code>!isEmpty()</code>. A teammate subclasses it and adds a blocking <code>popTwo()</code> method that waits until <code>size &gt;= 2</code>. What breaks?</summary>
-            <div class="qa-answer">
-              The <strong>uniform waiters</strong> requirement is now violated! If <code>push()</code> pushes the 1st item and calls single <code>notify()</code>, it might wake a <code>popTwo()</code> thread (which sees <code>size == 1</code> and goes back to sleep) instead of a single-item <code>pop()</code> thread—losing the signal. The subclass must override <code>push()</code> to call <code>notifyAll()</code> (if the base class documented and exposed its protocol).
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You implement <code>BoundedBuffer</code> with conditional notification: <code>put()</code> only calls <code>notifyAll()</code> when <code>wasEmpty</code> is true, and <code>take()</code> only calls <code>notifyAll()</code> when <code>wasFull</code> is true. Why must <code>take()</code> use <code>notifyAll()</code> (not <code>notify()</code>) when <code>wasFull</code> is true, even if there are multiple waiting producers?</summary>
-            <div class="qa-answer">
-              Because consumers waiting on <code>!isEmpty()</code> share the same intrinsic condition queue! Also, if 2 producers are waiting and 2 <code>take()</code> calls happen rapidly before a producer wakes, only the first <code>take()</code> saw <code>wasFull</code>; if it used single <code>notify()</code> and woke a waiting consumer instead, neither producer would ever be woken. Using <code>notifyAll()</code> avoids hijacked signals.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 14.3 -->
-    <article id="sec-14-3" class="item-card">
-      <div class="item-header">
-        <h3>14.3: Explicit Condition Objects</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=204" target="_blank" rel="noopener">PDF p. 204</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Every intrinsic lock has at most one intrinsic condition queue, forcing unrelated condition predicates (like "not full" and "not empty") onto the same wait set—which prevents safe single notification and causes thundering-herd <code>notifyAll()</code> wakeups. <code>java.util.concurrent.locks.Condition</code> generalizes intrinsic condition queues just as <code>Lock</code> generalizes intrinsic locks, letting a single <code>Lock</code> create multiple dedicated wait sets.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Instead of wiring your toaster and coffee maker to one shared kitchen bell, <code>Lock.newCondition()</code> gives you two distinct chimes: a <code>notFull</code> chime for producers and a <code>notEmpty</code> chime for consumers. When a consumer empties a slot, it rings only the <code>notFull</code> chime once (<code>signal()</code>), waking a single waiting producer directly without startling a single sleeping consumer.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Creation &amp; binding:</strong> Call <code>lock.newCondition()</code> on an explicit <code>Lock</code>; the <code>Condition</code> inherits the lock's fairness setting (FIFO wakeup for fair locks) and requires holding that <code>Lock</code> when testing predicates, calling <code>await()</code>, or calling <code>signal()</code>/<code>signalAll()</code>.</li>
-            <li><strong>Rich API (Listing 14.10):</strong> Supports <code>await()</code>, timed <code>await(time, unit)</code> / <code>awaitNanos(nanos)</code>, deadline <code>awaitUntil(Date)</code>, uninterruptible <code>awaitUninterruptibly()</code>, and notifications <code>signal()</code> / <code>signalAll()</code>.</li>
-            <li><strong>Separate wait sets enable single <code>signal()</code>:</strong> In <code>ConditionBoundedBuffer</code> (Listing 14.11), <code>put</code> awaits <code>notFull</code> and calls <code>notEmpty.signal()</code>; <code>take</code> awaits <code>notEmpty</code> and calls <code>notFull.signal()</code>—satisfying uniform waiters and one-in-one-out cleanly.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// HAZARD: Condition extends Object, so it inherits wait() and notify()!
-notEmpty.wait();   // WRONG! Monitors the Condition instance, throws
-notEmpty.notify(); // IllegalMonitorStateException and ignores awaiters!</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// ConditionBoundedBuffer (Listing 14.11)
-private final Lock lock = new ReentrantLock();
-private final Condition notFull  = lock.newCondition();
-private final Condition notEmpty = lock.newCondition();
-
-public void put(T x) throws InterruptedException {
-    lock.lock();
-    try {
-        while (count == items.length)
-            notFull.await();
-        enqueue(x);
-        notEmpty.signal(); // safe single notification!
-    } finally {
-        lock.unlock();
-    }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Requires using explicit <code>Lock</code> (with manual <code>try</code>/<code>finally</code> release), so prefer intrinsic <code>wait</code>/<code>notifyAll</code> if you don't need multiple wait sets, fair condition queuing, deadline waiting, or uninterruptible waits.</li>
-            <li><strong>When NOT to use:</strong> Simple classes with a single condition predicate already using <code>synchronized</code>.</li>
-            <li><strong>How it breaks:</strong> Accidentally calling <code>cond.wait()</code> or <code>cond.notify()</code> instead of <code>cond.await()</code> / <code>cond.signal()</code> compiles silently because <code>Condition</code> inherits <code>Object</code>'s methods, failing at runtime with <code>IllegalMonitorStateException</code>.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is <code>notEmpty.signal()</code> (single signal) safe in <code>ConditionBoundedBuffer</code> (Listing 14.11), whereas <code>notify()</code> was unsafe in <code>BoundedBuffer</code> (Listing 14.6)?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              In <code>ConditionBoundedBuffer</code>, producers and consumers wait on separate <code>Condition</code> objects (<code>notFull</code> vs. <code>notEmpty</code>). Every thread waiting on <code>notEmpty</code> shares the exact same condition predicate (<code>count &gt; 0</code>) and logic (uniform waiters), and each <code>put</code> adds one element enabling at most one waiting <code>take</code> (one-in, one-out), eliminating hijacked signals.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You create a fair lock <code>Lock lock = new ReentrantLock(true); Condition ready = lock.newCondition();</code>. In what order are threads released from <code>ready.await()</code> when <code>ready.signal()</code> is called?</summary>
-            <div class="qa-answer">
-              <code>Condition</code> objects inherit the fairness setting of their associated <code>Lock</code>; for a fair lock, threads are released from <code>Condition.await()</code> in <strong>FIFO order</strong>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You need a blocking wait on a condition predicate that must NOT abort on thread interruption, plus a separate wait with an exact wall-clock <code>Date</code> deadline. Which <code>Condition</code> methods handle these?</summary>
-            <div class="qa-answer">
-              Use <code>awaitUninterruptibly()</code> (does not throw <code>InterruptedException</code>) for the uninterruptible wait, and <code>awaitUntil(Date deadline)</code> for the calendar-deadline wait.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 14.4 -->
-    <article id="sec-14-4" class="item-card">
-      <div class="item-header">
-        <h3>14.4: Anatomy of a Synchronizer</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=205" target="_blank" rel="noopener">PDF p. 205</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><code>ReentrantLock</code>, <code>Semaphore</code>, <code>CountDownLatch</code>, <code>ReentrantReadWriteLock</code>, <code>FutureTask</code>, and <code>SynchronousQueue</code> all behave like a "gate" controlling which threads pass, wait, or fail immediately—and all support interruptible, uninterruptible, timed, and fair/nonfair queuing. Implementing one synchronizer on top of another (like <code>SemaphoreOnLock</code>) introduces <em>two</em> points of blocking and double contention; factoring the shared queuing machinery into <code>AbstractQueuedSynchronizer</code> (AQS) gives every synchronizer a single blocking point and high scalability.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Building <code>SemaphoreOnLock</code> is like putting a ticket booth (<code>Condition</code>) behind a guarded turnstile (<code>ReentrantLock</code>): every visitor has to wait in line at the turnstile just to ask if tickets are left, and then wait in a second line at the booth if they're sold out. AQS merges the turnstile and ticket booth into a single smart gate—visitors check the ticket counter atomically in one step and only ever park in one queue.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Interchangeability:</strong> Locks can build counting semaphores (<code>SemaphoreOnLock</code>, Listing 14.12) and vice versa, because both implement state-gated thread admission.</li>
-            <li><strong>Why layering synchronizers hurts:</strong> In <code>SemaphoreOnLock</code>, <code>acquire()</code> can block <em>twice</em>—first contending on <code>lock.lock()</code> guarding <code>permits</code>, and second blocking on <code>permitsAvailable.await()</code>.</li>
-            <li><strong>Single blocking point with AQS:</strong> AQS handles FIFO wait-queue management and atomic state transitions internally, so AQS-based synchronizers block at most once, cutting context-switch overhead and raising throughput.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// SemaphoreOnLock (Listing 14.12): two potential blocking points
-public void acquire() throws InterruptedException {
-    lock.lock(); // Blocking point #1: lock contention
-    try {
-        while (permits &lt;= 0)
-            permitsAvailable.await(); // Blocking point #2: condition wait
-        --permits;
-    } finally { lock.unlock(); }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Standard j.u.c synchronizers delegate to AQS:
-// single atomic state check + single FIFO wait queue
-Semaphore sem = new Semaphore(permits);
-sem.acquire(); // checks CAS state once; parks in AQS queue only if needed</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Layering a custom synchronizer on <code>ReentrantLock</code> + <code>Condition</code> is simpler to write and reason about for custom multi-field state, at the cost of lock-acquisition overhead on every <code>acquire</code>/<code>release</code>.</li>
-            <li><strong>When NOT to use AQS:</strong> When your synchronizer needs to guard complex multi-variable state that cannot fit cleanly into an integer + CAS/volatile piggybacking, or when performance of a <code>Lock</code>+<code>Condition</code> wrapper is already sufficient.</li>
-            <li><strong>How it breaks:</strong> Note that in Java 6, even <code>SynchronousQueue</code> moved off AQS to a scalable non-blocking dual-queue/dual-stack algorithm—showing that while AQS fits most synchronizers, specialized handoff structures can outgrow it.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the six <code>java.util.concurrent</code> classes mentioned in JCIP 14.4 that were originally built on AQS, and explain the core performance advantage AQS has over <code>SemaphoreOnLock</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <code>ReentrantLock</code>, <code>Semaphore</code>, <code>CountDownLatch</code>, <code>ReentrantReadWriteLock</code>, <code>SynchronousQueue</code> (replaced by a non-blocking implementation in Java 6), and <code>FutureTask</code>. Unlike <code>SemaphoreOnLock</code>—which can block both acquiring the guard lock and waiting on the condition—AQS-based synchronizers have only <strong>one</strong> blocking point, reducing context switches and boosting throughput.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: You build a custom barrier using a <code>ReentrantLock</code> and a <code>Condition</code>, and profiling shows heavy thread parking even when permits/slots are immediately available. Why does this happen?</summary>
-            <div class="qa-answer">
-              Every caller must contend for the internal <code>ReentrantLock</code> just to inspect the state, creating a blocking/contention point before the condition predicate is even checked. An AQS-based design uses non-blocking CAS on the state integer first and only queues threads when the gate is closed.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: True or false: in <code>java.util.concurrent</code>, <code>Semaphore</code> is implemented on top of <code>ReentrantLock</code> (or <code>ReentrantLock</code> on top of a 1-permit <code>Semaphore</code>).</summary>
-            <div class="qa-answer">
-              False. Although each <em>could</em> theoretically be implemented on top of the other (as <code>SemaphoreOnLock</code> demonstrates), both are actually implemented independently on top of the shared <code>AbstractQueuedSynchronizer</code> (AQS) framework.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 14.5 -->
-    <article id="sec-14-5" class="item-card">
-      <div class="item-header">
-        <h3>14.5: AbstractQueuedSynchronizer</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=206" target="_blank" rel="noopener">PDF p. 206</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Writing a lock-free wait queue with cancellation, timeouts, interruption, fairness, and condition variables from scratch is extraordinarily subtle and bug-prone. <code>AbstractQueuedSynchronizer</code> (AQS) encapsulates all wait-queue mechanics around a single <code>volatile int</code> state manipulated via <code>getState</code>, <code>setState</code>, and <code>compareAndSetState</code>, asking subclasses only to define the domain-specific <code>tryAcquire*</code>/<code>tryRelease*</code> transitions.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>AQS is like a standardized DMV waiting room with an electronic scoreboard (the <code>int state</code>) and a ticket-queue kiosk. As a synchronizer author, you don't build the waiting chairs, call-up screens, or timeout alarms—you only write two tiny rules on a card: "Looking at the scoreboard number, can this visitor pass right now (<code>tryAcquire</code>)?" and "When a visitor leaves, update the scoreboard and tell the kiosk whether someone in the waiting room might now pass (<code>tryRelease</code>)."</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>State management:</strong> AQS holds one <code>int</code> accessed via protected <code>getState()</code>, <code>setState(int)</code>, and <code>compareAndSetState(expect, update)</code>, all carrying <code>volatile</code> memory semantics.</li>
-            <li><strong>Acquire &amp; release template methods (Listing 14.13):</strong> Blocking <code>acquire</code> loops calling <code>tryAcquire</code>; on failure it enqueues and parks the thread. Non-blocking <code>release</code> calls <code>tryRelease</code> and unblocks queued threads if <code>tryRelease</code> returns <code>true</code> (AQS's explicit <em>exit protocol</em>).</li>
-            <li><strong>Exclusive vs. shared hooks:</strong> Exclusive synchronizers implement <code>tryAcquire</code>, <code>tryRelease</code>, and <code>isHeldExclusively</code>. Shared synchronizers implement <code>tryAcquireShared</code> (returns <code>&lt; 0</code> on failure, <code>0</code> if acquired with no more shared acquires possible, <code>&gt; 0</code> if acquired and subsequent shared acquires may also succeed) and <code>tryReleaseShared</code> (returns <code>true</code> if waiting threads may be unblocked).</li>
-            <li><strong>Delegate, never subclass publicly (<code>OneShotLatch</code>, Listing 14.14):</strong> Always wrap a <code>private final Sync extends AbstractQueuedSynchronizer</code> inner class so callers cannot invoke AQS's public acquire/release methods directly.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Publicly extending AQS exposes dangerous raw AQS methods to callers
-public class OneShotLatch extends AbstractQueuedSynchronizer {
-    // Callers can accidentally call release(99) or acquireInterruptibly(1)!
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Private inner Sync delegates cleanly (Listing 14.14)
-@ThreadSafe
-public class OneShotLatch {
-    private final Sync sync = new Sync();
-    public void signal() { sync.releaseShared(0); }
-    public void await() throws InterruptedException {
-        sync.acquireSharedInterruptibly(0);
-    }
-    private class Sync extends AbstractQueuedSynchronizer {
-        protected int tryAcquireShared(int ignored) {
-            return (getState() == 1) ? 1 : -1;
-        }
-        protected boolean tryReleaseShared(int ignored) {
-            setState(1);
-            return true;
-        }
-    }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> AQS gives you single-point blocking, cancellation, timed waits, and <code>ConditionObject</code> out of the box, but restricts primary atomic state to a single 32-bit <code>int</code> (or 64-bit <code>long</code> in <code>AbstractQueuedLongSynchronizer</code>).</li>
-            <li><strong>When NOT to use:</strong> If an existing <code>java.util.concurrent</code> synchronizer already solves your problem, or if your state transitions don't map cleanly to acquire/release on a single atomic state word.</li>
-            <li><strong>How it breaks:</strong> Returning <code>false</code> from <code>tryRelease</code> / <code>tryReleaseShared</code> when threads could actually proceed causes silent missed unblocks (AQS relies on the return value as an exit protocol). Directly extending AQS publicly breaks encapsulation.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>What do the three return-value ranges of AQS's <code>tryAcquireShared(int arg)</code> mean: negative, zero, and positive?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              A <strong>negative</strong> value means acquisition failed (the thread must block/fail). <strong>Zero</strong> means acquisition succeeded for this thread, but no further shared acquisitions can succeed right now (do not propagate wakeup). A <strong>positive</strong> value means acquisition succeeded and subsequent shared acquisitions might also succeed (AQS propagates wakeup to queued shared waiters).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: In <code>OneShotLatch</code>, why does <code>tryReleaseShared</code> call <code>setState(1)</code> unconditionally without a CAS loop, and why is that safe here?</summary>
-            <div class="qa-answer">
-              Because <code>OneShotLatch</code> only ever transitions one way from <code>0</code> (closed) to <code>1</code> (open) and never closes or decrements; <code>setState(1)</code> writes a <code>volatile</code>-semantic state variable, and returning <code>true</code> tells AQS to wake all waiting threads, which then re-check <code>getState() == 1</code> and pass.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: None of the synchronizers in <code>java.util.concurrent</code> extend <code>AbstractQueuedSynchronizer</code> directly. Why do they all use a private inner subclass instead?</summary>
-            <div class="qa-answer">
-              Extending AQS publicly would pollute the synchronizer's public API with AQS's raw <code>acquire</code>/<code>release</code>/<code>acquireShared</code> methods, allowing callers to misuse them or bypass the synchronizer's intended contract (e.g., calling <code>releaseShared</code> on an exclusive lock).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- SECTION 14.6 -->
-    <article id="sec-14-6" class="item-card">
-      <div class="item-header">
-        <h3>14.6: AQS in Java.util.concurrent Synchronizer Classes</h3>
-        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=208" target="_blank" rel="noopener">PDF p. 208</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Studying how production <code>java.util.concurrent</code> classes encode their state inside AQS's single <code>int state</code> reveals the real-world idioms—CAS loops, volatile-state piggybacking, and bit-packing—that let one minimal framework power exclusive locks, counting semaphores, latches, futures, and read-write locks alike.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of AQS's single 32-bit <code>int state</code> like a compact dashboard meter used differently by four vehicles: <code>ReentrantLock</code> uses it as a reentrancy clicker (0 = unlocked, 1+ = hold depth); <code>Semaphore</code> and <code>CountDownLatch</code> use it as a countdown/permit display; <code>FutureTask</code> uses it as a 3-way traffic light (running / ran / cancelled); and <code>ReentrantReadWriteLock</code> splits the 32-bit meter in half—16 bits for the writer's hold count and 16 bits for the reader count!</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong><code>ReentrantLock</code> (Listing 14.15):</strong> Uses exclusive AQS mode; <code>state</code> = hold count (0 if unheld). Tracks <code>owner</code> thread, reading it only after <code>getState()</code> and writing it before <code>setState()</code> to piggyback on AQS's volatile state semantics. <code>newCondition()</code> returns an AQS <code>ConditionObject</code>.</li>
-            <li><strong><code>Semaphore</code> &amp; <code>CountDownLatch</code> (Listing 14.16):</strong> Use shared mode. <code>Semaphore.tryAcquireShared</code> loops reading <code>available = getState()</code>, computing <code>remaining = available - acquires</code>, and returning <code>remaining</code> if <code>&lt; 0</code> or <code>compareAndSetState(available, remaining)</code> succeeds. <code>CountDownLatch</code> starts at count <code>N</code>; <code>countDown</code> calls <code>releaseShared</code>, unblocking <code>await</code>ers when count reaches 0.</li>
-            <li><strong><code>FutureTask</code>:</strong> Stores task lifecycle (running, completed, cancelled) in AQS <code>state</code>, plus computation <code>result</code>/<code>exception</code> and running-thread reference (for cancellation interruption).</li>
-            <li><strong><code>ReentrantReadWriteLock</code>:</strong> Uses one AQS subclass splitting the 32-bit <code>state</code> into 16 bits for write-lock count (exclusive) and 16 bits for read-lock count (shared). When the lock frees, if the queue head wants write access it gets it; if the queue head wants read access, all queued readers up to the first writer are admitted.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Non-atomic check-then-set in Semaphore's tryAcquireShared
-protected int tryAcquireShared(int acquires) {
-    int available = getState();
-    int remaining = available - acquires;
-    if (remaining &gt;= 0)
-        setState(remaining); // RACE! Overwrites concurrent acquire/release!
-    return remaining;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// CAS retry loop in Semaphore (Listing 14.16)
-protected int tryAcquireShared(int acquires) {
-    while (true) {
-        int available = getState();
-        int remaining = available - acquires;
-        if (remaining &lt; 0 || compareAndSetState(available, remaining))
-            return remaining;
-    }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Packing both read and write counts into one 32-bit AQS <code>state</code> caps each count at 65,535 (16 bits), and sharing one FIFO AQS queue means <code>ReentrantReadWriteLock</code> cannot offer strict reader-preference or writer-preference policies (though fair mode prevents starvation of both).</li>
-            <li><strong>When NOT to use:</strong> Piggybacking extra non-volatile fields (like <code>ReentrantLock.owner</code> or <code>FutureTask.result</code>) on AQS's volatile <code>state</code> is extremely fragile—do not do it casually unless you prove happens-before ordering for every read/write path.</li>
-            <li><strong>How it breaks:</strong> Using <code>setState(...)</code> instead of <code>compareAndSetState(...)</code> when multiple threads can contend on state updates (e.g., <code>Semaphore</code> acquire/release or unheld <code>ReentrantLock</code> acquisition) causes lost updates and broken mutual exclusion.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>How does <code>ReentrantLock.tryAcquire</code> (Listing 14.15) handle both uncontended initial acquisition and reentrant acquisition without using a separate lock to protect the <code>owner</code> field?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              When <code>getState() == 0</code>, it uses <code>compareAndSetState(0, 1)</code>; only the single thread winning the CAS sets <code>owner = Thread.currentThread()</code>. When <code>getState() != 0</code>, it checks <code>current == owner</code>; only the already-owning thread can match <code>owner</code> (and it updates <code>setState(c + 1)</code> without CAS since no other thread can hold the lock). Reads/writes of <code>owner</code> piggyback on the volatile semantics of <code>getState</code>/<code>setState</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: How does <code>ReentrantReadWriteLock</code> represent both read and write lock state inside AQS's single <code>int state</code>, and why doesn't it provide a strict writer-preference toggle?</summary>
-            <div class="qa-answer">
-              It splits the 32-bit <code>int</code> into 16 bits for the write-lock hold count (exclusive methods) and 16 bits for the read-lock hold count (shared methods). Because AQS uses a single FIFO wait queue rather than separate reader and writer queues, it cannot implement arbitrary reader-preference or writer-preference policies.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: In <code>Semaphore.tryAcquireShared(int acquires)</code>, why does <code>if (remaining &lt; 0 || compareAndSetState(available, remaining)) return remaining;</code> return immediately when <code>remaining &lt; 0</code> without calling CAS?</summary>
-            <div class="qa-answer">
-              When <code>remaining &lt; 0</code>, there aren't enough permits available, so acquisition fails without modifying the permit count; returning the negative <code>remaining</code> value tells AQS to fail/block the thread.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Sections in Ch 14 (6 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-14-1">
+          <span class="hub-num">14.1</span>
+          <a href="items/sec-14-1.html">Managing State Dependence</a>
+          <span class="hub-meta">PDF p. 195</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-14-2">
+          <span class="hub-num">14.2</span>
+          <a href="items/sec-14-2.html">Using Condition Queues</a>
+          <span class="hub-meta">PDF p. 199</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-14-3">
+          <span class="hub-num">14.3</span>
+          <a href="items/sec-14-3.html">Explicit Condition Objects</a>
+          <span class="hub-meta">PDF p. 204</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-14-4">
+          <span class="hub-num">14.4</span>
+          <a href="items/sec-14-4.html">Anatomy of a Synchronizer</a>
+          <span class="hub-meta">PDF p. 205</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-14-5">
+          <span class="hub-num">14.5</span>
+          <a href="items/sec-14-5.html">AbstractQueuedSynchronizer</a>
+          <span class="hub-meta">PDF p. 206</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-sec-14-6">
+          <span class="hub-num">14.6</span>
+          <a href="items/sec-14-6.html">AQS in Java.util.concurrent Synchronizer Classes</a>
+          <span class="hub-meta">PDF p. 208</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
-      <a class="btn" href="13-explicit-locks.html">&larr; Ch 13 (Explicit Locks)</a>
-      <a class="btn btn-primary" href="15-atomic-variables-and-nonblocking.html">Next: Ch 15 (Atomic Variables) &rarr;</a>
+      <a class="btn" href="13-explicit-locks.html">&larr; Ch 13</a>
+      <a class="btn" href="index.html">JCIP Hub</a>
+      <a class="btn btn-primary" href="items/sec-14-1.html">Start Section 14.1 &rarr;</a>
+      <a class="btn" href="15-atomic-variables-and-nonblocking.html">Next: Ch 15 &rarr;</a>
     </div>
   </main>
 

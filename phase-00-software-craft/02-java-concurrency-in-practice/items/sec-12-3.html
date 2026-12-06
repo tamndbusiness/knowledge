@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>12.3: Avoiding Performance Testing Pitfalls — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../12-testing-concurrent-programs.html">Ch 12</a>
+        <span>/</span>
+        <strong>12.3</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=181" target="_blank" rel="noopener">Open PDF (p. 181)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-12-3">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Testing Concurrent Programs &middot; Concept 54 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-12-3" class="item-card">
+      <div class="item-header"><h3>12.3: Avoiding Performance Testing Pitfalls</h3><a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=181" target="_blank" rel="noopener">PDF p. 181</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Unlike statically compiled C/C++, the HotSpot JVM interprets bytecode at startup, dynamically compiles hot methods at unpredictable times, deoptimizes/recompiles when new classes load, triggers GC unpredictably, and aggressively eliminates dead code or predictable computations. Any Java benchmark that ignores these runtime behaviors measures compiler/GC artifacts instead of your concurrent algorithm.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Benchmarking Java without warming up the JIT and consuming outputs is like clocking a chef's speed while they are still unpacking boxes (bytecode interpretation + JIT compilation), pausing mid-test when the janitor sweeps (GC), or letting the chef notice nobody is actually eating the soup so they secretly pour water into an empty pot and skip cooking altogether (dead-code elimination).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Garbage Collection (12.3.1):</strong> Either verify zero GC during the test via <code>-verbose:gc</code>, or (better for real-world accuracy) run long enough that multiple GCs occur and amortize allocation/GC cost fairly.</li>
+            <li><strong>Dynamic Compilation &amp; Warmup (12.3.2):</strong> Run an unmeasured warm-up (or discard the first batch of repeated trials in the same JVM) so all hot paths are JIT-compiled before timing starts. Verify with <code>-XX:+PrintCompilation</code> that compilation finishes before measured runs; insert pauses between <em>unrelated</em> trials so JVM housekeeping threads settle.</li>
+            <li><strong>Unrealistic Code Paths &amp; Contention (12.3.3–12.3.4):</strong> Mix single-threaded and multithreaded runs in the same JVM so the JIT cannot apply single-thread-only assumptions (like monomorphic call optimization), and include realistic thread-local computation alongside shared data-structure calls so contention matches production.</li>
+            <li><strong>Dead-Code Elimination (12.3.5):</strong> Prefer <code>-server</code> (which reflects production), ensure every computed result is consumed without adding sync/I/O inside the loop, and use unguessable inputs (like <code>xorShift</code>) so the JIT cannot precompute constant answers.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to DCE &amp; constant precomputation:
+// static inputs, unused result, cold JVM, no thread-local work
+long t0 = System.nanoTime();
+for (int i = 0; i &lt; 10000; i++) {
+    int r = compute(i); // unused! -server JIT deletes loop!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Warmup first, unguessable xorShift input, cheap un-elidable sink
+// Run unmeasured warmup + check -XX:+PrintCompilation &amp; -verbose:gc
+Foo result = compute(xorShift(seed));
+if (result.x.hashCode() == System.nanoTime())
+    System.out.print(" "); // buffered, never I/O-bound, defeats DCE</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Long multi-minute runs with warmup discards and explicit pauses take longer in CI, and inserting pauses between <em>related</em> runs of the same test can artificially hide background-thread interference, yielding overly optimistic numbers.</li>
+            <li><strong>When NOT to use:</strong> Do not switch from <code>-server</code> to <code>-client</code> just to dodge dead-code elimination; fix the benchmark to consume results instead, because production multiprocessor servers run <code>-server</code>.</li>
+            <li><strong>How it breaks:</strong> Doing <code>System.out.println</code> inside the timed loop distorts timing via I/O and stream locks; conversely, doing zero I/O or validation on computed results lets <code>-server</code> delete the benchmark body or speed it up mysteriously.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does JCIP Section 12.3.3 advise running single-threaded performance tests in the <em>same</em> JVM alongside multithreaded tests, even if you only care about single-threaded speed?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Because the JIT uses runtime profiling (e.g., monomorphic call transformation) to apply aggressive optimizations when only one thread/class path is observed—optimizations that would be invalidated or impossible in a real application with occasional parallelism or multiple loaded subclasses.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your microbenchmark runs 10&times; faster under HotSpot <code>-server</code> than <code>-client</code>, and you suspect dead-code elimination. Name two JVM flags and one code trick from JCIP 12.3 to diagnose and prevent it.</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Use <code>-XX:+PrintCompilation</code> (verify compilation finishes during warmup) and <code>-verbose:gc</code> (check GC interference); prevent DCE by feeding unguessable <code>xorShift</code> inputs and consuming derived results with <code>if (foo.x.hashCode() == System.nanoTime()) System.out.print(" ");</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A 1,000,000-iteration test shows 12 ns/op, while a 1,001,000-iteration run suddenly jumps to 45 ns/op. What likely happened on iteration 1,000,001?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> A garbage collection cycle triggered right before the end of the longer run, skewing the per-iteration average. Either size the run so GC never fires (verified via <code>-verbose:gc</code>) or run long enough to amortize multiple GC cycles.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-12-2.html">&larr; Section 12.2</a>
+      <a class="btn" href="../12-testing-concurrent-programs.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="sec-12-4.html">Next: Section 12.4 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

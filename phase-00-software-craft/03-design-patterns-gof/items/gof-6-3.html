@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Behavioral Pattern Disambiguation — Strategy vs. State vs. Template Method &amp; Observer vs. Mediator — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../06-conclusion-and-comparisons.html">Ch 6</a>
+        <span>/</span>
+        <strong>Behavioral Pattern Disambi</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=365" target="_blank" rel="noopener">Open PDF (p. 365)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-6-3">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 6: Conclusion &amp; Pattern-vs-Pattern Comparisons &middot; Concept 38 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-6-3" class="item-card">
+      <div class="item-header">
+        <h3>Behavioral Pattern Disambiguation — Strategy vs. State vs. Template Method &amp; Observer vs. Mediator</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=365" target="_blank" rel="noopener">PDF p. 365</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>The GoF Behavioral Discussion highlights two unifying themes: <strong>encapsulating variation</strong> (turning algorithms, states, protocols, or traversals into objects) and <strong>decoupling senders from receivers</strong>. Because <strong>Strategy</strong> and <strong>State</strong> share nearly identical object-composition diagrams, and <strong>Observer</strong> and <strong>Mediator</strong> both decouple communicating peers, choosing purely by diagram shape leads to rigid, awkward architectures.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p><strong>Algorithms &amp; Modes:</strong>
+          <br>&bull; <strong>Template Method</strong> is a fill-in-the-blanks recipe card: the head chef fixes the step order in stone ("prep &rarr; cook &rarr; plate"), and subclasses only fill in step 2.
+          <br>&bull; <strong>Strategy</strong> is swapping the entire GPS routing cartridge ("fastest" vs. "avoid tolls"): the driver picks which complete algorithm to plug in at runtime.
+          <br>&bull; <strong>State</strong> is a traffic light or TCP socket: nobody outside swaps its "green strategy" for a "red strategy"—each current state knows what valid events move the object automatically to its next state.
+          <br><strong>Communication:</strong>
+          <br>&bull; <strong>Observer</strong> is a newsletter subscription: the publisher broadcasts changes to an open list of subscribers without knowing who they are.
+          <br>&bull; <strong>Mediator</strong> is an air-traffic control tower: planes never radio each other directly; all coordination rules live inside the tower.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Template Method vs. Strategy (Inheritance &amp; Parts vs. Composition &amp; Whole):</strong> <em>Template Method</em> uses compile-time inheritance and the Hollywood Principle ("Don't call us, we'll call you") to vary <em>individual steps</em> of a fixed skeleton. <em>Strategy</em> uses runtime delegation to swap the <em>entire</em> algorithm—in modern Java, often a functional interface like <code>Comparator&lt;T&gt;</code>.</li>
+            <li><strong>Strategy vs. State (External Choice vs. Internal Lifecycle):</strong> In <em>Strategy</em>, the client knows about the variants and configures <code>Context</code> with one algorithm; strategies rarely reference each other. In <em>State</em>, behavior changes as internal state transitions occur—<code>Context</code> or <code>ConcreteState</code> objects themselves trigger transitions to the next state, and clients rarely manipulate state objects directly.</li>
+            <li><strong>Observer vs. Mediator (Distributed vs. Centralized Communication):</strong> <em>Observer</em> distributes one-to-many data-dependency updates across decoupled <code>Subject</code> and <code>Observer</code> classes (highly reusable pieces, harder-to-trace runtime wiring). <em>Mediator</em> centralizes multi-object constraints in one <code>Mediator</code> (easy to read the coordination flow in one class, but the mediator is hard to reuse and can lose type safety if it relies on untyped event dispatching).</li>
+            <li><strong>Command vs. Chain of Responsibility (Explicit Binding vs. Implicit Chain):</strong> <em>Command</em> encapsulates a single sender-receiver action as a polymorphic token (enabling queues, logs, undo); <em>Chain of Responsibility</em> passes a request along an existing object chain until some handler claims it (receipt is not guaranteed).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Misusing Strategy when transitions are state-driven,
+// or bloated inheritance when a simple Strategy lambda suffices:
+class Order {
+  void ship() {
+    if (status == Status.DRAFT) throw new IllegalStateException();
+    else if (status == Status.PAID) { /* ... */ status = Status.SHIPPED; }
+    else if (status == Status.SHIPPED) throw new IllegalStateException();
+  }
+} // Same switch duplicated across cancel(), refund(), pay()!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// State: encapsulates per-state behavior &amp; legal transitions
+sealed interface OrderState permits DraftState, PaidState, ShippedState {
+  OrderState pay(Order ctx);
+  OrderState ship(Order ctx);
+}
+// Strategy (Java functional interface): client picks whole algorithm
+record Checkout(ShippingPricing pricing) {
+  Money quote(Cart c) { return pricing.calculate(c); }
+}
+// Observer (distributed 1-to-many) vs. Mediator (centralized hub):
+// Observer: inventory.addListener(metrics::onStockLow);
+// Mediator: dialog.onTextChanged(this::recomputeButtonEnabled);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Observer cascading &amp; memory leaks:</strong> Chains where an Observer is also a Subject to other Observers make control flow opaque and hard to debug; forgetting to deregister listeners leaks memory.</li>
+            <li><strong>God Mediator:</strong> Centralizing every interaction into one Mediator turns it into an unmaintainable monolith and degrades into stringly-typed message switches if colleague interfaces aren't kept typed.</li>
+            <li><strong>Template Method fragility:</strong> Overriding subclass methods can break superclass invariants if the template method isn't declared <code>final</code> or if hooks aren't clearly documented.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In a checkout form UI, enabling the "Submit" button depends on three rules: valid card number, non-empty shipping address, and terms checkbox checked—and checking "Same as billing" clears and disables the shipping fields. Would you coordinate these widgets with <strong>Observer</strong> or <strong>Mediator</strong>, and why according to GoF pp. 366-368?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Mediator.</strong> The widgets have mutual, multi-way constraints rather than a simple one-to-many data broadcast. A <code>CheckoutDialogMediator</code> encapsulates all interaction rules in one readable place, preventing widgets from holding direct references to each other and avoiding fragile cyclic Observer chains.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You have a document exporter with 4 fixed phases (<code>validate</code>, <code>fetchRows</code>, <code>formatBody</code>, <code>writeFooter</code>), where only <code>formatBody</code> differs between CSV and JSON. When should you pick Template Method vs. Strategy?</summary>
+            <div class="qa-answer">
+              Pick <strong>Template Method</strong> when the skeleton is invariant and subclasses only customize specific steps via inheritance (<code>final export()</code> calling protected abstract <code>formatBody()</code>). Pick <strong>Strategy</strong> if you need to swap formatting behavior at runtime, test/reuse formatters independently of the exporter hierarchy, or avoid subclassing altogether.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A compression utility lets callers choose <code>ZipCompression</code> or <code>ZstdCompression</code>, whereas a network connection switches itself from <code>Listening</code> to <code>Established</code> to <code>Closed</code>. Why are these different patterns despite identical UML?</summary>
+            <div class="qa-answer">
+              Compression is <strong>Strategy</strong>: algorithms are independent, interchangeable alternatives chosen by the client. The network connection is <strong>State</strong>: behavior depends on internal lifecycle state, and transitions occur internally between well-defined states in response to protocol events.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-6-2.html">&larr; Structural Pattern Disambi</a>
+      <a class="btn" href="../06-conclusion-and-comparisons.html">Ch 6 Hub</a>
+      <a class="btn btn-primary" href="gof-6-4.html">Next: What to Expect from Design &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern: Template Method — Design Patterns (GoF)</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">GoF Patterns</a>
+        <span>/</span>
+        <a href="../05-behavioral-patterns.html">Ch 5</a>
+        <span>/</span>
+        <strong>Template Method</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../03-design-patterns-gof.pdf#page=345" target="_blank" rel="noopener">Open PDF (p. 345)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="gof-template-method">
+          Mark Concept Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Behavioral Patterns &middot; Concept 34 of 39</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="gof-template-method" class="item-card">
+      <div class="item-header">
+        <h3>Pattern: Template Method</h3>
+        <a class="page-link" href="../03-design-patterns-gof.pdf#page=345" target="_blank" rel="noopener">PDF p. 345</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><strong>Intent (Class Behavioral):</strong> Define the skeleton of an algorithm in an operation, deferring some steps to subclasses. Template Method lets subclasses redefine certain steps of an algorithm without changing the algorithm's structure. When multiple subclasses repeat the same outer workflow (check permissions &rarr; open resource &rarr; process &rarr; clean up) with small variations inside, copying the skeleton invites bugs when invariants (like cleanup or state setup) are forgotten.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a restaurant franchise recipe book: headquarters locks the exact sequence—preheat oven, prepare base, bake for 12 minutes, garnish, box—and refuses to let local branches reorder or skip the food-safety steps. Instead, the franchise leaves two blank slots on the recipe card ("choose filling," "optional regional spice"). Subclasses fill in those specific slots, and headquarters calls them at the right moment (the <em>Hollywood Principle</em>: "Don't call us, we'll call you").</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Participants:</strong> <code>AbstractClass</code> (implements the template method skeleton and declares primitive/hook operations) and <code>ConcreteClass</code> (implements subclass-specific steps).</li>
+            <li><strong>Five kinds of calls inside a template method (GoF):</strong> concrete helper operations, concrete <code>AbstractClass</code> operations, abstract <em>primitive operations</em> (must override), <strong>Factory Methods</strong> (to instantiate domain objects), and <em>hook operations</em> (default no-op or default behavior that subclasses <em>may</em> optionally override).</li>
+            <li><strong>Protect the invariant skeleton:</strong> Mark the template method <code>final</code> in Java so subclasses cannot accidentally override and break the algorithm order or setup/teardown invariants; mark primitive/hook methods <code>protected</code>.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.io.InputStream.read(byte[], int, int)</code> delegates to abstract <code>read()</code>; <code>java.util.AbstractList</code> builds traversal/search atop abstract <code>get(int)</code> and <code>size()</code>; <code>HttpServlet.service(...)</code> dispatches to <code>doGet</code>/<code>doPost</code>; <code>AbstractQueuedSynchronizer.acquire()</code> calls <code>tryAcquire()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Subclass overrides workflow and can forget super / cleanup invariant
+abstract class DataExporter {
+  public void export(Path out) throws IOException {
+    open(out);
+    writeHeader();
+    close(out);
+  }
+}
+class CsvExporter extends DataExporter {
+  @Override public void export(Path out) throws IOException {
+    // Forgot open() or close()! Duplicate skeleton everywhere
+    writeCsvRows();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public abstract class DataExporter {
+  // final locks the invariant skeleton &amp; resource cleanup
+  public final void export(Writer out) throws IOException {
+    if (!canExport()) return;
+    beforeExport(out);          // optional hook
+    writeBody(out);             // required primitive step
+    afterExport(out);           // optional hook
+    out.flush();
+  }
+
+  protected boolean canExport() { return true; }         // hook
+  protected void beforeExport(Writer out) throws IOException {} // hook
+  protected abstract void writeBody(Writer out) throws IOException; // primitive
+  protected void afterExport(Writer out) throws IOException {}  // hook
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Inheritance rigidity (white-box reuse):</strong> Subclasses are statically bound to <code>AbstractClass</code> at compile time, eating Java's single class inheritance slot.</li>
+            <li><strong>Too many primitive operations:</strong> Requiring subclasses to override 8 abstract methods makes the framework tedious—minimize required primitives and provide sensible defaults via hooks.</li>
+            <li><strong>Confusing override contract:</strong> Subclass authors must clearly see which methods are mandatory primitives (<code>abstract</code>), optional hooks (<code>protected</code> non-abstract), and non-overridable skeletons (<code>final</code>).</li>
+            <li><strong>Modern Java alternative:</strong> When only 1–2 steps vary, prefer <em>composition with functional hooks</em> (e.g., a <code>final</code> class accepting <code>Consumer&lt;Writer&gt;</code> or <code>Supplier</code>) over creating subclasses.</li>
+            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (frequently called inside template methods, e.g., <code>doCreateDocument()</code>), <strong>Strategy</strong> (delegation vs. inheritance).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In GoF's Template Method pattern, what is the difference between a <em>primitive operation</em> and a <em>hook operation</em>, and how do you enforce both in Java?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              A <strong>primitive operation</strong> is declared <code>protected abstract</code>—subclasses <em>must</em> implement it to fill in a required step of the algorithm. A <strong>hook operation</strong> is declared <code>protected</code> with an empty or default body—subclasses <em>may</em> override it at designated extension points without breaking callers if left alone. Meanwhile, mark the template method itself <code>public final</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What does "the Hollywood Principle" mean in Template Method, and what bug does it prevent compared to calling <code>super.operation()</code> inside an overridden method?</summary>
+            <div class="qa-answer">
+              "Don't call us, we'll call you": the parent class controls the execution flow and invokes subclass hooks at the exact right moments. When subclasses instead override a method and must remember to call <code>super.operation()</code>, forgetting <code>super</code> silently breaks parent invariants (like setup/cleanup or Observer notification).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A <code>ReportGenerator</code> base class has a <code>generate()</code> template method with just one varying step: <code>formatRow(Row r)</code>. How would you modernize this in Java 8+ to avoid mandatory subclassing?</summary>
+            <div class="qa-answer">
+              Replace inheritance with composition (Strategy): make <code>ReportGenerator</code> a concrete <code>final</code> class whose <code>generate(Function&lt;Row, String&gt; rowFormatter)</code> method executes the fixed skeleton and invokes the passed lambda at the extension point.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="gof-strategy.html">&larr; Strategy</a>
+      <a class="btn" href="../05-behavioral-patterns.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="gof-visitor.html">Next: Visitor &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

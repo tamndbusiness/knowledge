@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>8.4: Extending ThreadPoolExecutor — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">JCIP</a>
+        <span>/</span>
+        <a href="../08-applying-thread-pools.html">Ch 8</a>
+        <span>/</span>
+        <strong>8.4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../02-java-concurrency-in-practice.pdf#page=127" target="_blank" rel="noopener">Open PDF (p. 127)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-sec-8-4">
+          Mark Section Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Applying Thread Pools &middot; Concept 36 of 74</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="sec-8-4" class="item-card">
+      <div class="item-header">
+        <h3>8.4: Extending ThreadPoolExecutor</h3>
+        <a class="page-link" href="../02-java-concurrency-in-practice.pdf#page=127" target="_blank" rel="noopener">PDF p. 127</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Wrapping every submitted <code>Runnable</code> at every call site to add timing, logging, or lifecycle telemetry duplicates code and misses tasks submitted from other modules. <code>ThreadPoolExecutor</code> is explicitly designed for subclassing via three protected hooks—<code>beforeExecute</code>, <code>afterExecute</code>, and <code>terminated</code>—giving pool-wide observability without touching task submission code.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <code>beforeExecute</code> and <code>afterExecute</code> as the punch-clock beside the factory machine, and <code>terminated</code> as the end-of-month ledger summary when the factory closes. Every worker punches in on their own personal clipboard (<code>ThreadLocal&lt;Long&gt; startTime</code>) right before running a job, punches out after the job finishes to add elapsed time to the shared atomic wall counter (<code>AtomicLong</code>), and when the pool finishes shutting down, <code>terminated()</code> prints the average job time.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Override <code>beforeExecute(Thread t, Runnable r)</code> (always calling <code>super.beforeExecute(t, r)</code>) to log task start and store per-task start state (e.g., <code>startTime.set(System.nanoTime())</code> in a <code>ThreadLocal</code>, since both hooks run on the executing worker thread).</li>
+            <li>Override <code>afterExecute(Runnable r, Throwable t)</code> (calling <code>super.afterExecute(r, t)</code> in <code>finally</code>) to compute duration, inspect any uncaught <code>Throwable</code>, and update shared thread-safe counters (<code>AtomicLong</code>).</li>
+            <li>Override <code>terminated()</code> (calling <code>super.terminated()</code> in <code>finally</code>) to release pool-scoped resources or log final aggregate statistics once shutdown finishes and all worker threads have exited.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Forgetting super calls, dividing by zero if 0 tasks ran,
+// or storing startTime in an unsynchronized instance field
+private long start; // DATA RACE across worker threads!
+protected void beforeExecute(Thread t, Runnable r) {
+  start = System.nanoTime();
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// TimingThreadPool (Listing 8.9): ThreadLocal + AtomicLongs
+public class TimingThreadPool extends ThreadPoolExecutor {
+  private final ThreadLocal&lt;Long&gt; startTime = new ThreadLocal&lt;&gt;();
+  private final AtomicLong numTasks = new AtomicLong();
+  private final AtomicLong totalTime = new AtomicLong();
+
+  protected void beforeExecute(Thread t, Runnable r) {
+    super.beforeExecute(t, r);
+    startTime.set(System.nanoTime());
+  }
+  protected void afterExecute(Runnable r, Throwable t) {
+    try {
+      long taskTime = System.nanoTime() - startTime.get();
+      numTasks.incrementAndGet();
+      totalTime.addAndGet(taskTime);
+    } finally {
+      super.afterExecute(r, t);
+    }
+  }
+  protected void terminated() {
+    try {
+      long n = numTasks.get();
+      if (n &gt; 0) log.info("avg time=" + (totalTime.get() / n));
+    } finally { super.terminated(); }
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Calling <code>System.nanoTime()</code> and updating contended <code>AtomicLong</code>s on every task adds minor overhead, which is negligible for typical server tasks but measurable for nanosecond-scale micro-tasks.</li>
+            <li><strong>When NOT to assume <code>afterExecute</code> always runs:</strong> If <code>beforeExecute</code> throws a <code>RuntimeException</code>, the task does <em>not</em> execute and <code>afterExecute</code> is <em>not</em> called; similarly, if the task terminates with an <code>Error</code>, <code>afterExecute</code> is <em>not</em> called.</li>
+            <li><strong>How it breaks:</strong> When tasks are submitted via <code>submit()</code> rather than <code>execute()</code>, <code>Runnable r</code> is a <code>FutureTask</code> and <code>Throwable t</code> passed to <code>afterExecute(r, t)</code> is <code>null</code> because <code>FutureTask</code> captures exceptions internally—you must check <code>((Future&lt;?&gt;) r).get()</code> inside <code>afterExecute</code> if you want to log exceptions from <code>submit()</code>. Also guard against <code>numTasks.get() == 0</code> in <code>terminated()</code> to avoid <code>ArithmeticException</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why is <code>ThreadLocal&lt;Long&gt; startTime</code> safe in <code>TimingThreadPool</code> (Listing 8.9), and under what two conditions will <code>afterExecute</code> NOT be invoked?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>beforeExecute</code> and <code>afterExecute</code> are both invoked on the exact worker thread executing the task, so <code>ThreadLocal</code> confines each task's start timestamp to that thread during execution. <code>afterExecute</code> is skipped in two cases: (1) if <code>beforeExecute</code> throws a <code>RuntimeException</code> (the task itself is never run), and (2) if the task completes by throwing an <code>Error</code> (as opposed to returning normally or throwing an <code>Exception</code>).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You override <code>afterExecute(Runnable r, Throwable t)</code> to alert on failed tasks, submit tasks with <code>pool.submit(callable)</code>, and <code>callable</code> throws <code>IllegalArgumentException</code>. Why is <code>t</code> always <code>null</code> in <code>afterExecute</code>?</summary>
+            <div class="qa-answer">
+              <code>submit()</code> wraps the <code>Callable</code> in a <code>FutureTask</code> whose <code>run()</code> catches all exceptions and stores them as the <code>Future</code> outcome, so <code>run()</code> returns normally to the worker and <code>t</code> is <code>null</code>. Inspect <code>if (t == null &amp;&amp; r instanceof Future&lt;?&gt;)</code> and call <code>((Future&lt;?&gt;) r).get()</code> (catching <code>ExecutionException</code>) to retrieve it.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>TimingThreadPool.terminated()</code>, your service starts up, initializes the pool, and shuts down before any task is submitted. What happens in Listing 8.9 as literally printed?</summary>
+            <div class="qa-answer">
+              <code>totalTime.get() / numTasks.get()</code> divides by zero (<code>0L / 0L</code>), throwing an <code>ArithmeticException</code> inside <code>terminated()</code>! Always guard against <code>numTasks.get() == 0</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="sec-8-3.html">&larr; Section 8.3</a>
+      <a class="btn" href="../08-applying-thread-pools.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="sec-8-5.html">Next: Section 8.5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

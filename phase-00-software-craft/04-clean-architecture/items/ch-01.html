@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 1: What Is Design and Architecture? — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../01-part-i-introduction.html">Part I</a>
+        <span>/</span>
+        <strong>Ch 1</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=29" target="_blank" rel="noopener">Open PDF (p. 29)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch01">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part I: Introduction &middot; Chapter 1 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch01" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 1: What Is Design and Architecture?</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=29" target="_blank" rel="noopener">PDF p. 29</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Teams routinely treat "architecture" as high-level boxes divorced from "design" details at the code level—and then defer code quality under the slogan "we can clean it up later." Robert C. Martin asserts there is <strong>no difference</strong> between design and architecture: low-level decisions and high-level structure form a single continuous fabric. The sole goal of software architecture is to <strong>minimize the human resources required to build and maintain the required system</strong>. When design degrades, Jason Gorman's case study shows the "signature of a mess": headcount and monthly payroll soar (to \$20M/month by release 8), cost per line of code rises 40x, and developer productivity collapses asymptotically toward zero because engineers spend all their effort moving the mess from place to place.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of the architect who designs a house. Their blueprints define the high-level shape, roof elevations, and room layout—but those exact same drawings also specify every electrical outlet, light switch, furnace, water heater, and sump pump. Low-level details support high-level structure; you cannot separate them. Now add Aesop's fable of the <em>Tortoise and the Hare</em>: developers rushing out messy code believe they are the fast Hare who will "clean it up later." In reality, market pressure never pauses to let you nap or refactor, and Jason Gorman's 6-day Roman-numeral experiment proved that disciplined TDD days were ~10% faster than messy non-TDD days—even on a &lt;30-minute task. <strong>The only way to go fast, is to go well.</strong></p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Treat high-level module boundaries and low-level class/method structure as one continuous design fabric; never delegate "cleanliness" to a mythical future sprint.</li>
+            <li>Measure design quality empirically by the <strong>effort per new release</strong>: if effort stays flat as features grow, architecture is good; if effort spikes, you are riding the mess curve.</li>
+            <li>Use disciplined practices such as TDD and small cohesive modules from Day 1 so every change stays cheap even within a single afternoon.</li>
+            <li>Reject the "rewrite from scratch" impulse unless the underlying discipline changes—otherwise the same overconfident Hare builds the exact same mess a second time.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// "Ship fast, clean up later": high-level policy tangled with SQL, HTTP, &amp; tax math
+public class OrderService {
+  public void checkout(String orderJson) throws Exception {
+    var conn = DriverManager.getConnection("jdbc:postgresql://prod/db");
+    // 150 lines parsing JSON, querying rows, applying ad-hoc discounts,
+    // mutating inventory, and posting to Stripe inline
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Continuous fabric: clean high-level orchestration backed by testable low-level units
+public final class CheckoutUseCase {
+  private final OrderRepository orders;
+  private final DiscountPolicy discounts;
+
+  public Receipt checkout(OrderCommand cmd) {
+    Order order = Order.create(cmd.items(), discounts.rateFor(cmd.tier()));
+    orders.save(order);
+    return Receipt.from(order);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Writing disciplined, clean, tested modules feels slower for the first few minutes of a greenfield spike because you design seams and tests up front rather than dumping code into one method.</li>
+            <li><strong>When NOT to use:</strong> Only for truly throwaway 1-hour prototypes that are guaranteed to be deleted immediately (and never promoted into production).</li>
+            <li><strong>How it breaks:</strong> When a "temporary prototype" ships to production, market competition locks the team into adding feature after feature on top of the mess—leading to the 40x cost-per-line spike or a doomed "big rewrite" led by the same undisciplined habits.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at your notes, state Robert C. Martin's exact definition of the goal of software architecture, explain why "design vs. architecture" is a false dichotomy, and sketch how you would break a 200-line Java <code>InvoiceController.handle()</code> method into a clean continuous fabric without over-engineering.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Goal:</strong> Minimize the human resources required to build and maintain the required system. <strong>Continuous fabric:</strong> High-level boundaries and low-level code details support each other just like a house's room layout and electrical wiring. <strong>Java sketch:</strong> Keep HTTP parsing in <code>InvoiceController</code>, extract pure domain calculation into a unit-testable <code>InvoiceCalculator</code> (or <code>Invoice</code> entity), and move persistence behind a small <code>InvoiceStore</code> interface so business rules can be tested via TDD in milliseconds.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Leadership sees velocity plummet after 8 releases despite tripling headcount and proposes hiring 20 more engineers or greenlighting a 12-month ground-up rewrite. Using Chapter 1's evidence, how do you diagnose and respond?</summary>
+            <div class="qa-answer">
+              Adding engineers to a tangled codebase only accelerates the "signature of a mess" (payroll balloons while LOC output flattens and cost per LOC skyrockets 40x). A ground-up rewrite fails too if the team keeps the Hare's mindset ("we'll go fast first and clean up later")—overconfidence produces the same mess again. The real fix is enforcing clean architecture and engineering discipline (such as TDD and modular boundaries) incrementally so productivity stops decaying toward zero.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A teammate argues, "Writing unit tests and clean interfaces slows down our 2-day hackathon MVP; we only need architecture for big multi-year systems." What empirical counter-evidence does Chapter 1 provide?</summary>
+            <div class="qa-answer">
+              Jason Gorman's 6-day Roman numerals experiment measured tasks taking under 30 minutes each. Even on that tiny timescale, disciplined TDD days finished ~10% faster than non-TDD days, and the slowest TDD day beat the fastest non-TDD day. Making messes is <em>always</em> slower than staying clean, regardless of timescale.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="../01-part-i-introduction.html">&larr; Part I Hub</a>
+      <a class="btn" href="../01-part-i-introduction.html">Part I Hub</a>
+      <a class="btn btn-primary" href="ch-02.html">Next: Ch 2 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

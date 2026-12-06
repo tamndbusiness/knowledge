@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 26: The Main Component — Clean Architecture</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Clean Architecture</a>
+        <span>/</span>
+        <a href="../05-part-v-architecture.html">Part V</a>
+        <span>/</span>
+        <strong>Ch 26</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../04-clean-architecture.pdf#page=228" target="_blank" rel="noopener">Open PDF (p. 228)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ca-ch26">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Part V: Architecture &middot; Chapter 26 of 34</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="ca-ch26" class="item-card">
+      <div class="item-header">
+        <h3>Chapter 26: The Main Component</h3>
+        <a class="page-link" href="../04-clean-architecture.pdf#page=228" target="_blank" rel="noopener">PDF p. 228</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>If high-level Entities and Use Cases are forbidden from knowing concrete databases, factories, strategies, or DI frameworks, something still has to instantiate all the concrete implementations, load environment configuration, and start the application. That job belongs to <strong>Main</strong>—the lowest-level policy and "dirtiest of all the dirty components" in the outermost circle, upon which nothing (except the operating system) depends.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <code>Main</code> like a stagehand before a play opens. Backstage in work boots, the stagehand hauls in the props, plugs in the microphones, wires up the spotlights, hands the actors their scripts, and steps offstage as the curtain rises. Once the play begins, the actors (Use Cases and Entities) never touch a power cord or know which theater they are in. Better yet, because <code>Main</code> is just an outer plugin, you can swap in a <code>DevMain</code>, <code>TestMain</code>, <code>ProdMain</code>, or country-specific <code>Main</code> without changing a single line of the play.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Concentrate concrete wiring in <code>Main</code>:</strong> Place Factories, Strategies, global configuration, literal resource strings (like cavern adjectives in <em>Hunt the Wumpus</em>), and I/O bootstrap loops inside <code>Main</code>.</li>
+            <li><strong>Confine Dependency Injection frameworks to <code>Main</code>:</strong> Let the DI container inject dependencies <em>into <code>Main</code></em> (at the composition root), and then have <code>Main</code> pass plain interface dependencies downward normally—keeping DI frameworks out of domain code.</li>
+            <li><strong>Decouple even dirtier modules if needed:</strong> In the book's <em>Hunt the Wumpus</em> example, <code>Main</code> calls <code>HtwFactory.makeGame("htw.game.HuntTheWumpusFacade", new Main())</code> by class name string so changes inside the facade don't force <code>Main</code> to recompile or redeploy.</li>
+            <li><strong>Treat <code>Main</code> as a swappable plugin:</strong> Because nothing inward depends on <code>Main</code>, maintain multiple <code>Main</code> plugins per environment (Dev, Test, Production), jurisdiction, or customer.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// DI framework &amp; concrete setup scattered inside Use Case
+package com.app.usecases;
+import org.springframework.beans.factory.annotation.Autowired;
+
+public class PlaceOrderInteractor {
+  @Autowired private MySqlOrderGateway gateway; // Inner ring knows DI + MySQL!
+  @Autowired private SmtpNotifier notifier;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Outer circle: dirty Main composition root wires concrete plugins
+package com.app.main;
+
+public final class ProductionMain {
+  public static void main(String[] args) {
+    DataSource ds = DataSourceFactory.fromEnv(System.getenv());
+    OrderGateway gateway = new JdbcOrderGateway(ds);
+    PlaceOrderOutput presenter = new HttpOrderPresenter();
+
+    // Hand plain dependencies to pure high-level Use Case, then transfer control
+    PlaceOrderInput useCase = new PlaceOrderInteractor(gateway, presenter);
+    new HttpServer(useCase).start(8080);
+  }
+}
+
+// Separate plugin for local/automated testing
+public final class TestMain {
+  public static void main(String[] args) {
+    PlaceOrderInput useCase = new PlaceOrderInteractor(
+        new InMemoryOrderGateway(), new ConsolePresenter());
+    useCase.execute(new PlaceOrderRequest("cust-1", new BigDecimal("49.99")));
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Concentrating object-graph assembly in <code>Main</code> can make the composition root verbose in large systems unless organized cleanly into factory helpers or a DI config strictly confined to the <code>Main</code> package.</li>
+            <li><strong>Why DI frameworks leak easily:</strong> Dropping <code>@Inject</code> or <code>@Autowired</code> onto every Use Case and Entity looks effortless, yet binds your business core to a specific DI container's lifecycle, reflection rules, and annotations.</li>
+            <li><strong>How it breaks:</strong> Letting any domain class reference <code>Main</code> (e.g., reading static fields or calling a global service locator on <code>Main</code>) creates a dependency cycle from inner circles out to the dirtiest module, destroying multi-configuration swaps.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, state Robert C. Martin's exact rule on how a Dependency Injection framework should interact with <code>Main</code>, and explain why he recommends treating <code>Main</code> as a plugin.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Dependencies should be injected <em>into <code>Main</code></em> by the DI framework, and once injected, <strong><code>Main</code> distributes those dependencies normally without using the framework</strong> across the rest of the codebase. Because <code>Main</code> sits in the outermost circle behind an architectural boundary with nothing depending on it, treating it as a plugin lets you swap distinct <code>Main</code> components for Dev, Test, Production, or per-customer/country deployments cleanly.
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your Java app uses Spring or Guice. A colleague puts <code>ApplicationContext.getBean(...)</code> inside a domain factory so Entities can pull collaborators lazily. Which Chapter 26 principle does this violate?</summary>
+            <div class="qa-answer">
+              It drags the DI framework inside the inner circles instead of isolating it in <code>Main</code>. Domain code now depends on Spring/Guice at compile time and cannot be wired by a plain Java <code>TestMain</code> without bootstrapping the container. Inject at the <code>Main</code> composition root and pass plain interfaces inward.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In the book's <em>Hunt the Wumpus</em> <code>Main</code> code, why did <code>Main</code> pass the literal string <code>"htw.game.HuntTheWumpusFacade"</code> to <code>HtwFactory.makeGame(...)</code> instead of calling <code>new HuntTheWumpusFacade()</code> directly?</summary>
+            <div class="qa-answer">
+              Because <code>HuntTheWumpusFacade</code> was "even dirtier than <code>Main</code>." Passing its class name string to the factory prevents source changes in <code>HuntTheWumpusFacade</code> from forcing <code>Main</code> itself to recompile and redeploy.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="ch-25.html">&larr; Ch 25</a>
+      <a class="btn" href="../05-part-v-architecture.html">Part V Hub</a>
+      <a class="btn btn-primary" href="ch-27.html">Next: Ch 27 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>
