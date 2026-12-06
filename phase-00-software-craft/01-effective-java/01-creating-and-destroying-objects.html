@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 2: Creating and Destroying Objects — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 2 (Items 1–9)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=26" target="_blank" rel="noopener">Open PDF (p. 26)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch01">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 2 · Items 1–9</span>
+      <h1>Creating and Destroying Objects</h1>
+      <p>How to construct objects cleanly, share or inject dependencies without waste, and close resources reliably.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: Think Like a Restaurant Kitchen</h2>
+      <p>Creating an object is like preparing a dish. Calling <code>new</code> directly everywhere is like letting customers walk into the kitchen and grab raw ingredients—you lose naming, caching, and flexibility.</p>
+      <p>Instead, give callers named order methods (<strong>static factories</strong>), a customizable order slip (<strong>Builder</strong>), pre-stocked ingredients passed in at startup (<strong>dependency injection</strong>), and an automatic dishwasher when they leave (<strong>try-with-resources</strong>).</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 1: Consider static factory methods instead of constructors</h3><a class="page-link" href="01-effective-java.pdf#page=26" target="_blank" rel="noopener">PDF p. 26</a></div>
+      <p>Constructors always share the class name and always return a brand-new instance of that exact class. A static factory method (like <code>Boolean.valueOf(true)</code>) can have a clear name, cache/reuse instances, and return any subtype.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>// Ambiguous: is 5 minutes or seconds?
+Timeout t = new Timeout(5);</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>Timeout t = Timeout.ofSeconds(5);
+// Clear name + can cache common values</code></pre>
+        </div>
+      </div>
+      <p><strong>Trade-off:</strong> Classes without public/protected constructors cannot be subclassed, and static factories blend in with other static methods unless you use standard names (<code>from</code>, <code>of</code>, <code>valueOf</code>, <code>getInstance</code>, <code>newInstance</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 2: Consider a builder when faced with many constructor parameters</h3><a class="page-link" href="01-effective-java.pdf#page=31" target="_blank" rel="noopener">PDF p. 31</a></div>
+      <p>Telescoping constructors (<code>new User(a, b, null, 0, true)</code>) are unreadable. JavaBeans setters leave an object half-baked and mutable. A <strong>Builder</strong> lets you set optional fields by name and build one immutable object at the end.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>NutritionFacts f = new NutritionFacts(
+  240, 8, 100, 0, 35, 27);</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>NutritionFacts f = new NutritionFacts.Builder(240, 8)
+  .calories(100)
+  .sodium(35)
+  .build();</code></pre>
+        </div>
+      </div>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 3: Enforce the singleton property with a private constructor or an enum type</h3><a class="page-link" href="01-effective-java.pdf#page=38" target="_blank" rel="noopener">PDF p. 38</a></div>
+      <p>If a class must have strictly one instance, a single-element <code>enum</code> is the safest approach: it prevents reflection attacks and handles serialization automatically for free.</p>
+      <pre><code>public enum Elvis {
+  INSTANCE;
+  public void leaveTheBuilding() { /* ... */ }
+}</code></pre>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 4: Enforce noninstantiability with a private constructor</h3><a class="page-link" href="01-effective-java.pdf#page=40" target="_blank" rel="noopener">PDF p. 40</a></div>
+      <p>Utility classes (like <code>Math</code> or <code>Collections</code>) only hold static methods. Making a class <code>abstract</code> does not stop someone from subclassing and instantiating it—add a private constructor that throws <code>AssertionError</code>.</p>
+      <pre><code>public class UtilityClass {
+  private UtilityClass() { throw new AssertionError(); }
+}</code></pre>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 5: Prefer dependency injection to hardwiring resources</h3><a class="page-link" href="01-effective-java.pdf#page=41" target="_blank" rel="noopener">PDF p. 41</a></div>
+      <p>Never hardcode a dependency (like <code>new EnglishDictionary()</code>) inside a class or singleton. Pass the resource (or a factory like <code>Supplier&lt;T&gt;</code>) into the constructor so the class is testable and reusable.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>public class SpellChecker {
+  private static final Lexicon dict = new EnglishDict();
+}</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>public class SpellChecker {
+  private final Lexicon dict;
+  public SpellChecker(Lexicon dict) { this.dict = Objects.requireNonNull(dict); }
+}</code></pre>
+        </div>
+      </div>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 6: Avoid creating unnecessary objects</h3><a class="page-link" href="01-effective-java.pdf#page=43" target="_blank" rel="noopener">PDF p. 43</a></div>
+      <p>Reuse immutable objects instead of recreating expensive ones inside loops or hot paths. Watch out for hidden allocations like <code>new String("x")</code>, <code>String.matches(regex)</code> (which recompiles a <code>Pattern</code> every call), and autoboxing (<code>Long sum</code> instead of <code>long sum</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 7: Eliminate obsolete object references</h3><a class="page-link" href="01-effective-java.pdf#page=47" target="_blank" rel="noopener">PDF p. 47</a></div>
+      <p>Java has garbage collection, yet memory leaks still happen when an object keeps references it no longer needs—most famously in classes managing their own memory (like a stack array whose popped slots aren't nulled out), caches (use <code>WeakHashMap</code> or bounded eviction), and forgotten listeners/callbacks.</p>
+      <pre><code>public Object pop() {
+  if (size == 0) throw new EmptyStackException();
+  Object result = elements[--size];
+  elements[size] = null; // Eliminate obsolete reference
+  return result;
+}</code></pre>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 8: Avoid finalizers and cleaners</h3><a class="page-link" href="01-effective-java.pdf#page=50" target="_blank" rel="noopener">PDF p. 50</a></div>
+      <p><code>finalize()</code> and <code>Cleaner</code> are unpredictable, slow, and can run late or never—never use them to close files, sockets, or locks. Implement <code>AutoCloseable</code> instead. At most, a <code>Cleaner</code> can act as a last-resort safety net.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 9: Prefer try-with-resources to try-finally</h3><a class="page-link" href="01-effective-java.pdf#page=55" target="_blank" rel="noopener">PDF p. 55</a></div>
+      <p>Nested <code>try-finally</code> blocks are verbose and hide the original exception if <code>close()</code> also throws. <code>try-with-resources</code> is concise, closes every resource in reverse order, and preserves the primary exception while attaching closing errors as suppressed exceptions.</p>
+      <pre><code>try (InputStream in = new FileInputStream(src);
+     OutputStream out = new FileOutputStream(dst)) {
+  byte[] buf = new byte[BUFFER_SIZE];
+  int n;
+  while ((n = in.read(buf)) &gt;= 0)
+    out.write(buf, 0, n);
+}</code></pre>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Explain to a junior teammate: why does <code>sum += i</code> with <code>Long sum</code> run much slower than <code>long sum</code>?</summary>
+        <div class="qa-answer">
+          Every loop iteration unboxes <code>sum</code> to a primitive <code>long</code>, adds <code>i</code>, and boxes the result into a brand-new <code>Long</code> object on the heap—creating millions of throwaway objects (Item 6).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>In plain words, how can a garbage-collected language like Java still leak memory?</summary>
+        <div class="qa-answer">
+          The GC only frees objects that are unreachable. If your own array, cache, or listener registry still holds a pointer to an object you consider "logically deleted" (like <code>elements[size]</code> after a stack pop), the GC cannot touch it (Item 7).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. Name three advantages of static factory methods over constructors.</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> (1) They have descriptive names, (2) they don't have to create a new object every time (instance caching/flyweight), and (3) they can return any subtype of their return type (Item 1).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. When should you pick a Builder over a constructor or JavaBeans setters?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> When a class has many parameters (especially optional ones). Builders give readable named arguments while keeping the final object immutable and validated before creation (Item 2).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. Why is a single-element <code>enum</code> the best way to implement a singleton?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> It is concise, thread-safe, provides serialization out of the box, and guarantees against multiple instantiation even under reflection attacks (Item 3).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. Why isn't making a utility class <code>abstract</code> enough to prevent instantiation?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> A caller can simply subclass it and instantiate the subclass. A <code>private</code> constructor prevents both direct instantiation and subclassing (Item 4).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. Spot the hidden object creation bug: <code>boolean isRoman(String s) { return s.matches("^(?=.)M*..."); }</code></summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>String.matches</code> compiles a new <code>Pattern</code> on every single call. Store <code>private static final Pattern ROMAN = Pattern.compile(...)</code> once and reuse it (Item 6).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>6. What happens in <code>try-finally</code> vs. <code>try-with-resources</code> if both the body and <code>close()</code> throw an exception?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> In <code>try-finally</code>, the exception from <code>close()</code> overwrites and hides the original exception. In <code>try-with-resources</code>, the original exception is thrown and the <code>close()</code> exception is preserved as a suppressed exception (Item 9).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="index.html">&larr; Chapter Hub</a>
+      <a class="btn btn-primary" href="02-methods-common-to-all-objects.html">Next: Ch 3 (Objects) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

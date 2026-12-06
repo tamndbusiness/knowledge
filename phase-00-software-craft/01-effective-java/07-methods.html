@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 8: Methods — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 8 (Items 49–56)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=248" target="_blank" rel="noopener">Open PDF (p. 248)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch07">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 8 · Items 49–56</span>
+      <h1>Methods</h1>
+      <p>Treating inputs defensively, picking clear signatures, and returning predictable results (never surprises).</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: A Careful Airport Security Gate</h2>
+      <p>Every public method is a border checkpoint. Check IDs at the door (<strong>validate parameters</strong>), take your own photocopy instead of trusting someone's editable clipboard (<strong>defensive copies</strong>), give gates clear non-confusing signs (<strong>avoid tricky overloading</strong>), and when a search returns nothing, hand back an empty tray instead of crashing the system (<strong>empty collections over null</strong>, or <strong>Optional</strong> when absence is an explicit outcome).</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 49: Check parameters for validity</h3><a class="page-link" href="01-effective-java.pdf#page=248" target="_blank" rel="noopener">PDF p. 248</a></div>
+      <p>Fail fast at the start of a method using <code>Objects.requireNonNull(arg, "message")</code> or explicit range checks (throwing <code>IllegalArgumentException</code> / <code>IndexOutOfBoundsException</code>). In nonpublic helper methods, use <code>assert</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 50: Make defensive copies when needed</h3><a class="page-link" href="01-effective-java.pdf#page=252" target="_blank" rel="noopener">PDF p. 252</a></div>
+      <p>Assume callers will try to break your invariants. If a constructor or getter touches a mutable object like <code>Date</code> or an array, copy it <em>before</em> validating it (preventing Time-of-Check/Time-of-Use race attacks), and return copies from getters. (Better yet, use immutable types like <code>Instant</code> or <code>LocalDate</code>!)</p>
+      <pre><code>public Period(Date start, Date end) {
+  this.start = new Date(start.getTime()); // Copy FIRST
+  this.end   = new Date(end.getTime());
+  if (this.start.compareTo(this.end) &gt; 0) // Validate the copy!
+    throw new IllegalArgumentException();
+}</code></pre>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 51: Design method signatures carefully</h3><a class="page-link" href="01-effective-java.pdf#page=257" target="_blank" rel="noopener">PDF p. 257</a></div>
+      <p>Choose clear names, avoid long parameter lists (4 or fewer—split the method, use a helper parameter object, or use a Builder), favor interfaces over classes for parameter types (<code>Map</code> instead of <code>HashMap</code>), and prefer two-element enums over opaque <code>boolean</code> flags (<code>Thermometer.newInstance(CELSIUS)</code> beats <code>newInstance(true)</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 52: Use overloading judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=259" target="_blank" rel="noopener">PDF p. 259</a></div>
+      <p>Overridden methods are chosen dynamically at <strong>runtime</strong>, but overloaded methods are chosen statically at <strong>compile time</strong>! Passing a <code>Collection&lt;?&gt;</code> holding a <code>Set</code> to three overloads <code>classify(Set)</code>, <code>classify(List)</code>, <code>classify(Collection)</code> always picks <code>classify(Collection)</code>. Never export two overloads with the same number of parameters if their types can overlap (e.g., <code>List.remove(int)</code> vs <code>List.remove(Integer)</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 53: Use varargs judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=266" target="_blank" rel="noopener">PDF p. 266</a></div>
+      <p>If a method requires at least 1 argument, don't accept <code>int... args</code> and fail at runtime when empty—take <code>(int firstArg, int... remainingArgs)</code> so the compiler enforces it! Also, varargs allocate a new array every call, so overload common 0–3 arg cases in performance-critical APIs (like <code>EnumSet.of</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 54: Return empty collections or arrays, not nulls</h3><a class="page-link" href="01-effective-java.pdf#page=268" target="_blank" rel="noopener">PDF p. 268</a></div>
+      <p>Returning <code>null</code> forces every caller to write defensive <code>if (list != null)</code> checks forever. Return <code>Collections.emptyList()</code> (or <code>new ArrayList&lt;&gt;(list)</code>) or a pre-allocated zero-length array (<code>new Cheese[0]</code>, reused as a constant) instead.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 55: Return optionals judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=270" target="_blank" rel="noopener">PDF p. 270</a></div>
+      <p>Use <code>Optional&lt;T&gt;</code> when a method might naturally have no result and callers must consciously handle absence (<code>orElse</code>, <code>orElseThrow</code>). Never return <code>null</code> from an Optional-returning method, never wrap collections/arrays in an <code>Optional</code> (return an empty collection instead), use <code>OptionalInt/Long/Double</code> for primitives, and avoid <code>Optional</code> as method parameters or map keys.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 56: Write doc comments for all exposed API elements</h3><a class="page-link" href="01-effective-java.pdf#page=275" target="_blank" rel="noopener">PDF p. 275</a></div>
+      <p>Document every exported class, interface, constructor, method, and field with Javadoc: describe <em>what</em> the method does (preconditions via <code>@throws</code>, postconditions, side effects, thread safety), not <em>how</em> it does it. Use <code>{@code ...}</code> for code snippets and <code>{@literal ...}</code> for special characters.</p>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Why must you copy a mutable parameter <em>before</em> validating it in a constructor?</summary>
+        <div class="qa-answer">
+          Otherwise, another thread could mutate the caller's <code>Date</code> in the tiny window between your <code>if (start.after(end))</code> check and storing the copy—a classic TOCTOU (Time-of-Check/Time-of-Use) vulnerability (Item 50).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>Explain why <code>Set&lt;Integer&gt;.remove(i)</code> and <code>List&lt;Integer&gt;.remove(i)</code> behave differently in a loop.</summary>
+        <div class="qa-answer">
+          <code>Set</code> only has <code>remove(Object)</code>, so <code>i</code> autoboxes to <code>Integer</code> and removes the value. <code>List</code> overloads <code>remove(int index)</code> and <code>remove(Object o)</code>—passing a primitive <code>int i</code> calls <code>remove(int index)</code> instead of removing the integer value! (Item 52).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. Why shouldn't you use <code>clone()</code> to make a defensive copy of a parameter whose type can be subclassed?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> An untrusted subclass (e.g., a malicious subclass of <code>java.util.Date</code>) could override <code>clone()</code> to record a reference to your internal copy and mutate it later. Use <code>new Date(d.getTime())</code> instead (Item 50).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. How is an overloaded method selected vs. an overridden method?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Overloaded methods are resolved statically at compile time (based on the declared variable types); overridden methods are resolved dynamically at runtime (based on the actual object instance) (Item 52).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. How do you design a varargs method that requires at least 1 argument?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Declare one explicit parameter before the varargs parameter: <code>static int min(int firstArg, int... remainingArgs)</code> (Item 53).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. Should a method returning <code>List&lt;Cheese&gt;</code> return <code>Optional&lt;List&lt;Cheese&gt;&gt;</code> when there is no cheese?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> No! Container types like collections, maps, streams, and arrays should simply be returned empty (e.g., <code>Collections.emptyList()</code>), not wrapped in an <code>Optional</code> (Items 54 &amp; 55).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. Why are two-element enums better than <code>boolean</code> parameters?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> They make call sites self-documenting (<code>TemperatureScale.CELSIUS</code> vs <code>true</code>) and make it easy to add a third option later without breaking callers (Item 51).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="06-lambdas-and-streams.html">&larr; Ch 7 (Lambdas &amp; Streams)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="08-general-programming.html">Next: Ch 9 (General Programming) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

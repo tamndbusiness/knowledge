@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 6: Enums and Annotations — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 6 (Items 34–41)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=178" target="_blank" rel="noopener">Open PDF (p. 178)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch05">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 6 · Items 34–41</span>
+      <h1>Enums and Annotations</h1>
+      <p>Replacing brittle integer constants and naming conventions with compiler-checked enum types and annotations.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: Real Objects Instead of Secret Codes</h2>
+      <p>Using <code>public static final int APPLE = 0;</code> is like labeling warehouse aisles with magic numbers—nothing stops someone from passing an orange where an apple is expected, or printing <code>0</code> in logs.</p>
+      <p>Java <code>enum</code>s are <strong>full-blown classes</strong> with a fixed set of singleton instances: they carry their own fields and methods, work with ultra-fast <code>EnumSet</code> and <code>EnumMap</code>, and keep your code type-safe. Likewise, annotations attach structured metadata directly to code so tools and compilers can verify it instead of guessing from method names.</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 34: Use enums instead of int constants</h3><a class="page-link" href="01-effective-java.pdf#page=178" target="_blank" rel="noopener">PDF p. 178</a></div>
+      <p>The <code>int</code> enum pattern lacks type safety, namespaces, and readable <code>toString()</code> output. Java <code>enum</code>s give compile-time safety, can have fields and methods, and even support constant-specific behavior (e.g., <code>PLUS { double apply(double x, double y) { return x + y; } }</code> or the strategy enum pattern).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 35: Use instance fields instead of ordinals</h3><a class="page-link" href="01-effective-java.pdf#page=189" target="_blank" rel="noopener">PDF p. 189</a></div>
+      <p>Never derive a meaningful value from <code>enum.ordinal()</code>. If someone reorders constants or inserts a new one, every stored number silently breaks. Pass the number to the enum constructor and store it in a private field.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>public int numberOfMusicians() {
+  return ordinal() + 1;
+}</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>SOLO(1), DUET(2);
+private final int musicians;
+Ensemble(int m) { this.musicians = m; }</code></pre>
+        </div>
+      </div>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 36: Use EnumSet instead of bit fields</h3><a class="page-link" href="01-effective-java.pdf#page=190" target="_blank" rel="noopener">PDF p. 190</a></div>
+      <p>Instead of <code>STYLE_BOLD | STYLE_ITALIC</code> integer bitmasks (which are ugly to print and limited to 32/64 flags), use <code>EnumSet.of(Style.BOLD, Style.ITALIC)</code>. Internally it uses a bit vector too—so it's just as fast, while remaining completely type-safe.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 37: Use EnumMap instead of ordinal indexing</h3><a class="page-link" href="01-effective-java.pdf#page=192" target="_blank" rel="noopener">PDF p. 192</a></div>
+      <p>Never index into an array using <code>plant.ordinal()</code> (which requires unsafe generic array casts and blows up if sizes mismatch). Use <code>new EnumMap&lt;&gt;(LifeCycle.class)</code>—it uses an array internally for speed without the type-safety hazards.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 38: Emulate extensible enums with interfaces</h3><a class="page-link" href="01-effective-java.pdf#page=197" target="_blank" rel="noopener">PDF p. 197</a></div>
+      <p>Enums cannot extend other enums, but they <em>can</em> implement interfaces! Define an interface like <code>Operation</code>, let <code>BasicOperation implements Operation</code>, and let callers supply <code>ExtendedOperation implements Operation</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 39: Prefer annotations to naming patterns</h3><a class="page-link" href="01-effective-java.pdf#page=201" target="_blank" rel="noopener">PDF p. 201</a></div>
+      <p>Old frameworks forced magic prefixes like <code>testFoo()</code>—a typo like <code>tsetFoo()</code> silently skipped the test! Annotations (like JUnit's <code>@Test</code>) are checked by the compiler, carry parameters, and only apply to valid targets.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 40: Consistently use the Override annotation</h3><a class="page-link" href="01-effective-java.pdf#page=209" target="_blank" rel="noopener">PDF p. 209</a></div>
+      <p>Put <code>@Override</code> on every method intended to override a superclass or interface method. If you accidentally write <code>equals(Bigram b)</code> instead of <code>equals(Object o)</code>, <code>@Override</code> turns a silent overloading bug into an immediate compile error.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 41: Use marker interfaces to define types</h3><a class="page-link" href="01-effective-java.pdf#page=212" target="_blank" rel="noopener">PDF p. 212</a></div>
+      <p>A marker interface (no methods, like <code>Serializable</code>) defines a real Java type that compiles-time methods can require in parameter signatures; a marker annotation cannot. Use a marker interface when you want to write methods accepting only marked objects; use an annotation when marking elements other than classes/interfaces (like methods or fields).</p>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Why are <code>EnumSet</code> and <code>EnumMap</code> both fast AND safe compared to bitmasks and ordinal arrays?</summary>
+        <div class="qa-answer">
+          Under the hood, <code>EnumSet</code> packs flags into a <code>long</code> bit-vector and <code>EnumMap</code> stores values in a plain array indexed by ordinal—giving you raw array/bitwise performance wrapped in a clean, type-safe API (Items 36–37).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>How does <code>@Override</code> prevent subtle bugs in <code>equals</code> or <code>hashCode</code>?</summary>
+        <div class="qa-answer">
+          Writing <code>public boolean equals(Point p)</code> <em>overloads</em> <code>equals</code> instead of overriding <code>Object.equals(Object)</code>. Adding <code>@Override</code> makes the compiler reject the wrong parameter signature immediately (Item 40).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. Why should you never use <code>ordinal()</code> to store business values?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Reordering constants, inserting a constant in the middle, or skipping values silently corrupts the mapping. Store an explicit instance field instead (Item 35).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. What replaces <code>int</code> bit fields like <code>STYLE_BOLD | STYLE_ITALIC</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>EnumSet</code> (e.g., <code>EnumSet.of(Style.BOLD, Style.ITALIC)</code>) (Item 36).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. How can an API let clients add new enum constants to an existing operation set?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Have the enum implement an interface (e.g., <code>Operation</code>), accept <code>Operation</code> (or <code>&lt;T extends Enum&lt;T&gt; &amp; Operation&gt;</code>) in APIs, and let clients define their own enum implementing <code>Operation</code> (Item 38).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. Why are annotations better than naming conventions like <code>testSaveUser()</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Typos fail at compile time instead of being silently ignored, annotations only attach to allowed program elements (<code>@Target</code>), and they can carry structured parameters (Item 39).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. When should you choose a marker interface over a marker annotation?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> When you want the marker to define a compile-time type so methods can require it as a parameter/generic bound (like <code>ObjectOutputStream.writeObject</code> checking <code>Serializable</code>) (Item 41).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="04-generics.html">&larr; Ch 5 (Generics)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="06-lambdas-and-streams.html">Next: Ch 7 (Lambdas &amp; Streams) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

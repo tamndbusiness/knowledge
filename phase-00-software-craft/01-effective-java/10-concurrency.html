@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 11: Concurrency — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 11 (Items 78–84)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=332" target="_blank" rel="noopener">Open PDF (p. 332)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch10">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 11 · Items 78–84</span>
+      <h1>Concurrency</h1>
+      <p>Keeping threads visible, atomic, deadlock-free, and built on high-level executors instead of raw threads.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: Shared Scratchpads &amp; Traffic Control</h2>
+      <p>Each CPU core has its own private notepad (CPU cache). Without synchronization, Thread A can change a flag on its private notepad and Thread B will <em>never see it</em>—looping forever! Synchronization gives you two guarantees: <strong>atomicity</strong> (no half-finished edits) and <strong>visibility</strong> (every thread reads the latest value).</p>
+      <p>To avoid deadlocks, keep locked sections tiny, never call unknown external ("alien") methods while holding a lock, and let <code>java.util.concurrent</code> (<code>ExecutorService</code>, <code>ConcurrentHashMap</code>, <code>AtomicLong</code>) handle the low-level plumbing.</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 78: Synchronize access to shared mutable data</h3><a class="page-link" href="01-effective-java.pdf#page=332" target="_blank" rel="noopener">PDF p. 332</a></div>
+      <p>Even reading/writing a simple <code>boolean stopRequested</code> across threads requires synchronization (or <code>volatile</code>) so the JIT compiler doesn't hoist the read out of the loop! Remember: <code>volatile</code> guarantees <strong>visibility</strong>, NOT <strong>atomicity</strong>—so <code>volatile int count; count++</code> still loses updates! Use <code>synchronized</code> or <code>AtomicInteger</code> for read-modify-write operations.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Buggy (Non-atomic)</span>
+          <pre><code>private static volatile int nextSerial = 0;
+public static int next() { return nextSerial++; }</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Thread-safe</span>
+          <pre><code>private static final AtomicLong nextSerial = new AtomicLong();
+public static long next() { return nextSerial.getAndIncrement(); }</code></pre>
+        </div>
+      </div>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 79: Avoid excessive synchronization</h3><a class="page-link" href="01-effective-java.pdf#page=338" target="_blank" rel="noopener">PDF p. 338</a></div>
+      <p>Never invoke an <strong>alien method</strong> (an overridable method or caller-supplied listener/callback) inside a <code>synchronized</code> block—the alien code might acquire another lock (causing deadlock) or modify the collection being iterated (causing <code>ConcurrentModificationException</code>). Copy the list/snapshot inside the lock, then notify observers <em>outside</em> the lock (open call), or use <code>CopyOnWriteArrayList</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 80: Prefer executors, tasks, and streams to threads</h3><a class="page-link" href="01-effective-java.pdf#page=344" target="_blank" rel="noopener">PDF p. 344</a></div>
+      <p>Don't manually create <code>new Thread(...)</code> for every task. Submit <code>Runnable</code> or <code>Callable</code> tasks to an <code>ExecutorService</code> (e.g., <code>Executors.newFixedThreadPool</code>, <code>ScheduledThreadPoolExecutor</code>) so thread pooling, lifecycle, and queuing are managed cleanly.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 81: Prefer concurrency utilities to wait and notify</h3><a class="page-link" href="01-effective-java.pdf#page=346" target="_blank" rel="noopener">PDF p. 346</a></div>
+      <p>Raw <code>wait()</code> and <code>notify()</code> are notoriously error-prone. Always prefer <code>java.util.concurrent</code> tools: <code>ConcurrentHashMap</code>, <code>BlockingQueue</code> (for producer-consumer), <code>CountDownLatch</code> / <code>CyclicBarrier</code> / <code>Semaphore</code>. If legacy code forces <code>wait()</code>, always call it inside a <code>while (!condition)</code> loop—never an <code>if</code>—to guard against spurious wakeups, and prefer <code>notifyAll()</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 82: Document thread safety</h3><a class="page-link" href="01-effective-java.pdf#page=351" target="_blank" rel="noopener">PDF p. 351</a></div>
+      <p><code>synchronized</code> in a method signature is an implementation detail, not reliable documentation. Explicitly state the thread-safety guarantee in Javadoc: <strong>Immutable</strong> (<code>String</code>), <strong>Unconditionally thread-safe</strong> (<code>ConcurrentHashMap</code>), <strong>Conditionally thread-safe</strong> (<code>Collections.synchronizedMap</code>—requires external lock during iteration), <strong>Not thread-safe</strong> (<code>ArrayList</code>), or <strong>Thread-hostile</strong>. Use a private lock object (<code>private final Object lock = new Object();</code>) for unconditionally thread-safe classes.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 83: Use lazy initialization judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=354" target="_blank" rel="noopener">PDF p. 354</a></div>
+      <p>Normal initialization is simpler and usually better. If you genuinely need lazy initialization in a multithreaded class:</p>
+      <ul>
+        <li>For <strong>static fields</strong>: use the <em>lazy initialization holder class</em> idiom (zero synchronization cost, guaranteed by JVM class loading!).</li>
+        <li>For <strong>instance fields</strong>: use the <em>double-check idiom</em> with a <code>volatile</code> field (assigning to a local variable first for speed).</li>
+      </ul>
+      <pre><code>private static class FieldHolder {
+  static final FieldType field = computeFieldValue();
+}
+private static FieldType getField() { return FieldHolder.field; }</code></pre>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 84: Don't depend on the thread scheduler</h3><a class="page-link" href="01-effective-java.pdf#page=357" target="_blank" rel="noopener">PDF p. 357</a></div>
+      <p>Never write code whose correctness relies on <code>Thread.yield()</code>, thread priorities, or busy-waiting loops. Keep runnable threads ready to do useful work or parked waiting on a real condition—don't try to "fix" concurrency bugs with <code>Thread.yield()</code>.</p>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Why is <code>volatile int count = 0; count++;</code> STILL broken across two threads?</summary>
+        <div class="qa-answer">
+          <code>count++</code> is actually three separate steps: read <code>count</code>, add 1, write back. Even with <code>volatile</code>, two threads can both read <code>5</code> at the same time and both write <code>6</code>—losing an increment. Use <code>AtomicInteger</code> or <code>synchronized</code> (Item 78).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>Why is calling a listener callback inside a <code>synchronized</code> block dangerous?</summary>
+        <div class="qa-answer">
+          You don't control what the listener does! It might try to remove itself from your list (crashing your loop), or spawn a background thread that tries to acquire your lock while waiting for you—creating a deadlock. Snapshot under lock, call listeners outside the lock (Item 79).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. What two things does <code>synchronized</code> provide, and which one does <code>volatile</code> omit?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>synchronized</code> provides both mutual exclusion (atomicity) and inter-thread visibility. <code>volatile</code> provides visibility only—no mutual exclusion (Item 78).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. Why should an unconditionally thread-safe class lock on a <code>private final Object lock</code> instead of <code>synchronized (this)</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> If you lock on <code>this</code>, external callers can also acquire <code>synchronized (yourObj)</code> and cause contention or denial-of-service deadlocks. A private lock object encapsulates locking completely (Item 82).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. If you must use <code>wait()</code>, why must it always be inside a <code>while</code> loop instead of an <code>if</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Another thread might steal the condition between notification and wakeup, or the thread may experience a spurious wakeup. Always re-test the condition in a <code>while</code> loop (Item 81).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. What is the cleanest, zero-synchronization-overhead way to lazily initialize a static field?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> The lazy initialization holder class idiom (<code>private static class FieldHolder { static final X field = ...; }</code>), because the JVM guarantees thread-safe class initialization on first access (Item 83).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. What does <code>System.nanoTime()</code> vs <code>System.currentTimeMillis()</code> have to do with benchmarking concurrency utilities?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Always time durations with <code>System.nanoTime()</code> (monotonic, high-resolution) rather than wall-clock <code>currentTimeMillis()</code>, and wait on real synchronizers like <code>CountDownLatch</code> instead of polling or <code>Thread.yield()</code> (Items 81 &amp; 84).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="09-exceptions.html">&larr; Ch 10 (Exceptions)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="11-serialization.html">Next: Ch 12 (Serialization) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 4: Classes and Interfaces — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 4 (Items 15–25)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=94" target="_blank" rel="noopener">Open PDF (p. 94)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch03">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 4 · Items 15–25</span>
+      <h1>Classes and Interfaces</h1>
+      <p>Designing modules with tight boundaries, immutability, safe composition, and clean interfaces.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: Black-Box Appliances</h2>
+      <p>Think of a microwave oven: you only expose a clean keypad (<strong>public API</strong>) and hide the high-voltage wiring inside a sealed box (<strong>information hiding</strong>). Once its settings are locked for a cook cycle (<strong>immutability</strong>), nobody can tamper with them mid-flight.</p>
+      <p>And if you want a combo microwave-air-fryer, you put both modules inside one frame (<strong>composition</strong>) rather than welding one onto the other's fragile circuit board (<strong>implementation inheritance</strong>).</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 15: Minimize the accessibility of classes and members</h3><a class="page-link" href="01-effective-java.pdf#page=94" target="_blank" rel="noopener">PDF p. 94</a></div>
+      <p>Make each class or member as inaccessible as possible (<code>private</code> &rarr; package-private &rarr; <code>protected</code> &rarr; <code>public</code>). Never expose a mutable static array directly (<code>public static final Thing[] VALUES</code>)—callers can overwrite elements! Use <code>Collections.unmodifiableList</code> or return a defensive <code>.clone()</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 16: In public classes, use accessor methods, not public fields</h3><a class="page-link" href="01-effective-java.pdf#page=99" target="_blank" rel="noopener">PDF p. 99</a></div>
+      <p>A public mutable field locks your internal representation forever. Use private fields and getters/setters in public classes; package-private or private nested classes may expose fields if it improves clarity.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 17: Minimize mutability</h3><a class="page-link" href="01-effective-java.pdf#page=101" target="_blank" rel="noopener">PDF p. 101</a></div>
+      <p>Immutable classes are thread-safe, simple, and shareable without defensive copies. Five rules: (1) no mutators, (2) prevent subclassing (make class <code>final</code> or constructors private with static factories), (3) all fields <code>final</code>, (4) all fields <code>private</code>, (5) exclusive access to any mutable components via defensive copies.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 18: Favor composition over inheritance</h3><a class="page-link" href="01-effective-java.pdf#page=108" target="_blank" rel="noopener">PDF p. 108</a></div>
+      <p>Subclassing concrete classes across packages is fragile: if <code>HashSet.addAll()</code> internally calls <code>add()</code>, a subclass counting both methods double-counts! Wrap an existing class as a private field (forwarding) instead of extending it.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>// Fragile: breaks if HashSet.addAll calls add
+class CountingSet extends HashSet&lt;String&gt; { ... }</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>class CountingSet implements Set&lt;String&gt; {
+  private final Set&lt;String&gt; s; // Composition
+  public CountingSet(Set&lt;String&gt; s) { this.s = s; }
+}</code></pre>
+        </div>
+      </div>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 19: Design and document for inheritance or else prohibit it</h3><a class="page-link" href="01-effective-java.pdf#page=114" target="_blank" rel="noopener">PDF p. 114</a></div>
+      <p>A class meant for subclassing must document its self-use patterns (which overridable methods call which). Constructors must <strong>never</strong> invoke overridable methods (the subclass fields aren't initialized yet!). If you didn't design for inheritance, mark the class <code>final</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 20: Prefer interfaces to abstract classes</h3><a class="page-link" href="01-effective-java.pdf#page=120" target="_blank" rel="noopener">PDF p. 120</a></div>
+      <p>Java gives single class inheritance but multiple interface implementation. Interfaces support mixins (like <code>Comparable</code>) and non-hierarchical types. Pair an interface with an optional skeletal implementation class (<code>AbstractList</code>) when shared boilerplate helps.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 21: Design interfaces for posterity</h3><a class="page-link" href="01-effective-java.pdf#page=125" target="_blank" rel="noopener">PDF p. 125</a></div>
+      <p>Adding a <code>default</code> method to an existing published interface can silently break or violate invariants of third-party implementations (like <code>Collection.removeIf</code> with synchronized wrappers). Test new interfaces thoroughly against multiple implementations before release.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 22: Use interfaces only to define types</h3><a class="page-link" href="01-effective-java.pdf#page=128" target="_blank" rel="noopener">PDF p. 128</a></div>
+      <p>Never create a "constant interface" full of <code>static final</code> constants just so classes can <code>implements</code> it—that leaks an implementation detail into the class's public API. Put constants in the related class or a noninstantiable utility class and use <code>import static</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 23: Prefer class hierarchies to tagged classes</h3><a class="page-link" href="01-effective-java.pdf#page=130" target="_blank" rel="noopener">PDF p. 130</a></div>
+      <p>A class with a <code>enum Shape { RECTANGLE, CIRCLE }</code> tag field and <code>switch</code> statements is bloated and error-prone. Replace it with an abstract root class and clean subclasses (<code>Circle</code>, <code>Rectangle</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 24: Favor static member classes over nonstatic</h3><a class="page-link" href="01-effective-java.pdf#page=133" target="_blank" rel="noopener">PDF p. 133</a></div>
+      <p>A nonstatic inner class secretly holds a hidden reference to its enclosing instance, wasting space and risking memory leaks (keeping the outer object alive). If the nested class doesn't need access to the outer instance, declare it <code>static</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 25: Limit source files to a single top-level class</h3><a class="page-link" href="01-effective-java.pdf#page=136" target="_blank" rel="noopener">PDF p. 136</a></div>
+      <p>Putting multiple top-level classes in one <code>.java</code> file causes build-order roulette if another file defines the same class name. Keep one top-level class per file (or use static member classes).</p>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Why does calling an overridable method from a superclass constructor cause subtle bugs?</summary>
+        <div class="qa-answer">
+          The superclass constructor runs <em>before</em> the subclass constructor and subclass field initializers. When the overridden method runs, the subclass's fields are still <code>null</code> or <code>0</code> (Item 19).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>Why does making a nested class <code>static</code> prevent memory leaks?</summary>
+        <div class="qa-answer">
+          A nonstatic inner class stores a hidden pointer to its outer class instance. As long as anything holds the inner object (e.g., an entry in a cache or callback), the entire outer object cannot be garbage-collected (Item 24).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. Why is <code>public static final Thing[] VALUES = {...};</code> a security/correctness hole?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Even though the reference <code>VALUES</code> is <code>final</code>, the array itself is mutable—any caller can overwrite <code>VALUES[0] = null</code>. Expose an unmodifiable <code>List</code> or return <code>VALUES.clone()</code> (Item 15).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. What are the 5 rules to make a class immutable?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> No mutators; can't be extended (<code>final</code> or private constructors); all fields <code>final</code>; all fields <code>private</code>; exclusive access to any mutable components via defensive copies (Item 17).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. Why did <code>InstrumentedHashSet extends HashSet</code> double-count on <code>addAll</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>HashSet.addAll</code> calls <code>this.add()</code> for each element, triggering the overridden <code>add()</code> counter a second time. Composition + forwarding avoids depending on superclass internals (Item 18).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. What is wrong with <code>public interface PhysicalConstants { double AVOGADRO = 6.022e23; }</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Implementing a constant interface pollutes the implementing class's public API and commits you to keeping those constants forever. Use a utility class + <code>import static</code> instead (Item 22).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. How do you refactor a "tagged class" with a <code>switch (type)</code> block?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Replace the tag enum and switch with an abstract base class containing the shared abstract methods and separate concrete subclasses for each variant (Item 23).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="02-methods-common-to-all-objects.html">&larr; Ch 3 (Objects)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="04-generics.html">Next: Ch 5 (Generics) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

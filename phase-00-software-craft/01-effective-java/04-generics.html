@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 5: Generics — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 5 (Items 26–33)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=138" target="_blank" rel="noopener">Open PDF (p. 138)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch04">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 5 · Items 26–33</span>
+      <h1>Generics</h1>
+      <p>Catching type errors at compile time instead of suffering <code>ClassCastException</code> at runtime.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: Labeled Shipping Crates</h2>
+      <p>Without generics (raw types), a <code>List</code> is an unlabeled cardboard box: anyone can toss a stapler into a box meant for apples, and you only discover the mistake when you reach inside at runtime and cut your hand (<code>ClassCastException</code>).</p>
+      <p>Generics put a compiler-enforced label on the crate. And when you write flexible APIs, remember <strong>PECS</strong>: if a crate <em>gives</em> you items, accept subclasses (<code>extends</code>); if a crate <em>receives</em> items from you, accept superclasses (<code>super</code>).</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 26: Don't use raw types</h3><a class="page-link" href="01-effective-java.pdf#page=138" target="_blank" rel="noopener">PDF p. 138</a></div>
+      <p>Using <code>List</code> instead of <code>List&lt;String&gt;</code> turns off compile-time type safety. If you don't care what the element type is, use an unbounded wildcard <code>List&lt;?&gt;</code> (which prevents adding arbitrary objects other than <code>null</code>) instead of raw <code>List</code>.</p>
+      <p><strong>Only exceptions:</strong> class literals (<code>List.class</code>, not <code>List&lt;String&gt;.class</code>) and <code>instanceof</code> checks (<code>o instanceof Set</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 27: Eliminate unchecked warnings</h3><a class="page-link" href="01-effective-java.pdf#page=144" target="_blank" rel="noopener">PDF p. 144</a></div>
+      <p>Fix every unchecked warning you can. If a cast is genuinely provably safe, put <code>@SuppressWarnings("unchecked")</code> on the <strong>smallest possible scope</strong> (a single local variable or method, never a whole class) and add a comment explaining why it is safe.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 28: Prefer lists to arrays</h3><a class="page-link" href="01-effective-java.pdf#page=147" target="_blank" rel="noopener">PDF p. 147</a></div>
+      <p>Arrays are <em>covariant</em> (<code>String[]</code> is a subtype of <code>Object[]</code>, failing at runtime with <code>ArrayStoreException</code>) and <em>reified</em> (know their type at runtime). Generics are <em>invariant</em> (<code>List&lt;String&gt;</code> is not a subtype of <code>List&lt;Object&gt;</code>) and <em>erased</em>—catching bugs at compile time. You can't create <code>new List&lt;String&gt;[1]</code>; use <code>List&lt;E&gt;</code> instead.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 29: Favor generic types</h3><a class="page-link" href="01-effective-java.pdf#page=151" target="_blank" rel="noopener">PDF p. 151</a></div>
+      <p>When writing container classes like a <code>Stack&lt;E&gt;</code>, parameterize the class instead of storing <code>Object</code> and forcing callers to cast. Internally, either cast an <code>Object[]</code> to <code>(E[])</code> once (with narrow <code>@SuppressWarnings</code>) or cast on <code>pop()</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 30: Favor generic methods</h3><a class="page-link" href="01-effective-java.pdf#page=156" target="_blank" rel="noopener">PDF p. 156</a></div>
+      <p>Static utility methods are prime candidates for generic type parameters declared before the return type:</p>
+      <pre><code>public static &lt;E&gt; Set&lt;E&gt; union(Set&lt;E&gt; s1, Set&lt;E&gt; s2) { ... }</code></pre>
+      <p>This also powers the generic singleton factory pattern (like <code>Collections.emptySet()</code>).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 31: Use bounded wildcards to increase API flexibility</h3><a class="page-link" href="01-effective-java.pdf#page=160" target="_blank" rel="noopener">PDF p. 160</a></div>
+      <p>Because generics are invariant, a <code>Stack&lt;Number&gt;</code> cannot accept <code>Iterable&lt;Integer&gt;</code> unless you use wildcards. Memorize <strong>PECS — Producer-Extends, Consumer-Super</strong>:</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Too Rigid</span>
+          <pre><code>void pushAll(Iterable&lt;E&gt; src);
+void popAll(Collection&lt;E&gt; dst);</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Flexible (PECS)</span>
+          <pre><code>void pushAll(Iterable&lt;? extends E&gt; src); // Producer
+void popAll(Collection&lt;? super E&gt; dst);  // Consumer</code></pre>
+        </div>
+      </div>
+      <p>Do <strong>not</strong> use wildcard types as return types—that forces callers to deal with wildcards.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 32: Combine generics and varargs judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=167" target="_blank" rel="noopener">PDF p. 167</a></div>
+      <p>Varargs create a hidden array, so generic varargs cause heap pollution warnings. If your varargs method does <strong>not</strong> store anything into the varargs array and does <strong>not</strong> leak the array reference outside the method, annotate it with <code>@SafeVarargs</code>. Otherwise, take a <code>List&lt;T&gt;</code> instead.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 33: Consider typesafe heterogeneous containers</h3><a class="page-link" href="01-effective-java.pdf#page=172" target="_blank" rel="noopener">PDF p. 172</a></div>
+      <p>Normal containers parameterize the container (<code>Map&lt;K, V&gt;</code>). If you need a map whose values can have <em>different</em> types (like a favorites map or database row), parameterize the <strong>key</strong> instead using <code>Class&lt;T&gt;</code>:</p>
+      <pre><code>public &lt;T&gt; void putFavorite(Class&lt;T&gt; type, T instance) {
+  favorites.put(Objects.requireNonNull(type), type.cast(instance));
+}
+public &lt;T&gt; T getFavorite(Class&lt;T&gt; type) {
+  return type.cast(favorites.get(type));
+}</code></pre>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Explain PECS (<code>? extends E</code> vs <code>? super E</code>) using a concrete example.</summary>
+        <div class="qa-answer">
+          If you are copying numbers <em>out of</em> a source list into a <code>List&lt;Number&gt;</code>, the source <em>produces</em> items for you—so a <code>List&lt;Integer&gt;</code> works fine (<code>? extends Number</code>). If you are putting <code>Integer</code>s <em>into</em> a destination collection, the destination <em>consumes</em> them—so a <code>Collection&lt;Number&gt;</code> or <code>Collection&lt;Object&gt;</code> works fine (<code>? super Integer</code>) (Item 31).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>Why does <code>Object[] arr = new String[1]; arr[0] = 42;</code> compile and crash at runtime, while <code>List&lt;Object&gt; list = new ArrayList&lt;String&gt;();</code> refuses to compile?</summary>
+        <div class="qa-answer">
+          Arrays are covariant (<code>String[]</code> is treated as an <code>Object[]</code>), so the bug slips past the compiler and throws <code>ArrayStoreException</code> at runtime. Generic lists are invariant, so the compiler catches the mismatch immediately (Item 28).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. What is the difference between raw <code>List</code> and <code>List&lt;?&gt;</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Raw <code>List</code> opts out of generic type checking completely (unsafe). <code>List&lt;?&gt;</code> is type-safe: the compiler blocks inserting any element except <code>null</code> because the element type is unknown (Item 26).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. Where should you place <code>@SuppressWarnings("unchecked")</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> On the narrowest possible scope (ideally a local variable declaration), accompanied by a comment explaining why the cast cannot fail (Item 27).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. When is it safe to apply <code>@SafeVarargs</code> to a generic varargs method?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Only when the method neither stores elements into the varargs parameter array nor allows a reference to that array to escape (e.g., returning it or passing it to untrusted code) (Item 32).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. Why does <code>Favorites.putFavorite</code> call <code>type.cast(instance)</code> even though the method already takes <code>Class&lt;T&gt;</code> and <code>T</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> To defend against a client passing a raw <code>Class</code> (e.g., <code>(Class) Integer.class</code> with a <code>String</code> instance) at compile time—<code>type.cast</code> enforces runtime type safety on insertion (Item 33).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. In <code>&lt;T extends Comparable&lt;? super T&gt;&gt;</code>, why is <code>? super T</code> used?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Because <code>Comparable&lt;T&gt;</code> <em>consumes</em> <code>T</code> instances to compare them (Consumer-Super). This lets subclasses like <code>ScheduledFuture</code> (which implements <code>Comparable&lt;Delayed&gt;</code>) work seamlessly (Item 31).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="03-classes-and-interfaces.html">&larr; Ch 4 (Classes &amp; Interfaces)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="05-enums-and-annotations.html">Next: Ch 6 (Enums &amp; Annotations) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

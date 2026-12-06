@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 12: Serialization — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 12 (Items 85–90)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=360" target="_blank" rel="noopener">Open PDF (p. 360)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch11">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 12 · Items 85–90</span>
+      <h1>Serialization</h1>
+      <p>Why Java's built-in binary serialization is dangerous—and how to protect invariants if legacy code forces you to use it.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: A Secret Backdoor Constructor</h2>
+      <p>Deserializing Java bytes (<code>ObjectInputStream.readObject</code>) is like letting a stranger assemble an object in memory directly from raw binary blueprints—<strong>bypassing your constructors and validation completely!</strong> Worse, attackers can craft gadget chains in untrusted bytes to execute arbitrary code.</p>
+      <p>The #1 rule: <strong>avoid Java serialization</strong> and use structured data formats like JSON or Protocol Buffers. If legacy constraints force <code>Serializable</code>, guard <code>readObject</code> like a public constructor, or use the <strong>serialization proxy pattern</strong> so only real constructors ever run.</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 85: Prefer alternatives to Java serialization</h3><a class="page-link" href="01-effective-java.pdf#page=360" target="_blank" rel="noopener">PDF p. 360</a></div>
+      <p>Java's native serialization has a massive security attack surface (deserialization vulnerabilities/gadget chains), version-compatibility headaches, and poor performance. Never deserialize untrusted data. Use cross-platform structured formats like <strong>JSON</strong> or <strong>Protocol Buffers (Protobuf)</strong> instead.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 86: Implement Serializable with great caution</h3><a class="page-link" href="01-effective-java.pdf#page=364" target="_blank" rel="noopener">PDF p. 364</a></div>
+      <p>Adding <code>implements Serializable</code> looks like one harmless line, but it permanently locks your private fields into your public serialized format, undermines encapsulation, introduces an extra hidden "constructor" (<code>readObject</code>) that can violate invariants, and increases testing burden across versions. Never implement it lightly on classes designed for inheritance.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 87: Consider using a custom serialized form</h3><a class="page-link" href="01-effective-java.pdf#page=367" target="_blank" rel="noopener">PDF p. 367</a></div>
+      <p>The default serialized form blindly walks your entire object graph (e.g., turning a doubly-linked list's nodes into a huge, stack-overflowing recursive tree!). Mark transient/derived fields <code>transient</code>, declare an explicit <code>private static final long serialVersionUID</code>, and write clean <code>writeObject</code>/<code>readObject</code> methods that serialize the <em>logical</em> data (like element count + elements).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 88: Write readObject methods defensively</h3><a class="page-link" href="01-effective-java.pdf#page=374" target="_blank" rel="noopener">PDF p. 374</a></div>
+      <p>Treat <code>readObject</code> as another public constructor that receives raw untrusted bytes: first call <code>s.defaultReadObject()</code>, then <strong>defensively copy</strong> any mutable components (before checking invariants!), and validate every invariant throwing <code>InvalidObjectException</code> on failure. Do not invoke overridable methods inside <code>readObject</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 89: For instance control, prefer enum types to readResolve</h3><a class="page-link" href="01-effective-java.pdf#page=380" target="_blank" rel="noopener">PDF p. 380</a></div>
+      <p>With standard singletons, deserialization normally creates a second fake instance! You can patch it with <code>readResolve()</code> (making all instance fields <code>transient</code> to stop forged-stream attacks), but using a single-element <code>enum</code> gives airtight instance control automatically with zero boilerplate.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 90: Consider serialization proxies instead of serialized instances</h3><a class="page-link" href="01-effective-java.pdf#page=384" target="_blank" rel="noopener">PDF p. 384</a></div>
+      <p>The cleanest way to write a bulletproof <code>Serializable</code> class: create a small private static nested <code>SerializationProxy</code> class that stores only the logical constructor arguments, implement <code>writeReplace()</code> on the outer class to write the proxy instead, implement <code>readResolve()</code> on the proxy to call the outer class's normal public constructor/factory, and make outer <code>readObject()</code> throw <code>InvalidObjectException</code> so forged outer streams are rejected outright.</p>
+      <pre><code>private Object writeReplace() { return new SerializationProxy(this); }
+private void readObject(ObjectInputStream s) throws InvalidObjectException {
+  throw new InvalidObjectException("Proxy required");
+}</code></pre>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Why does the Serialization Proxy pattern eliminate almost every <code>readObject</code> security and invariant bug?</summary>
+        <div class="qa-answer">
+          Because the outer class refuses direct deserialization (throwing in <code>readObject</code>), and the proxy's <code>readResolve</code> reconstructs the real object through its normal public constructor or static factory—ensuring all parameter checks and defensive copies always run (Item 90).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>Why is storing a doubly-linked list using Java's default serialized form a bad idea?</summary>
+        <div class="qa-answer">
+          Default serialization walks every <code>Node.next</code> and <code>Node.prev</code> pointer recursively, wasting tons of space/time and risking a <code>StackOverflowError</code> on long lists. A custom serialized form simply writes the integer size followed by each element value (Item 87).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. What is the single biggest reason to avoid Java's built-in serialization in new systems?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Severe security vulnerabilities (deserializing untrusted byte streams can trigger remote code execution via gadget chains). Prefer JSON or Protocol Buffers (Item 85).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. What three costs does adding <code>implements Serializable</code> impose on a class?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> (1) Decreases flexibility to change internal representation later, (2) increases likelihood of security holes and invariant bugs via <code>readObject</code>, and (3) increases testing burden across versions (Item 86).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. In <code>readObject</code>, in what order must you defensively copy vs. validate mutable fields?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Call <code>defaultReadObject()</code>, then make defensive copies of mutable fields <em>first</em>, and only then validate invariants—preventing byte-stream reference tampering (Item 88).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. How does a single-element <code>enum</code> solve the singleton deserialization problem?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> The JVM guarantees that deserializing an <code>enum</code> constant always returns the exact single enum instance without needing <code>readResolve</code> or transient field tricks (Item 89).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. In the Serialization Proxy pattern, what two methods go on the outer class and what goes on the proxy?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Outer class: <code>writeReplace()</code> (returns the proxy) and a throwing <code>readObject()</code> (blocks direct deserialization). Proxy class: <code>readResolve()</code> (calls the outer class's normal constructor/factory) (Item 90).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="10-concurrency.html">&larr; Ch 11 (Concurrency)</a>
+      <a class="btn" href="index.html">Effective Java Hub</a>
+      <a class="btn btn-primary" href="../../index.html">Back to Roadmap &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

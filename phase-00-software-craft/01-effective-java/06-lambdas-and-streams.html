@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 7: Lambdas and Streams — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 7 (Items 42–48)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=214" target="_blank" rel="noopener">Open PDF (p. 214)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch06">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 7 · Items 42–48</span>
+      <h1>Lambdas and Streams</h1>
+      <p>Writing concise functional pipelines that stay readable, pure, and fast.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: A Clean Assembly Line</h2>
+      <p>Think of a <code>Stream</code> as a factory conveyor belt: items flow through clean, single-purpose stations (<code>filter</code>, <code>map</code>, <code>collect</code>). Each station should only transform the item passing in front of it—never reach outside to scribble on a shared whiteboard (<strong>side-effect-free functions</strong>).</p>
+      <p>And don't force <em>everything</em> onto a conveyor belt: if a task needs <code>break</code>, checked exceptions, or complex state across steps, a plain <code>for</code> loop is much clearer.</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 42: Prefer lambdas to anonymous classes</h3><a class="page-link" href="01-effective-java.pdf#page=214" target="_blank" rel="noopener">PDF p. 214</a></div>
+      <p>Anonymous classes were verbose boilerplate for passing small functions. Replace single-method anonymous classes with lambdas, omitting parameter types when the compiler can infer them cleanly. Keep lambdas short (1–3 lines); if a lambda gets long or needs <code>this</code> to refer to itself, use a named helper or class.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>Collections.sort(words, new Comparator&lt;String&gt;() {
+  public int compare(String s1, String s2) {
+    return Integer.compare(s1.length(), s2.length());
+  }
+});</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>Collections.sort(words,
+  Comparator.comparingInt(String::length));</code></pre>
+        </div>
+      </div>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 43: Prefer method references to lambdas</h3><a class="page-link" href="01-effective-java.pdf#page=218" target="_blank" rel="noopener">PDF p. 218</a></div>
+      <p>When a lambda only forwards its arguments to an existing method, a method reference is shorter and clearer (e.g., <code>map.merge(key, 1, Integer::sum)</code> instead of <code>(count, incr) -&gt; count + incr</code>). Keep the lambda if the method reference would actually be longer or less clear.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 44: Favor the use of standard functional interfaces</h3><a class="page-link" href="01-effective-java.pdf#page=220" target="_blank" rel="noopener">PDF p. 220</a></div>
+      <p>Before writing your own functional interface, check <code>java.util.function</code>! The 6 core shapes cover almost everything: <code>UnaryOperator&lt;T&gt;</code>, <code>BinaryOperator&lt;T&gt;</code>, <code>Predicate&lt;T&gt;</code>, <code>Function&lt;T,R&gt;</code>, <code>Supplier&lt;T&gt;</code>, and <code>Consumer&lt;T&gt;</code> (plus primitive variants like <code>IntPredicate</code>). Only define a custom interface when it carries a domain contract (like <code>Comparator</code>) and annotate it with <code>@FunctionalInterface</code>.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 45: Use streams judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=224" target="_blank" rel="noopener">PDF p. 224</a></div>
+      <p>Overusing streams makes code unreadable (especially with nested <code>char</code> streams—remember <code>"Hello".chars()</code> returns an <code>IntStream</code>, not chars!). Use streams for transforming, filtering, grouping, or aggregating sequences; use regular loops when you need <code>return</code>/<code>break</code>/<code>continue</code>, checked exceptions, or mutating external state.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 46: Prefer side-effect-free functions in streams</h3><a class="page-link" href="01-effective-java.pdf#page=231" target="_blank" rel="noopener">PDF p. 231</a></div>
+      <p>Never use <code>forEach</code> to mutate an external <code>Map</code> or <code>List</code> while streaming—that defeats the stream paradigm and breaks if parallelized. Use <code>forEach</code> only to report results, and use <code>Collectors</code> (<code>toList</code>, <code>toMap</code>, <code>groupingBy</code>, <code>counting</code>) to build results purely.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>Map&lt;String, Long&gt; freq = new HashMap&lt;&gt;();
+words.forEach(w -&gt; freq.merge(w, 1L, Long::sum));</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>Map&lt;String, Long&gt; freq = words.stream()
+  .collect(groupingBy(w -&gt; w, counting()));</code></pre>
+        </div>
+      </div>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 47: Prefer Collection to Stream as a return type</h3><a class="page-link" href="01-effective-java.pdf#page=237" target="_blank" rel="noopener">PDF p. 237</a></div>
+      <p>A <code>Stream</code> cannot be looped with a normal <code>for-each</code> loop directly without casting, whereas a <code>Collection</code> gives callers <em>both</em> iteration (<code>for-each</code>) and <code>.stream()</code>! Only return a <code>Stream</code> or custom <code>AbstractList</code> if the sequence is too huge to fit in memory.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 48: Use caution when making streams parallel</h3><a class="page-link" href="01-effective-java.pdf#page=243" target="_blank" rel="noopener">PDF p. 243</a></div>
+      <p>Never blindly slap <code>.parallel()</code> onto a stream! Parallelizing streams backed by <code>Stream.iterate</code> or operations using <code>limit()</code> can run <em>orders of magnitude slower</em> or hang. Parallel streams shine best on splittable data structures (<code>ArrayList</code>, <code>HashMap</code>, arrays, <code>IntStream.range</code>) with independent, CPU-heavy work—always benchmark before and after.</p>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Why is <code>words.stream().forEach(w -&gt; externalMap.put(...))</code> a code smell?</summary>
+        <div class="qa-answer">
+          That's an ordinary imperative loop wearing a stream disguise. Reaching outside the pipeline to mutate <code>externalMap</code> causes race conditions if parallelized and hides the real goal (grouping/collecting), which <code>Collectors.groupingBy</code> expresses cleanly and safely (Item 46).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>Why should a public API method normally return <code>List&lt;T&gt;</code> or <code>Set&lt;T&gt;</code> instead of <code>Stream&lt;T&gt;</code>?</summary>
+        <div class="qa-answer">
+          Callers who want a <code>for-each</code> loop can't iterate a <code>Stream</code> cleanly, whereas callers who want a stream can call <code>.stream()</code> on any <code>Collection</code> (Item 47).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. When is an anonymous class still necessary instead of a lambda?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> When creating an instance of an abstract class, an interface with multiple abstract methods, or when the function needs a reference to itself via <code>this</code> (in a lambda, <code>this</code> refers to the enclosing class) (Item 42).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. Name the 6 basic standard functional interfaces in <code>java.util.function</code>.</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>UnaryOperator&lt;T&gt;</code>, <code>BinaryOperator&lt;T&gt;</code>, <code>Predicate&lt;T&gt;</code>, <code>Function&lt;T,R&gt;</code>, <code>Supplier&lt;T&gt;</code>, and <code>Consumer&lt;T&gt;</code> (Item 44).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. Why is <code>"Hello".chars().forEach(System.out::print)</code> surprising?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>String.chars()</code> returns an <code>IntStream</code>, so it prints integer codes (<code>72101108108111</code>) instead of characters (Item 45).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. Which data sources parallelize best with <code>.parallel()</code>, and which parallelize terribly?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Best: <code>ArrayList</code>, arrays, <code>HashMap</code>, <code>ConcurrentHashMap</code>, <code>IntStream.range</code> (cheaply splittable with good locality). Worst: <code>Stream.iterate</code>, <code>LinkedList</code>, and pipelines using <code>limit()</code> (Item 48).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. What does <code>@FunctionalInterface</code> do?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Like <code>@Override</code>, it asks the compiler to enforce that the interface has exactly one abstract method and communicates intent in Javadoc (Item 44).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="05-enums-and-annotations.html">&larr; Ch 6 (Enums &amp; Annotations)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="07-methods.html">Next: Ch 8 (Methods) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

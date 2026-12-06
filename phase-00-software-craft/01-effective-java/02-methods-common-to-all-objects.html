@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 3: Methods Common to All Objects — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 3 (Items 10–14)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=58" target="_blank" rel="noopener">Open PDF (p. 58)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch02">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 3 · Items 10–14</span>
+      <h1>Methods Common to All Objects</h1>
+      <p>Mastering the contracts of <code>equals</code>, <code>hashCode</code>, <code>toString</code>, <code>clone</code>, and <code>Comparable</code> so collections never misbehave.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: The Library Filing Rules</h2>
+      <p>Collections like <code>HashMap</code> and <code>TreeSet</code> are like librarians. <code>hashCode()</code> tells the librarian which shelf to walk to; <code>equals()</code> checks whether two books are actually the same title; <code>compareTo()</code> decides alphabetical order on the shelf.</p>
+      <p>If your <code>equals</code> and <code>hashCode</code> disagree, the librarian walks to the wrong shelf and tells you a book you just put in the library doesn't exist!</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 10: Obey the general contract when overriding equals</h3><a class="page-link" href="01-effective-java.pdf#page=58" target="_blank" rel="noopener">PDF p. 58</a></div>
+      <p>Don't override <code>equals</code> if each instance is inherently unique (like <code>Thread</code>) or identity equality is all you need. When you do override it for value classes, it must satisfy 5 mathematical rules:</p>
+      <ul>
+        <li><strong>Reflexive:</strong> <code>x.equals(x)</code> is true.</li>
+        <li><strong>Symmetric:</strong> <code>x.equals(y) == y.equals(x)</code>.</li>
+        <li><strong>Transitive:</strong> if <code>x.equals(y)</code> and <code>y.equals(z)</code>, then <code>x.equals(z)</code>.</li>
+        <li><strong>Consistent:</strong> repeated calls return the same result unless fields change.</li>
+        <li><strong>Non-nullity:</strong> <code>x.equals(null)</code> is always false.</li>
+      </ul>
+      <p><strong>Classic Trap:</strong> You cannot extend an instantiable class, add a value field, and preserve the <code>equals</code> contract—use <strong>composition over inheritance</strong> instead.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 11: Always override hashCode when you override equals</h3><a class="page-link" href="01-effective-java.pdf#page=71" target="_blank" rel="noopener">PDF p. 71</a></div>
+      <p><strong>The Golden Rule:</strong> Equal objects <em>must</em> produce the same hash code. If you override <code>equals</code> without overriding <code>hashCode</code>, putting your object into a <code>HashMap</code> or <code>HashSet</code> will fail to find it later.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>@Override public int hashCode() { return 42; }
+// Legal, but turns HashMap into O(n) list!</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>@Override public int hashCode() {
+  return Objects.hash(areaCode, prefix, lineNum);
+}</code></pre>
+        </div>
+      </div>
+      <p><strong>Performance note:</strong> <code>Objects.hash(...)</code> is concise for non-critical classes, but slightly slower because it allocates a varargs array and autoboxes primitives. For hot paths, use the classic <code>31 * result + fieldHash</code> recipe.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 12: Always override toString</h3><a class="page-link" href="01-effective-java.pdf#page=76" target="_blank" rel="noopener">PDF p. 76</a></div>
+      <p>Default <code>Point@163b91</code> is useless in logs, debuggers, and error messages. Return a concise, readable string of the object's key fields, and document whether callers may parse the format or not.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 13: Override clone judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=79" target="_blank" rel="noopener">PDF p. 79</a></div>
+      <p><code>Cloneable</code> is a quirky, broken interface: it forces <code>super.clone()</code>, skips constructors, conflicts with <code>final</code> fields when doing deep copies, and throws checked <code>CloneNotSupportedException</code>. Except for arrays, prefer a <strong>copy constructor</strong> or <strong>copy factory</strong>.</p>
+      <pre><code>public Yum(Yum yum) { /* clean, no Cloneable! */ }
+public static Yum newInstance(Yum yum) { return new Yum(yum); }</code></pre>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 14: Consider implementing Comparable</h3><a class="page-link" href="01-effective-java.pdf#page=87" target="_blank" rel="noopener">PDF p. 87</a></div>
+      <p>Implement <code>Comparable&lt;T&gt;</code> for value classes with a natural ordering (numbers, dates, names) so they work seamlessly with <code>Arrays.sort</code>, <code>TreeSet</code>, and <code>TreeMap</code>.</p>
+      <div class="code-grid">
+        <div class="code-pane avoid">
+          <span class="code-label">Avoid</span>
+          <pre><code>// Overflows on large ints!
+return a.val - b.val;</code></pre>
+        </div>
+        <div class="code-pane prefer">
+          <span class="code-label">Prefer</span>
+          <pre><code>return Integer.compare(a.val, b.val);
+// Or Comparator.comparingInt(...).thenComparing(...)</code></pre>
+        </div>
+      </div>
+      <p><strong>Consistency check:</strong> Strongly prefer <code>(x.compareTo(y) == 0) == x.equals(y)</code> (unlike <code>BigDecimal("1.0")</code> vs <code>BigDecimal("1.00")</code>, which differ in <code>HashSet</code> vs <code>TreeSet</code>).</p>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>Explain why <code>map.put(new Phone(707, 867, 5309), "Jenny")</code> followed by <code>map.get(new Phone(707, 867, 5309))</code> returns <code>null</code> if you forgot <code>hashCode()</code>.</summary>
+        <div class="qa-answer">
+          <code>HashMap</code> puts the key into a bucket computed from <code>hashCode()</code>. Without overriding it, the two separate <code>Phone</code> instances inherit <code>Object.hashCode()</code> (different memory-based numbers), so <code>get()</code> looks in a different bucket and never even calls <code>equals()</code> (Item 11).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>Why is <code>a - b</code> dangerous inside <code>compareTo</code>?</summary>
+        <div class="qa-answer">
+          Integer overflow! For example, <code>Integer.MIN_VALUE - 1</code> wraps around to a positive number, flipping the comparison result and breaking sorting. Always use <code>Integer.compare</code> or <code>Comparator</code> methods (Item 14).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. What are the 5 requirements of the <code>equals</code> contract?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Reflexive, Symmetric, Transitive, Consistent, and Non-nullity (<code>x.equals(null) == false</code>) (Item 10).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. Why should you use <code>instanceof</code> instead of <code>getClass()</code> inside <code>equals</code>, and what is the subclass caveat?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>getClass()</code> violates Liskov Substitution (a subclass can never equal a superclass even if it adds no value fields). However, if a subclass adds a new value component, no <code>equals</code> implementation can preserve symmetry and transitivity—use composition instead of inheritance (Item 10).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. If two objects have the same <code>hashCode()</code>, must they be <code>equals()</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> No! Hash collisions are allowed—unequal objects may share a hash code (though good hash functions spread them out to avoid O(n) buckets). Only the reverse is mandatory: equal objects MUST have equal hash codes (Item 11).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. What is the clean modern replacement for implementing <code>Cloneable</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> A copy constructor (<code>public Foo(Foo other)</code>) or static copy factory (<code>Foo.newInstance(other)</code>). Arrays are the main exception where <code>.clone()</code> is idiomatic (Item 13).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. What happens when <code>compareTo</code> is inconsistent with <code>equals</code> (like <code>BigDecimal("1.0")</code> and <code>BigDecimal("1.00")</code>)?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> A <code>HashSet</code> (which uses <code>equals</code>) holds both elements, whereas a <code>TreeSet</code> (which uses <code>compareTo</code>) holds only one (Item 14).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="01-creating-and-destroying-objects.html">&larr; Ch 2 (Objects Lifecycle)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="03-classes-and-interfaces.html">Next: Ch 4 (Classes &amp; Interfaces) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

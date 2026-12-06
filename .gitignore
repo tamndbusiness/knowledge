@@ -1,0 +1,3 @@
+# Keep copyrighted PDFs and legacy archive local-only (not pushed to public GitHub)
+*.pdf
+archive/

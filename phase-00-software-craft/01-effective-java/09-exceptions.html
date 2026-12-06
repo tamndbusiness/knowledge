@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 10: Exceptions — Effective Java</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Effective Java</a>
+        <span>/</span>
+        <strong>Ch 10 (Items 69–77)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="01-effective-java.pdf#page=314" target="_blank" rel="noopener">Open PDF (p. 314)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-ch09">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 10 · Items 69–77</span>
+      <h1>Exceptions</h1>
+      <p>Using exceptions for real errors, keeping abstractions clean, preserving valid state on failure, and never swallowing errors silently.</p>
+    </section>
+
+    <section class="feynman-box">
+      <h2>Feynman Mental Model: Fire Alarms, Not Doorbells</h2>
+      <p>An exception is a fire alarm—not a normal doorbell to signal "we reached the end of the array." Use <strong>checked exceptions</strong> only when the caller can genuinely recover (like retrying a network timeout), and <strong>runtime exceptions</strong> for programmer bugs (like passing a negative index).</p>
+      <p>When an alarm rings, don't tape over the bell (<strong>never ignore exceptions</strong>), leave a clear note of what failed (<strong>failure-capture message</strong>), and leave the room tidy (<strong>failure atomicity</strong>).</p>
+    </section>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 69: Use exceptions only for exceptional conditions</h3><a class="page-link" href="01-effective-java.pdf#page=314" target="_blank" rel="noopener">PDF p. 314</a></div>
+      <p>Never use <code>try { while (true) arr[i++]... } catch (ArrayIndexOutOfBoundsException e) {}</code> as loop control! It is slower, obscures intent, and can swallow genuine bugs inside the loop body. Expose state-testing methods (<code>hasNext()</code>) or return an <code>Optional</code> instead.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 70: Use checked exceptions for recoverable conditions and runtime exceptions for programming errors</h3><a class="page-link" href="01-effective-java.pdf#page=317" target="_blank" rel="noopener">PDF p. 317</a></div>
+      <p>Throw a checked exception when the caller is expected to handle and recover from the condition. Throw an unchecked <code>RuntimeException</code> when a precondition was violated (programming bug). Never subclass <code>Error</code> (reserved for JVM failures).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 71: Avoid unnecessary use of checked exceptions</h3><a class="page-link" href="01-effective-java.pdf#page=319" target="_blank" rel="noopener">PDF p. 319</a></div>
+      <p>Checked exceptions force every caller into <code>try-catch</code> or <code>throws</code> boilerplate (and don't play nicely inside Java Streams). If the caller cannot meaningfully recover, or if returning an <code>Optional</code> + state-testing method avoids the exception, use an unchecked exception or <code>Optional</code> instead.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 72: Favor the use of standard exceptions</h3><a class="page-link" href="01-effective-java.pdf#page=321" target="_blank" rel="noopener">PDF p. 321</a></div>
+      <p>Reuse JDK exceptions before inventing custom ones:</p>
+      <ul>
+        <li><code>IllegalArgumentException</code> — bad parameter value (non-null).</li>
+        <li><code>IllegalStateException</code> — object isn't ready for this call.</li>
+        <li><code>NullPointerException</code> — unexpected <code>null</code> parameter.</li>
+        <li><code>IndexOutOfBoundsException</code> — bad index.</li>
+        <li><code>ConcurrentModificationException</code> / <code>UnsupportedOperationException</code>.</li>
+      </ul>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 73: Throw exceptions appropriate to the abstraction</h3><a class="page-link" href="01-effective-java.pdf#page=323" target="_blank" rel="noopener">PDF p. 323</a></div>
+      <p>A high-level <code>List</code> shouldn't leak a low-level <code>SQLException</code> or <code>NoSuchElementException</code> directly. Catch lower-level exceptions and translate them into a higher-level exception (<strong>exception translation</strong>), optionally chaining the original cause with <code>initCause</code> or a cause constructor.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 74: Document all exceptions thrown by each method</h3><a class="page-link" href="01-effective-java.pdf#page=325" target="_blank" rel="noopener">PDF p. 325</a></div>
+      <p>Declare checked exceptions in <code>throws</code> and document every checked <em>and</em> unchecked exception a method can throw using Javadoc <code>@throws</code> tags (never write <code>throws Exception</code> on a method signature).</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 75: Include failure-capture information in detail messages</h3><a class="page-link" href="01-effective-java.pdf#page=327" target="_blank" rel="noopener">PDF p. 327</a></div>
+      <p>When an exception prints in production logs at 3 AM, <code>"Index out of bounds"</code> tells you nothing. Include all offending values (e.g., <code>"Lower bound: 0, Upper bound: 10, Index: 15"</code>) in the exception constructor—without leaking passwords or secrets.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 76: Strive for failure atomicity</h3><a class="page-link" href="01-effective-java.pdf#page=329" target="_blank" rel="noopener">PDF p. 329</a></div>
+      <p>A failed method call should leave the object in the exact valid state it had before the call. Achieve this by: (1) using immutable objects, (2) checking parameters <em>before</em> mutating fields, (3) ordering failure-prone code before mutations, or (4) working on a temporary copy and swapping it in on success.</p>
+    </article>
+
+    <article class="item-card">
+      <div class="item-header"><h3>Item 77: Don't ignore exceptions</h3><a class="page-link" href="01-effective-java.pdf#page=331" target="_blank" rel="noopener">PDF p. 331</a></div>
+      <p>An empty <code>catch (Exception ignored) {}</code> silently hides real crashes. At minimum, log it or—in the rare case where ignoring is truly intended (like closing a read-only stream or <code>Future.get</code> timeout fallback)—name the variable <code>ignored</code> and add a comment explaining why ignoring it is safe.</p>
+    </article>
+
+    <section class="checkpoint">
+      <h2>Feynman "Explain It Simply" Checkpoints</h2>
+      <details class="qa">
+        <summary>What is "exception translation," and why does a clean architecture depend on it?</summary>
+        <div class="qa-answer">
+          If your <code>UserRepository</code> switches from SQL to a REST API, callers shouldn't crash on a raw <code>SQLException</code> or <code>HttpTimeoutException</code>. Translating low-level exceptions into a domain-level exception (with the original cause chained) keeps upper layers decoupled from storage details (Item 73).
+        </div>
+      </details>
+      <details class="qa">
+        <summary>How do you make a <code>Stack.pop()</code> or <code>List.sort()</code> failure-atomic?</summary>
+        <div class="qa-answer">
+          Validate <code>if (size == 0) throw new EmptyStackException();</code> <em>before</em> decrementing <code>size</code>! That way, if <code>pop()</code> fails on an empty stack, <code>size</code> stays <code>0</code> instead of becoming <code>-1</code> (Item 76).
+        </div>
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="qa-header">
+        <h2>Active Recall Q&amp;A Drill</h2>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All</button>
+        </div>
+      </div>
+
+      <details class="qa">
+        <summary>1. When should you throw a checked exception vs. a runtime exception?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Checked exception for recoverable conditions where the caller can reasonably act on the failure; runtime exception for programming errors (broken preconditions/invariants) (Item 70).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>2. What is the difference between <code>IllegalArgumentException</code> and <code>IllegalStateException</code>?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> <code>IllegalArgumentException</code> means the caller passed an invalid value; <code>IllegalStateException</code> means the receiving object's current state does not allow the operation regardless of arguments (Item 72).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>3. What is exception chaining, and why do it?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Passing the caught lower-level exception as the <code>cause</code> of the translated higher-level exception so stack traces and debugging tools preserve the root cause (Item 73).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>4. List 3 ways to guarantee failure atomicity.</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> (1) Immutable objects, (2) validate parameters before mutating any state, (3) perform operations on a temporary copy and replace the original only after success (Item 76).
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>5. What should you do if you genuinely decide to ignore a caught exception?</summary>
+        <div class="qa-answer">
+          <strong>Answer:</strong> Name the catch variable <code>ignored</code> and write a comment explaining why it is safe to ignore (Item 77).
+        </div>
+      </details>
+    </section>
+
+    <div class="footer-nav">
+      <a class="btn" href="08-general-programming.html">&larr; Ch 9 (General Programming)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="10-concurrency.html">Next: Ch 11 (Concurrency) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

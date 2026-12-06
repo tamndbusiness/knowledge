@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Engineering &amp; System Design Roadmap — Self-Paced</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --success-border: #bbf7d0;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-alt: #1e293b;
+        --border: #1f2937;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --accent: #60a5fa;
+        --accent-soft: #172554;
+        --accent-border: #1e40af;
+        --success: #22c55e;
+        --success-soft: #052e16;
+        --success-border: #166534;
+        --warn-bg: #1c1917;
+        --warn-border: #78350f;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .topbar-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0.9rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .search-input {
+      flex: 1 1 220px;
+      min-width: 180px;
+      padding: 0.45rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    .search-input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .btn-reset {
+      padding: 0.45rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .btn-reset:hover {
+      border-color: var(--accent);
+    }
+
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .progress-bar {
+      flex: 1;
+      height: 8px;
+      background: var(--surface-alt);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--success);
+      transition: width 0.2s ease;
+    }
+
+    .progress-text {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .nav-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .nav-pills a {
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .nav-pills a:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    main {
+      max-width: 980px;
+      margin: 1.5rem auto 3.5rem;
+      padding: 0 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    section.phase {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 155px;
+    }
+
+    details {
+      padding: 1rem 1.25rem;
+    }
+
+    summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .phase-title {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .phase-title::before {
+      content: "▸";
+      display: inline-block;
+      color: var(--text-muted);
+      transition: transform 0.15s ease;
+    }
+
+    details[open] > summary .phase-title::before {
+      transform: rotate(90deg);
+    }
+
+    .phase-badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .phase-goal {
+      margin: 0.5rem 0 0.9rem;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .subgroup-title {
+      margin: 1.1rem 0 0.45rem;
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.25rem;
+    }
+
+    ul.item-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    li.item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.45rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+
+    li.item:hover {
+      background: var(--surface-alt);
+      border-color: var(--border);
+    }
+
+    li.item input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--success);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .step-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    li.item a.main-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+      word-break: break-word;
+    }
+
+    li.item a.main-link:hover {
+      text-decoration: underline;
+    }
+
+    li.item.done a.main-link {
+      color: var(--text-muted);
+      text-decoration: line-through;
+    }
+
+    .item-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      margin-left: auto;
+    }
+
+    .item-note {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .ready-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.12rem 0.48rem;
+      border-radius: 999px;
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid var(--success-border);
+      white-space: nowrap;
+    }
+
+    a.pdf-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.12rem 0.45rem;
+      border-radius: 4px;
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    a.pdf-pill:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .callout {
+      margin-top: 0.9rem;
+      padding: 0.75rem 0.95rem;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      font-size: 0.88rem;
+    }
+
+    .callout.rubric {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+    }
+
+    .callout strong {
+      display: block;
+      margin-bottom: 0.25rem;
+    }
+
+    .callout a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .callout a:hover {
+      text-decoration: underline;
+    }
+
+    .callout ul, .callout ol {
+      margin: 0.35rem 0 0 1.2rem;
+      padding: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 2rem;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .item-note {
+        display: none;
+      }
+      section.phase {
+        scroll-margin-top: 200px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="header-row">
+        <div>
+          <h1>Engineering &amp; System Design Roadmap <span class="subtitle">— Self-Paced, No Deadlines</span></h1>
+        </div>
+        <div class="controls">
+          <input id="filterInput" class="search-input" type="search" placeholder="Filter topics (e.g. cache, uber, java)..." aria-label="Filter topics">
+          <button id="resetBtn" class="btn-reset" type="button">Reset Progress</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="overallFill" class="progress-fill"></div>
+        </div>
+        <div id="overallText" class="progress-text">0 / 47 completed</div>
+      </div>
+
+      <nav class="nav-pills" aria-label="Phase navigation">
+        <a href="#phase-0">Phase 0: Software Craft</a>
+        <a href="#phase-1">Phase 1: Foundations</a>
+        <a href="#phase-2">Phase 2: Building Blocks</a>
+        <a href="#phase-3">Phase 3: Classic Designs</a>
+        <a href="#phase-4">Phase 4: Advanced Systems</a>
+        <a href="#phase-5">Phase 5: Practice</a>
+        <a href="#appendix">Appendix: UX</a>
+        <a href="#references">References</a>
+        <a href="#archive">Archive</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="roadmap">
+    <!-- PHASE 0 -->
+    <section id="phase-0" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">Phase 0: Software Craft &amp; Java Foundations</span>
+          <span class="phase-badge" data-phase-counter="phase-0">0 / 4</span>
+        </summary>
+        <p class="phase-goal">Build clean OOP design, concurrency intuition, and modular architecture before scaling up to distributed systems.</p>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p0-01" aria-label="Mark Effective Java complete">
+            <span class="step-num">01</span>
+            <a class="main-link" href="phase-00-software-craft/01-effective-java/index.html">Effective Java (3rd Edition) — Joshua Bloch</a>
+            <span class="item-actions">
+              <span class="ready-badge">Lessons Ready (11 Ch)</span>
+              <a class="pdf-pill" href="phase-00-software-craft/01-effective-java/01-effective-java.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p0-02" aria-label="Mark Java Concurrency in Practice complete">
+            <span class="step-num">02</span>
+            <a class="main-link" href="phase-00-software-craft/02-java-concurrency-in-practice/index.html">Java Concurrency in Practice</a>
+            <span class="item-actions">
+              <span class="item-note">Threads, locks &amp; safety</span>
+              <a class="pdf-pill" href="phase-00-software-craft/02-java-concurrency-in-practice/02-java-concurrency-in-practice.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p0-03" aria-label="Mark Design Patterns complete">
+            <span class="step-num">03</span>
+            <a class="main-link" href="phase-00-software-craft/03-design-patterns-gof/index.html">Design Patterns: Elements of Reusable Object-Oriented Software (GoF)</a>
+            <span class="item-actions">
+              <span class="item-note">Reusable OOP patterns</span>
+              <a class="pdf-pill" href="phase-00-software-craft/03-design-patterns-gof/03-design-patterns-gof.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p0-04" aria-label="Mark Clean Architecture complete">
+            <span class="step-num">04</span>
+            <a class="main-link" href="phase-00-software-craft/04-clean-architecture/index.html">Clean Architecture: A Craftsman's Guide to Software Structure and Design</a>
+            <span class="item-actions">
+              <span class="item-note">Boundaries &amp; modularity</span>
+              <a class="pdf-pill" href="phase-00-software-craft/04-clean-architecture/04-clean-architecture.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- PHASE 1 -->
+    <section id="phase-1" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">Phase 1: System Design Foundations</span>
+          <span class="phase-badge" data-phase-counter="phase-1">0 / 5</span>
+        </summary>
+        <p class="phase-goal">Learn how to scope problems, reason about non-functional requirements, and estimate capacity quickly.</p>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p1-01" aria-label="Mark Introduction complete">
+            <span class="step-num">01</span>
+            <a class="main-link" href="phase-01-foundations/01-introduction/index.html">Introduction to Modern System Design</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-01-foundations/01-introduction/01-introduction.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p1-02" aria-label="Mark System Design Interviews complete">
+            <span class="step-num">02</span>
+            <a class="main-link" href="phase-01-foundations/02-system-design-interviews/index.html">System Design Interviews Overview</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-01-foundations/02-system-design-interviews/02-system-design-interviews.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p1-03" aria-label="Mark Abstractions complete">
+            <span class="step-num">03</span>
+            <a class="main-link" href="phase-01-foundations/03-abstractions/index.html">Abstractions (RPC, Consistency, Spectrums)</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-01-foundations/03-abstractions/03-abstractions.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p1-04" aria-label="Mark Non-functional System Characteristics complete">
+            <span class="step-num">04</span>
+            <a class="main-link" href="phase-01-foundations/04-non-functional-characteristics/index.html">Non-functional System Characteristics</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-01-foundations/04-non-functional-characteristics/04-non-functional-characteristics.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p1-05" aria-label="Mark Back-of-the-envelope Calculations complete">
+            <span class="step-num">05</span>
+            <a class="main-link" href="phase-01-foundations/05-back-of-the-envelope-calculations/index.html">Back-of-the-envelope Calculations</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-01-foundations/05-back-of-the-envelope-calculations/05-back-of-the-envelope-calculations.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+        <div class="callout">
+          <strong>Companion Reading — <a href="references/alex-xu-system-design-vol-1.pdf" target="_blank" rel="noopener">Alex Xu System Design Interview Vol. 1</a></strong>
+          Pair this phase with: Ch 1 (<em>Scale From Zero to Millions of Users</em>), Ch 2 (<em>Back-of-the-envelope Estimation</em>), and Ch 3 (<em>A Framework for System Design Interviews</em>).
+        </div>
+      </details>
+    </section>
+
+    <!-- PHASE 2 -->
+    <section id="phase-2" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">Phase 2: Core Building Blocks</span>
+          <span class="phase-badge" data-phase-counter="phase-2">0 / 20</span>
+        </summary>
+        <p class="phase-goal">Master reusable infrastructure components before combining them into full applications.</p>
+
+        <h3 class="subgroup-title">Networking &amp; Edge</h3>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p2-01" aria-label="Mark Introduction to Building Blocks complete">
+            <span class="step-num">01</span>
+            <a class="main-link" href="phase-02-building-blocks/01-intro-building-blocks/index.html">Introduction to Building Blocks for Modern System Design</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/01-intro-building-blocks/01-intro-building-blocks.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-02" aria-label="Mark DNS complete">
+            <span class="step-num">02</span>
+            <a class="main-link" href="phase-02-building-blocks/02-dns/index.html">Domain Name System (DNS)</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/02-dns/02-dns.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-03" aria-label="Mark Load Balancers complete">
+            <span class="step-num">03</span>
+            <a class="main-link" href="phase-02-building-blocks/03-load-balancers/index.html">Load Balancers</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/03-load-balancers/03-load-balancers.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-04" aria-label="Mark CDN complete">
+            <span class="step-num">04</span>
+            <a class="main-link" href="phase-02-building-blocks/04-cdn/index.html">Content Delivery Network (CDN)</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/04-cdn/04-cdn.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-05" aria-label="Mark Rate Limiter complete">
+            <span class="step-num">05</span>
+            <a class="main-link" href="phase-02-building-blocks/05-rate-limiter/index.html">Rate Limiter</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/05-rate-limiter/05-rate-limiter.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+
+        <h3 class="subgroup-title">Storage, Caching &amp; IDs</h3>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p2-06" aria-label="Mark Databases complete">
+            <span class="step-num">06</span>
+            <a class="main-link" href="phase-02-building-blocks/06-databases/index.html">Databases (Replication, Partitioning &amp; Trade-offs)</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/06-databases/06-databases.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-07" aria-label="Mark Key-value Store complete">
+            <span class="step-num">07</span>
+            <a class="main-link" href="phase-02-building-blocks/07-key-value-store/index.html">Key-value Store</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/07-key-value-store/07-key-value-store.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-08" aria-label="Mark Distributed Cache complete">
+            <span class="step-num">08</span>
+            <a class="main-link" href="phase-02-building-blocks/08-distributed-cache/index.html">Distributed Cache</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/08-distributed-cache/08-distributed-cache.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-09" aria-label="Mark Blob Store complete">
+            <span class="step-num">09</span>
+            <a class="main-link" href="phase-02-building-blocks/09-blob-store/index.html">Blob Store</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/09-blob-store/09-blob-store.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-10" aria-label="Mark Sequencer complete">
+            <span class="step-num">10</span>
+            <a class="main-link" href="phase-02-building-blocks/10-sequencer/index.html">Sequencer (Unique ID Generator)</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/10-sequencer/10-sequencer.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+
+        <h3 class="subgroup-title">Async, Search &amp; Counters</h3>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p2-11" aria-label="Mark Distributed Messaging Queue complete">
+            <span class="step-num">11</span>
+            <a class="main-link" href="phase-02-building-blocks/11-distributed-messaging-queue/index.html">Distributed Messaging Queue</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/11-distributed-messaging-queue/11-distributed-messaging-queue.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-12" aria-label="Mark Pub-sub complete">
+            <span class="step-num">12</span>
+            <a class="main-link" href="phase-02-building-blocks/12-pub-sub/index.html">Pub-sub System</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/12-pub-sub/12-pub-sub.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-13" aria-label="Mark Distributed Search complete">
+            <span class="step-num">13</span>
+            <a class="main-link" href="phase-02-building-blocks/13-distributed-search/index.html">Distributed Search</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/13-distributed-search/13-distributed-search.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-14" aria-label="Mark Distributed Task Scheduler complete">
+            <span class="step-num">14</span>
+            <a class="main-link" href="phase-02-building-blocks/14-distributed-task-scheduler/index.html">Distributed Task Scheduler</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/14-distributed-task-scheduler/14-distributed-task-scheduler.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-15" aria-label="Mark Sharded Counters complete">
+            <span class="step-num">15</span>
+            <a class="main-link" href="phase-02-building-blocks/15-sharded-counters/index.html">Sharded Counters</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/15-sharded-counters/15-sharded-counters.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+
+        <h3 class="subgroup-title">Observability &amp; Wrap-up</h3>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p2-16" aria-label="Mark Distributed Monitoring complete">
+            <span class="step-num">16</span>
+            <a class="main-link" href="phase-02-building-blocks/16-distributed-monitoring/index.html">Distributed Monitoring</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/16-distributed-monitoring/16-distributed-monitoring.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-17" aria-label="Mark Monitor Server-side Errors complete">
+            <span class="step-num">17</span>
+            <a class="main-link" href="phase-02-building-blocks/17-monitor-server-side-errors/index.html">Monitor Server-side Errors</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/17-monitor-server-side-errors/17-monitor-server-side-errors.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-18" aria-label="Mark Monitor Client-side Errors complete">
+            <span class="step-num">18</span>
+            <a class="main-link" href="phase-02-building-blocks/18-monitor-client-side-errors/index.html">Monitor Client-side Errors</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/18-monitor-client-side-errors/18-monitor-client-side-errors.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-19" aria-label="Mark Distributed Logging complete">
+            <span class="step-num">19</span>
+            <a class="main-link" href="phase-02-building-blocks/19-distributed-logging/index.html">Distributed Logging</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/19-distributed-logging/19-distributed-logging.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p2-20" aria-label="Mark Concluding Building Blocks complete">
+            <span class="step-num">20</span>
+            <a class="main-link" href="phase-02-building-blocks/20-concluding-building-blocks/index.html">Concluding the Building Blocks Discussion</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-02-building-blocks/20-concluding-building-blocks/20-concluding-building-blocks.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+
+        <div class="callout">
+          <strong>Companion Reading — <a href="references/alex-xu-system-design-vol-1.pdf" target="_blank" rel="noopener">Alex Xu System Design Interview Vol. 1</a></strong>
+          Cross-reference these chapters as you study Phase 2: <em>Design a Rate Limiter</em>, <em>Design Consistent Hashing</em>, <em>Design a Key-Value Store</em>, and <em>Design a Unique ID Generator in Distributed Systems</em>.
+        </div>
+      </details>
+    </section>
+
+    <!-- PHASE 3 -->
+    <section id="phase-3" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">Phase 3: Classic Case Studies</span>
+          <span class="phase-badge" data-phase-counter="phase-3">0 / 9</span>
+        </summary>
+        <p class="phase-goal">Combine building blocks into complete end-to-end systems. Sketch your own architecture first, then compare with the text.</p>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p3-01" aria-label="Mark Design URL Shortener complete">
+            <span class="step-num">01</span>
+            <a class="main-link" href="phase-03-classic-designs/01-design-url-shortener/index.html">Design a URL Shortening Service (TinyURL)</a>
+            <span class="item-actions">
+              <span class="item-note">Warm-up</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/01-design-url-shortener/01-design-url-shortener.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-02" aria-label="Mark Design Web Crawler complete">
+            <span class="step-num">02</span>
+            <a class="main-link" href="phase-03-classic-designs/02-design-web-crawler/index.html">Design a Web Crawler</a>
+            <span class="item-actions">
+              <span class="item-note">Warm-up</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/02-design-web-crawler/02-design-web-crawler.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-03" aria-label="Mark Design Typeahead Suggestion complete">
+            <span class="step-num">03</span>
+            <a class="main-link" href="phase-03-classic-designs/03-design-typeahead-suggestion/index.html">Design Typeahead Suggestion (Autocomplete)</a>
+            <span class="item-actions">
+              <span class="item-note">Warm-up</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/03-design-typeahead-suggestion/03-design-typeahead-suggestion.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-04" aria-label="Mark Design Newsfeed System complete">
+            <span class="step-num">04</span>
+            <a class="main-link" href="phase-03-classic-designs/04-design-newsfeed-system/index.html">Design a Newsfeed System</a>
+            <span class="item-actions">
+              <span class="item-note">Social &amp; Feeds</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/04-design-newsfeed-system/04-design-newsfeed-system.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-05" aria-label="Mark Design Twitter complete">
+            <span class="step-num">05</span>
+            <a class="main-link" href="phase-03-classic-designs/05-design-twitter/index.html">Design Twitter</a>
+            <span class="item-actions">
+              <span class="item-note">Social &amp; Feeds</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/05-design-twitter/05-design-twitter.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-06" aria-label="Mark Design Instagram complete">
+            <span class="step-num">06</span>
+            <a class="main-link" href="phase-03-classic-designs/06-design-instagram/index.html">Design Instagram</a>
+            <span class="item-actions">
+              <span class="item-note">Social &amp; Media</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/06-design-instagram/06-design-instagram.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-07" aria-label="Mark Design Quora complete">
+            <span class="step-num">07</span>
+            <a class="main-link" href="phase-03-classic-designs/07-design-quora/index.html">Design Quora</a>
+            <span class="item-actions">
+              <span class="item-note">Q&amp;A Platform</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/07-design-quora/07-design-quora.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-08" aria-label="Mark Design WhatsApp complete">
+            <span class="step-num">08</span>
+            <a class="main-link" href="phase-03-classic-designs/08-design-whatsapp/index.html">Design WhatsApp (Chat System)</a>
+            <span class="item-actions">
+              <span class="item-note">Real-time Messaging</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/08-design-whatsapp/08-design-whatsapp.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p3-09" aria-label="Mark Design YouTube complete">
+            <span class="step-num">09</span>
+            <a class="main-link" href="phase-03-classic-designs/09-design-youtube/index.html">Design YouTube</a>
+            <span class="item-actions">
+              <span class="item-note">Video Streaming</span>
+              <a class="pdf-pill" href="phase-03-classic-designs/09-design-youtube/09-design-youtube.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+        <div class="callout">
+          <strong>Companion Reading — <a href="references/alex-xu-system-design-vol-1.pdf" target="_blank" rel="noopener">Alex Xu System Design Interview Vol. 1</a></strong>
+          Compare diagrams and trade-offs with: <em>Design a URL Shortener</em>, <em>Design a Web Crawler</em>, <em>Design a Search Autocomplete System</em>, <em>Design a News Feed System</em>, <em>Design a Chat System</em>, and <em>Design YouTube</em>.
+        </div>
+      </details>
+    </section>
+
+    <!-- PHASE 4 -->
+    <section id="phase-4" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">Phase 4: Advanced &amp; Specialized Systems</span>
+          <span class="phase-badge" data-phase-counter="phase-4">0 / 7</span>
+        </summary>
+        <p class="phase-goal">Tackle geospatial indexing, real-time document collaboration, microservices architecture, and large-scale failure modes.</p>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p4-01" aria-label="Mark Design Proximity Service Yelp complete">
+            <span class="step-num">01</span>
+            <a class="main-link" href="phase-04-advanced-systems/01-design-proximity-service-yelp/index.html">Design a Proximity Service (Yelp)</a>
+            <span class="item-actions">
+              <span class="item-note">Geospatial</span>
+              <a class="pdf-pill" href="phase-04-advanced-systems/01-design-proximity-service-yelp/01-design-proximity-service-yelp.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p4-02" aria-label="Mark Design Google Maps complete">
+            <span class="step-num">02</span>
+            <a class="main-link" href="phase-04-advanced-systems/02-design-google-maps/index.html">Design Google Maps</a>
+            <span class="item-actions">
+              <span class="item-note">Geospatial</span>
+              <a class="pdf-pill" href="phase-04-advanced-systems/02-design-google-maps/02-design-google-maps.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p4-03" aria-label="Mark Design Uber complete">
+            <span class="step-num">03</span>
+            <a class="main-link" href="phase-04-advanced-systems/03-design-uber/index.html">Design Uber</a>
+            <span class="item-actions">
+              <span class="item-note">Geospatial Dispatch</span>
+              <a class="pdf-pill" href="phase-04-advanced-systems/03-design-uber/03-design-uber.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p4-04" aria-label="Mark Design Google Docs complete">
+            <span class="step-num">04</span>
+            <a class="main-link" href="phase-04-advanced-systems/04-design-google-docs/index.html">Design a Collaborative Document Editing Service (Google Docs)</a>
+            <span class="item-actions">
+              <span class="item-note">OT / CRDT</span>
+              <a class="pdf-pill" href="phase-04-advanced-systems/04-design-google-docs/04-design-google-docs.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p4-05" aria-label="Mark Microservices complete">
+            <span class="step-num">05</span>
+            <a class="main-link" href="phase-04-advanced-systems/05-microservices/index.html">Microservices Architecture Guide</a>
+            <span class="item-actions">
+              <span class="item-note">Service Boundaries</span>
+              <a class="pdf-pill" href="phase-04-advanced-systems/05-microservices/05-microservices.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p4-06" aria-label="Mark Spectacular Failures complete">
+            <span class="step-num">06</span>
+            <a class="main-link" href="phase-04-advanced-systems/06-spectacular-failures/index.html">Spectacular Failures (Postmortems)</a>
+            <span class="item-actions">
+              <span class="item-note">Reliability</span>
+              <a class="pdf-pill" href="phase-04-advanced-systems/06-spectacular-failures/06-spectacular-failures.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+          <li class="item">
+            <input type="checkbox" data-id="p4-07" aria-label="Mark Conclusions complete">
+            <span class="step-num">07</span>
+            <a class="main-link" href="phase-04-advanced-systems/07-conclusions/index.html">Conclusions &amp; Synthesis</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-04-advanced-systems/07-conclusions/07-conclusions.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+        <div class="callout">
+          <strong>Companion Reading — <a href="references/alex-xu-system-design-vol-2.pdf" target="_blank" rel="noopener">Alex Xu System Design Interview Vol. 2</a></strong>
+          Deep-dive chapters to pair here: <em>Proximity Service</em>, <em>Nearby Friends</em>, <em>Google Maps</em>, <em>Distributed Message Queue</em>, <em>Metrics Monitoring &amp; Alerting System</em>, <em>Ad Click Event Aggregation</em>, <em>Hotel Reservation System</em>, <em>S3-like Object Storage</em>, <em>Payment System</em>, <em>Digital Wallet</em>, and <em>Stock Exchange</em>.
+        </div>
+      </details>
+    </section>
+
+    <!-- PHASE 5 -->
+    <section id="phase-5" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">Phase 5: Self-Testing &amp; Mock Practice</span>
+          <span class="phase-badge" data-phase-counter="phase-5">0 / 1</span>
+        </summary>
+        <p class="phase-goal">Practice designing systems from a blank page at your own pace using real prompt scenarios.</p>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="p5-01" aria-label="Mark System Design Questions complete">
+            <span class="step-num">01</span>
+            <a class="main-link" href="phase-05-practice/01-system-design-questions/index.html">System Design Labs — Practice Questions Bank</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="phase-05-practice/01-system-design-questions/01-system-design-questions.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+        <div class="callout rubric">
+          <strong>4-Step Self-Paced Mock Checklist (For Each Prompt)</strong>
+          <ol>
+            <li><strong>Requirements &amp; Scale:</strong> Clarify functional &amp; non-functional requirements and estimate QPS/storage.</li>
+            <li><strong>High-Level Design:</strong> Define APIs, core data model, and end-to-end architecture diagram.</li>
+            <li><strong>Deep Dive:</strong> Address 2–3 key bottlenecks (sharding, caching, consistency, fault tolerance).</li>
+            <li><strong>Trade-offs:</strong> Summarize alternatives considered, monitoring, and failure recovery.</li>
+          </ol>
+        </div>
+      </details>
+    </section>
+
+    <!-- APPENDIX -->
+    <section id="appendix" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">Appendix: Product &amp; UX Thinking</span>
+          <span class="phase-badge" data-phase-counter="appendix">0 / 1</span>
+        </summary>
+        <p class="phase-goal">Understand human-centered design, affordances, and feedback loops behind great software products.</p>
+        <ul class="item-list">
+          <li class="item">
+            <input type="checkbox" data-id="app-01" aria-label="Mark The Design of Everyday Things complete">
+            <span class="step-num">01</span>
+            <a class="main-link" href="appendix-ux/01-design-of-everyday-things/index.html">The Design of Everyday Things — Don Norman</a>
+            <span class="item-actions">
+              <a class="pdf-pill" href="appendix-ux/01-design-of-everyday-things/01-design-of-everyday-things.pdf" target="_blank" rel="noopener">PDF</a>
+            </span>
+          </li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- REFERENCES -->
+    <section id="references" class="phase">
+      <details open>
+        <summary>
+          <span class="phase-title">References: Multi-Phase Books</span>
+          <span class="phase-badge">2 Books</span>
+        </summary>
+        <p class="phase-goal">Full reference books cross-linked across Phases 1–4.</p>
+        <ul class="item-list">
+          <li class="item">
+            <span class="step-num">REF</span>
+            <a class="main-link" href="references/alex-xu-system-design-vol-1.pdf" target="_blank" rel="noopener">System Design Interview — An Insider's Guide (Vol. 1)</a>
+            <span class="item-actions">
+              <span class="item-note">Used in Phases 1, 2 &amp; 3</span>
+            </span>
+          </li>
+          <li class="item">
+            <span class="step-num">REF</span>
+            <a class="main-link" href="references/alex-xu-system-design-vol-2.pdf" target="_blank" rel="noopener">System Design Interview — An Insider's Guide (Vol. 2)</a>
+            <span class="item-actions">
+              <span class="item-note">Used in Phase 4 (local-only)</span>
+            </span>
+          </li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- ARCHIVE -->
+    <section id="archive" class="phase">
+      <details>
+        <summary>
+          <span class="phase-title">Archive: Redundant &amp; Legacy Files</span>
+          <span class="phase-badge">3 Files</span>
+        </summary>
+        <p class="phase-goal">Preserved non-destructively for backup; superseded by the structured phases above.</p>
+        <ul class="item-list">
+          <li class="item">
+            <span class="step-num">ARC</span>
+            <a class="main-link" href="archive/alex-xu-vol-0-free.pdf" target="_blank" rel="noopener">System Design Interview Vol. 0 (Free Edition)</a>
+          </li>
+          <li class="item">
+            <span class="step-num">ARC</span>
+            <a class="main-link" href="archive/grokking-toc.pdf" target="_blank" rel="noopener">Grokking Table of Contents (PDF)</a>
+          </li>
+          <li class="item">
+            <span class="step-num">ARC</span>
+            <a class="main-link" href="archive/grokking-index.md" target="_blank" rel="noopener">Grokking Original Index (Markdown)</a>
+          </li>
+        </ul>
+      </details>
+    </section>
+
+    <div id="emptyState" class="empty-state hidden">
+      No matching topics found. Try a different keyword or clear the search box.
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var STORAGE_KEY = "knowledge_roadmap_progress_v1";
+      var checkboxes = Array.prototype.slice.call(
+        document.querySelectorAll('input[type="checkbox"][data-id]')
+      );
+      var filterInput = document.getElementById("filterInput");
+      var resetBtn = document.getElementById("resetBtn");
+      var overallFill = document.getElementById("overallFill");
+      var overallText = document.getElementById("overallText");
+      var emptyState = document.getElementById("emptyState");
+      var sections = Array.prototype.slice.call(document.querySelectorAll("section.phase"));
+
+      function loadState() {
+        try {
+          var raw = window.localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : {};
+        } catch (err) {
+          return {};
+        }
+      }
+
+      function saveState(state) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          /* Ignore storage restrictions under strict file:// policies */
+        }
+      }
+
+      var state = loadState();
+
+      function updateCounters() {
+        var total = checkboxes.length;
+        var done = 0;
+
+        checkboxes.forEach(function (cb) {
+          var item = cb.closest("li.item");
+          if (cb.checked) {
+            done += 1;
+            if (item) item.classList.add("done");
+          } else {
+            if (item) item.classList.remove("done");
+          }
+        });
+
+        var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        overallFill.style.width = pct + "%";
+        overallText.textContent = done + " / " + total + " completed (" + pct + "%)";
+
+        sections.forEach(function (sec) {
+          var badge = sec.querySelector("[data-phase-counter]");
+          if (!badge) return;
+          var secChecks = sec.querySelectorAll('input[type="checkbox"][data-id]');
+          var secDone = 0;
+          secChecks.forEach(function (cb) {
+            if (cb.checked) secDone += 1;
+          });
+          badge.textContent = secDone + " / " + secChecks.length;
+        });
+      }
+
+      checkboxes.forEach(function (cb) {
+        var id = cb.getAttribute("data-id");
+        cb.checked = Boolean(state[id]);
+        cb.addEventListener("change", function () {
+          if (cb.checked) {
+            state[id] = true;
+          } else {
+            delete state[id];
+          }
+          saveState(state);
+          updateCounters();
+        });
+      });
+
+      function applyFilter() {
+        var q = filterInput.value.trim().toLowerCase();
+        var visibleSections = 0;
+
+        sections.forEach(function (sec) {
+          var items = Array.prototype.slice.call(sec.querySelectorAll("li.item"));
+          var matchedInSection = 0;
+
+          items.forEach(function (item) {
+            var text = item.textContent.toLowerCase();
+            var match = !q || text.indexOf(q) !== -1;
+            item.classList.toggle("hidden", !match);
+            if (match) matchedInSection += 1;
+          });
+
+          var lists = Array.prototype.slice.call(sec.querySelectorAll("ul.item-list"));
+          lists.forEach(function (ul) {
+            var prev = ul.previousElementSibling;
+            if (prev && prev.classList.contains("subgroup-title")) {
+              var hasVisible = Boolean(ul.querySelector("li.item:not(.hidden)"));
+              prev.classList.toggle("hidden", !hasVisible);
+            }
+          });
+
+          var showSection = !q || matchedInSection > 0;
+          sec.classList.toggle("hidden", !showSection);
+
+          if (q && matchedInSection > 0) {
+            var det = sec.querySelector("details");
+            if (det) det.open = true;
+          }
+
+          if (showSection) visibleSections += 1;
+        });
+
+        emptyState.classList.toggle("hidden", visibleSections > 0);
+      }
+
+      filterInput.addEventListener("input", applyFilter);
+
+      resetBtn.addEventListener("click", function () {
+        if (!window.confirm("Reset all checked progress across the roadmap?")) {
+          return;
+        }
+        state = {};
+        saveState(state);
+        checkboxes.forEach(function (cb) {
+          cb.checked = false;
+        });
+        updateCounters();
+      });
+
+      updateCounters();
+    })();
+  </script>
+</body>
+</html>
