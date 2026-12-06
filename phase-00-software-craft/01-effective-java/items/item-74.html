@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>If a method omits or collapses its exception contract (e.g., writing <code>throws Exception</code> or leaving unchecked exceptions undocumented), callers cannot tell what preconditions exist or what failures they must recover from. Undocumented interface exceptions also make different implementations behave unpredictably.</p>
+          <p>When a method hides its exceptions (for example, by writing <code>throws Exception</code> or skipping docs for unchecked exceptions), callers cannot tell what rules exist or which failures they must handle. Missing exception docs on an interface also cause different implementations to fail in confusing ways.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Method documentation is the safety label on a power tool. Checked exceptions in the <code>throws</code> clause are mandatory safety locks you must click before the saw turns on, while unchecked exceptions in Javadoc <code>@throws</code> tags are the warning stickers ("Do not insert wet wood—kickback will occur"). Writing <code>throws Exception</code> is like slapping one giant sticker saying "Something bad might happen"—completely useless to the operator.</p>
+          <p>Method docs are like the safety label on a power saw. Checked exceptions in the <code>throws</code> list are required safety locks you must handle before running the tool. Unchecked exceptions in Javadoc <code>@throws</code> tags are warning stickers ("Do not cut wet wood—it will kick back"). Writing <code>throws Exception</code> is like putting one giant sticker that says "Something bad might happen." That helps nobody.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Declare each checked exception individually in the method's <code>throws</code> clause (never declare <code>throws Exception</code> or <code>throws Throwable</code>, except on <code>main</code>).</li>
-            <li>Document the exact conditions under which <strong>both</strong> checked and unchecked exceptions are thrown using Javadoc <code>@throws</code> tags, especially on interfaces.</li>
-            <li>Never put unchecked exceptions in the method signature's <code>throws</code> clause—using <code>@throws</code> without <code>throws</code> visually signals to callers that the exception is unchecked.</li>
-            <li>If many methods in a class throw the same unchecked exception for the same reason (e.g., <code>NullPointerException</code> on any <code>null</code> arg), document it once in the class-level Javadoc.</li>
+            <li>List each checked exception one by one in the method's <code>throws</code> clause. Never write <code>throws Exception</code> or <code>throws Throwable</code>, except on <code>main</code>.</li>
+            <li>Explain the exact reason for <strong>both</strong> checked and unchecked exceptions using Javadoc <code>@throws</code> tags, especially on interfaces.</li>
+            <li>Never put unchecked exceptions in the method signature's <code>throws</code> clause. Putting them only in <code>@throws</code> clearly shows callers they are unchecked.</li>
+            <li>If many methods in one class throw the same unchecked exception for the same reason (like <code>NullPointerException</code> on any <code>null</code> input), document that rule once in the class Javadoc.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Obscures all checked exceptions &amp; mixes unchecked into signature
+              <pre><code>// Hides real checked exceptions &amp; mixes unchecked into signature
 public void transfer(Account dst, int cents)
         throws Exception, IllegalArgumentException { ... }</code></pre>
             </div>
@@ -80,14 +80,14 @@ public void transfer(Account dst, int cents)
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Exhaustively documenting every propagated unchecked exception is an ideal that can drift if an underlying third-party dependency adds a new unchecked exception in a later release.</li>
-            <li><strong>When NOT to use:</strong> Do not repeat <code>@throws NullPointerException</code> on every single method of a class when a single class-level Javadoc statement covers all methods uniformly; <code>main(String[] args)</code> is the sole method allowed to declare <code>throws Exception</code>.</li>
-            <li><strong>How it breaks:</strong> Putting <code>throws Exception</code> on a public method forces every caller into broad catch-all blocks and hides every specific checked exception thrown in the same context.</li>
+            <li><strong>Cost / Trade-off:</strong> Listing every unchecked exception is a great goal, but it is hard to keep up to date if an outside library adds a new unchecked exception in a later version.</li>
+            <li><strong>When NOT to use:</strong> Do not repeat <code>@throws NullPointerException</code> on every method when one class-level Javadoc note covers them all. Also, <code>main(String[] args)</code> is the only method allowed to declare <code>throws Exception</code>.</li>
+            <li><strong>How it breaks:</strong> Writing <code>throws Exception</code> on a public method forces every caller into wide catch-all blocks. It also hides every specific checked exception that the method can throw.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the Javadoc and signature for a method <code>readSlice(int offset, int length)</code> that throws checked <code>IOException</code> on disk errors and unchecked <code>IndexOutOfBoundsException</code> when <code>offset &lt; 0</code> or <code>length &lt; 0</code>.</p>
+          <p>Without looking at your notes, write the Javadoc and method signature for <code>readSlice(int offset, int length)</code>. It throws checked <code>IOException</code> on disk errors and unchecked <code>IndexOutOfBoundsException</code> when <code>offset &lt; 0</code> or <code>length &lt; 0</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -98,22 +98,22 @@ public void transfer(Account dst, int cents)
  * @throws IndexOutOfBoundsException if {@code offset &lt; 0} or {@code length &lt; 0}
  */
 public byte[] readSlice(int offset, int length) throws IOException { ... }</code></pre>
-              <strong>Check:</strong> Only checked <code>IOException</code> appears in <code>throws</code>; unchecked <code>IndexOutOfBoundsException</code> appears only in <code>@throws</code>.
+              <strong>Check:</strong> Only checked <code>IOException</code> goes in <code>throws</code>. Unchecked <code>IndexOutOfBoundsException</code> goes only in Javadoc <code>@throws</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer puts <code>throws IllegalArgumentException</code> in the method signature "so callers see it in autocomplete." Why does Effective Java advise against this?</summary>
+            <summary>Scenario: A teammate puts <code>throws IllegalArgumentException</code> in a method signature "so callers see it in IDE autocomplete." Why does Effective Java say not to do this?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Callers rely on the presence or absence of an exception in the <code>throws</code> clause to distinguish checked from unchecked exceptions. Documenting unchecked exceptions with Javadoc <code>@throws</code> (without <code>throws</code>) preserves that critical visual distinction.
+              <strong>Answer:</strong> Callers look at the <code>throws</code> list to see if an exception is checked or unchecked. Listing unchecked exceptions in Javadoc <code>@throws</code> (and leaving them out of <code>throws</code>) keeps that visual difference clear.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why is documenting unchecked exceptions in <code>@throws</code> especially critical for <code>interface</code> methods?</summary>
+            <summary>Scenario: Why is documenting unchecked exceptions in <code>@throws</code> especially important for <code>interface</code> methods?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Unchecked exceptions document the method's preconditions, forming part of the interface's general contract so multiple independent implementations fail consistently on invalid inputs.
+              <strong>Answer:</strong> Unchecked exceptions explain the method's rules (preconditions). They form part of the interface's contract so different implementations fail the same way on bad inputs.
             </div>
           </details>
         </section>

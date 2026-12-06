@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Convert the interface of a class into another interface clients expect. Adapter lets classes work together that couldn't otherwise because of incompatible interfaces. A reusable third-party class (like a UI toolkit's <code>TextView</code> exposing <code>getOrigin</code>/<code>getExtent</code>) often matches the domain capability you need (a drawing editor's <code>Shape</code> expecting <code>boundingBox</code> and <code>createManipulator</code>), yet you cannot—and should not—rewrite the toolkit to depend on your app-specific interface.</p>
+          <p><strong>GoF Intent:</strong> Turn one class interface into another interface that clients expect. Adapter lets classes work together even when their interfaces do not match. A useful third-party class (like a UI library's <code>TextView</code> with <code>getOrigin</code> and <code>getExtent</code>) may already do what your app needs (like a drawing app's <code>Shape</code> with <code>boundingBox</code> and <code>createManipulator</code>). However, you cannot rewrite that outside library to match your app's interface.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a travel power plug adapter when you carry a North American laptop into a European wall outlet. Neither the laptop's power brick nor the hotel wall is broken or worth rewiring—their prongs simply have incompatible shapes. A small passive bridge-piece translates the interface (and if the wall lacks a switch, the adapter can even supply one, just like <code>TextShape</code> implementing <code>createManipulator()</code> that <code>TextView</code> lacks).</p>
+          <p>Think of a travel plug adapter when you plug a US laptop into a European wall socket. Neither the laptop charger nor the wall socket is broken—their pins just have different shapes. A small adapter sits in between and translates one shape to the other. If the wall lacks an extra feature, the adapter can even add it, just as <code>TextShape</code> adds <code>createManipulator()</code> when <code>TextView</code> does not have it.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Target</code> (<code>Shape</code>) defines the interface <code>Client</code> (<code>DrawingEditor</code>) expects; <code>Adaptee</code> (<code>TextView</code>) defines the existing incompatible interface; <code>Adapter</code> (<code>TextShape</code>) translates <code>Target</code> calls into <code>Adaptee</code> calls (and supplies missing behavior such as <code>createManipulator()</code>).</li>
-            <li><strong>Class vs. Object Adapter in Java:</strong> A <em>Class Adapter</em> uses inheritance (in Java, <code>extends TextView implements Shape</code>, requiring <code>Target</code> to be an interface and <code>Adaptee</code> non-<code>final</code>), committing to one concrete adaptee class. An <em>Object Adapter</em> uses composition (<code>TextShape implements Shape</code> holding a <code>TextView</code> reference), letting one adapter work with <code>Adaptee</code> and all its subclasses.</li>
-            <li><strong>Pluggable Adapters &amp; JDK Examples:</strong> GoF highlights <em>pluggable adapters</em> using a narrow interface via abstract methods, delegate objects, or closures (in Java, functional interfaces like <code>Function&lt;T, R&gt;</code>). Real JDK examples: <code>Arrays.asList(array)</code> (adapts an array to <code>List</code>), <code>new InputStreamReader(in)</code> (adapts byte <code>InputStream</code> to character <code>Reader</code>), and <code>Collections.list(enumeration)</code>.</li>
+            <li><strong>Participants:</strong> <code>Target</code> (<code>Shape</code>) defines the interface that <code>Client</code> (<code>DrawingEditor</code>) expects. <code>Adaptee</code> (<code>TextView</code>) is the existing class with the mismatched interface. <code>Adapter</code> (<code>TextShape</code>) translates <code>Target</code> calls into <code>Adaptee</code> calls and adds any missing helper methods like <code>createManipulator()</code>.</li>
+            <li><strong>Class vs. Object Adapter in Java:</strong> A <em>Class Adapter</em> uses inheritance (<code>extends TextView implements Shape</code>), so it locks onto one concrete class and requires <code>Target</code> to be an interface and <code>Adaptee</code> not to be <code>final</code>. An <em>Object Adapter</em> uses composition (<code>TextShape implements Shape</code> holding a <code>TextView</code> field), so one adapter works with <code>TextView</code> and all of its subclasses.</li>
+            <li><strong>Pluggable Adapters &amp; JDK Examples:</strong> GoF also describes <em>pluggable adapters</em> that pass small hooks, delegates, or lambdas (like Java's <code>Function&lt;T, R&gt;</code>) into a component so it fits any data tree. Real JDK examples include <code>Arrays.asList(array)</code> (turns an array into a <code>List</code>), <code>new InputStreamReader(in)</code> (turns a byte <code>InputStream</code> into a character <code>Reader</code>), and <code>Collections.list(enumeration)</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -101,14 +101,14 @@ public final class TextShape implements Shape {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Class vs. Object Trade-offs:</strong> Class adapter avoids extra pointer indirection and can override <code>Adaptee</code> methods, but cannot adapt <code>Adaptee</code>'s subclasses and fails if <code>Adaptee</code> is <code>final</code> or <code>Target</code> is an abstract class. Object adapter works with any <code>Adaptee</code> subtype, though overriding <code>Adaptee</code> behavior requires subclassing <code>Adaptee</code> separately.</li>
-            <li><strong>Transparency &amp; Two-Way Adapters:</strong> Because an adapted object no longer conforms to <code>Adaptee</code>'s interface, code expecting <code>Adaptee</code> cannot use the adapter unless you build a <em>two-way adapter</em> implementing both interfaces.</li>
-            <li><strong>How it breaks:</strong> Adapting mismatched semantics silently—such as <code>Arrays.asList(arr)</code> throwing <code>UnsupportedOperationException</code> on <code>add()</code>/<code>remove()</code> because fixed-size arrays cannot grow—surprises callers expecting full <code>Target</code> mutability.</li>
+            <li><strong>Class vs. Object Trade-offs:</strong> A Class Adapter skips one extra object reference and can override <code>Adaptee</code> methods, but it cannot wrap subclasses and fails if <code>Adaptee</code> is <code>final</code> or <code>Target</code> is an abstract class. An Object Adapter handles any <code>Adaptee</code> subclass, though changing <code>Adaptee</code> behavior means subclassing <code>Adaptee</code> separately.</li>
+            <li><strong>Transparency &amp; Two-Way Adapters:</strong> An adapted object no longer looks like <code>Adaptee</code>, so old code expecting <code>Adaptee</code> cannot use it. To support both sides, write a <em>two-way adapter</em> that implements both interfaces.</li>
+            <li><strong>How it breaks:</strong> Hiding a mismatch in behavior causes runtime surprises. For example, <code>Arrays.asList(arr)</code> looks like a <code>List</code>, but calling <code>add()</code> or <code>remove()</code> throws <code>UnsupportedOperationException</code> because a fixed-size array cannot grow.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Implement a <strong>pluggable adapter</strong> for a <code>TreeDisplay</code> component in Java (inspired by GoF p. 162–165) that can render any hierarchical data (such as <code>java.io.File</code> directories or an AST) without forcing domain nodes to inherit from a library base class.</p>
+          <p>Build a <strong>pluggable adapter</strong> for a <code>TreeDisplay</code> widget in Java (based on GoF p. 162–165). Make it render any tree data (like <code>java.io.File</code> folders or an AST) without forcing those node classes to extend a library base class.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -133,15 +133,15 @@ public final class TreeDisplay&lt;N&gt; {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You are integrating two existing subsystems that were designed independently and cannot be modified. One teammate proposes Bridge, another proposes Adapter. Which fits, and why?</summary>
+            <summary>Scenario: You need to connect two existing modules built separately that you cannot edit. One teammate suggests Bridge, and another suggests Adapter. Which one fits, and why?</summary>
             <div class="qa-answer">
-              <strong>Adapter.</strong> GoF distinguishes them by lifecycle timing: Adapter is applied <em>after</em> classes are designed to reconcile incompatible existing interfaces; Bridge is designed <em>up-front</em> so an abstraction and multiple implementations can vary independently.
+              <strong>Adapter.</strong> GoF separates them by timing: you apply Adapter <em>after</em> classes already exist to connect mismatched interfaces. You design Bridge <em>up front</em> so an abstraction and multiple implementations can grow separately.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A legacy <code>XmlPaymentGateway</code> is declared <code>public final</code>, and your system expects a <code>PaymentProcessor</code> interface. Can you write a GoF Class Adapter in Java?</summary>
+            <summary>Scenario: A legacy <code>XmlPaymentGateway</code> class is marked <code>public final</code>, and your app expects a <code>PaymentProcessor</code> interface. Can you write a GoF Class Adapter in Java?</summary>
             <div class="qa-answer">
-              No. A Class Adapter subclasses the <code>Adaptee</code>, which is impossible when <code>XmlPaymentGateway</code> is <code>final</code> (and even if non-<code>final</code>, wouldn't work if <code>Target</code> were an abstract class rather than an interface). Use an <strong>Object Adapter</strong> holding a private <code>XmlPaymentGateway</code> field.
+              No. A Class Adapter must extend <code>Adaptee</code>, which Java forbids when <code>XmlPaymentGateway</code> is <code>final</code> (and it also fails if <code>Target</code> is an abstract class instead of an interface). Use an <strong>Object Adapter</strong> that holds a private <code>XmlPaymentGateway</code> field.
             </div>
           </details>
         </section>

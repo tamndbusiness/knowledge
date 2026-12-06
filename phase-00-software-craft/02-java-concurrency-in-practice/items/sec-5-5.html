@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Threads frequently need to coordinate control flow—waiting until N workers are ready to start, waiting for an asynchronous result, bounding concurrent resource access, or synchronizing iterative simulation steps. Hand-rolling this with low-level <code>wait</code>/<code>notify</code> is notoriously error-prone. A <strong>synchronizer</strong> encapsulates state, state-mutation methods, and efficient waiting into battle-tested primitives.</p>
+          <p>Threads often need to wait for each other—starting together, waiting for a result, limiting how many threads enter a resource, or meeting at the end of each step. Writing that logic with low-level <code>wait</code> and <code>notify</code> causes subtle bugs. A <strong>synchronizer</strong> is a ready-made helper object that holds coordination state and handles waiting cleanly for you.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Picture four coordination tools at a track-and-field stadium: (1) a <strong><code>CountDownLatch</code></strong> is a one-way starting gate—once the counter hits zero, the gate swings open forever; (2) a <strong><code>FutureTask</code></strong> is a claim ticket for a meal still cooking—<code>get()</code> blocks until the kitchen finishes (or hands back the burnt-pan error wrapped in <code>ExecutionException</code>); (3) a <strong><code>Semaphore</code></strong> is a jar of <em>N</em> parking permits (any thread can return a permit, even a different one than took it!); and (4) a <strong><code>CyclicBarrier</code></strong> is a reusable "meet at the food court at 6:00" rendezvous where everyone waits for all peers before the next round starts.</p>
+          <p>Picture four coordination tools at a sports stadium: (1) a <strong><code>CountDownLatch</code></strong> (a one-time countdown gate)—once the count hits zero, the gate stays open forever; (2) a <strong><code>FutureTask</code></strong> (a claim ticket for a meal still cooking)—<code>get()</code> waits until the result is ready or throws the failure wrapped in <code>ExecutionException</code>; (3) a <strong><code>Semaphore</code></strong> (a jar of <em>N</em> parking permits)—any thread can take or return a permit; and (4) a <strong><code>CyclicBarrier</code></strong> (a reusable meeting point)—all runners wait at the checkpoint before starting the next lap together.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Latches (<code>CountDownLatch</code>, <code>TestHarness</code>):</strong> Single-use gate; <code>countDown()</code> decrements, <code>await()</code> blocks until count reaches 0. <code>TestHarness</code> uses a <code>startGate(1)</code> so all workers start simultaneously and an <code>endGate(nThreads)</code> so the main thread times the finish accurately.</li>
-            <li><strong><code>FutureTask</code> (<code>Preloader</code> + <code>launderThrowable</code>):</strong> Wraps a <code>Callable</code> (states: waiting, running, completed); <code>get()</code> safely publishes the result or throws <code>ExecutionException</code> wrapping a checked exception, <code>RuntimeException</code>, or <code>Error</code> (handled cleanly via <code>launderThrowable</code>).</li>
-            <li><strong><code>Semaphore</code> (<code>BoundedHashSet</code>):</strong> Manages virtual permits (no thread ownership—any thread can <code>release()</code>). <code>BoundedHashSet</code> calls <code>sem.acquire()</code> before <code>set.add(o)</code> and releases immediately in <code>finally</code> if <code>!wasAdded</code>, or on successful <code>remove()</code>.</li>
-            <li><strong>Barriers (<code>CyclicBarrier</code>, <code>CellularAutomata</code>) &amp; <code>Exchanger</code>:</strong> <code>CyclicBarrier</code> blocks a fixed party count at <code>await()</code>, runs an optional barrier action, resets for the next step, and throws <code>BrokenBarrierException</code> to all waiters if any thread times out or is interrupted. <code>Exchanger</code> is a 2-party barrier for safe buffer swapping.</li>
+            <li><strong>Latches (<code>CountDownLatch</code>, <code>TestHarness</code>):</strong> A one-time gate. <code>countDown()</code> lowers the count, and <code>await()</code> waits until it hits 0. <code>TestHarness</code> uses a <code>startGate(1)</code> so all workers launch together, and an <code>endGate(nThreads)</code> so the main thread times the whole run accurately.</li>
+            <li><strong><code>FutureTask</code> (<code>Preloader</code> + <code>launderThrowable</code>):</strong> Runs a <code>Callable</code> (states: waiting, running, completed). <code>get()</code> safely hands over the result, or throws <code>ExecutionException</code> wrapping a checked exception, <code>RuntimeException</code>, or <code>Error</code> (unwrapped cleanly by <code>launderThrowable</code>).</li>
+            <li><strong><code>Semaphore</code> (<code>BoundedHashSet</code>):</strong> Tracks virtual permits with no owner check—any thread can call <code>release()</code>. <code>BoundedHashSet</code> calls <code>sem.acquire()</code> before <code>set.add(o)</code>, releases in <code>finally</code> if <code>!wasAdded</code>, and releases on a successful <code>remove()</code>.</li>
+            <li><strong>Barriers (<code>CyclicBarrier</code>, <code>CellularAutomata</code>) and <code>Exchanger</code>:</strong> <code>CyclicBarrier</code> holds a fixed number of threads at <code>await()</code>, runs an optional step, resets for the next round, and throws <code>BrokenBarrierException</code> to all waiters if any thread times out or is interrupted. <code>Exchanger</code> lets two threads swap buffers safely at a meeting point.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -100,33 +100,33 @@ public static RuntimeException launderThrowable(Throwable t) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>CountDownLatch</code> is single-use and cannot be reset; <code>CyclicBarrier</code> resets automatically for iterative algorithms. A binary <code>Semaphore(1)</code> acts as a <em>non-reentrant</em> mutex (be careful of self-deadlock!).</li>
-            <li><strong>When NOT to use:</strong> Do not use <code>CyclicBarrier</code> to wait for one-time events (use <code>CountDownLatch</code>), and do not start a <code>FutureTask</code>'s background <code>Thread</code> from inside a constructor (<code>Preloader</code> exposes a separate <code>start()</code> method).</li>
-            <li><strong>How it breaks:</strong> If one thread waiting at a <code>CyclicBarrier</code> is interrupted or times out, the barrier breaks and <em>all</em> waiting threads fail with <code>BrokenBarrierException</code>. In <code>BoundedHashSet</code>, forgetting <code>finally { if (!wasAdded) sem.release(); }</code> permanently shrinks the set's bound on duplicates.</li>
+            <li><strong>Cost / Trade-off:</strong> <code>CountDownLatch</code> opens only once and cannot reset, while <code>CyclicBarrier</code> resets automatically for repeated rounds. A <code>Semaphore(1)</code> acts like a <em>non-reentrant</em> lock, so the same thread will deadlock if it acquires it twice.</li>
+            <li><strong>When NOT to use:</strong> Use <code>CountDownLatch</code>, not <code>CyclicBarrier</code>, for one-time startup or shutdown waits. Do not start a <code>FutureTask</code>'s background <code>Thread</code> inside a constructor (<code>Preloader</code> gives a separate <code>start()</code> method instead).</li>
+            <li><strong>How it breaks:</strong> If one thread waiting at a <code>CyclicBarrier</code> is interrupted or times out, the barrier breaks and <em>all</em> waiting threads throw <code>BrokenBarrierException</code>. In <code>BoundedHashSet</code>, skipping <code>finally { if (!wasAdded) sem.release(); }</code> leaks a permit on duplicate adds and shrinks the set limit.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, compare <code>CountDownLatch</code> vs. <code>CyclicBarrier</code> on three axes (what they wait for, reusability, and failure behavior), and name the three categories of <code>ExecutionException.getCause()</code>.</p>
+          <p>Without looking at your notes, compare <code>CountDownLatch</code> and <code>CyclicBarrier</code> across three points: what they wait for, reuse, and failure handling. Then name the three kinds of errors inside <code>ExecutionException.getCause()</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong><code>CountDownLatch</code> vs. <code>CyclicBarrier</code>:</strong> (1) Latches wait for <em>events</em> (<code>countDown()</code> can be called by any thread, even multiple times by one thread); barriers wait for <em>other threads</em> to arrive simultaneously at a rendezvous point. (2) Latches are <strong>single-use</strong> (terminal state stays open forever); barriers are <strong>reusable</strong> across iterations. (3) If a barrier waiter times out or is interrupted, the barrier breaks and all other waiters receive <code>BrokenBarrierException</code>. Three <code>ExecutionException.getCause()</code> categories: (1) checked exception thrown by <code>Callable</code>, (2) <code>RuntimeException</code>, or (3) <code>Error</code>.
+              <strong><code>CountDownLatch</code> vs. <code>CyclicBarrier</code>:</strong> (1) Latches wait for <em>events</em> (any thread can call <code>countDown()</code>, even several times), while barriers wait for <em>other threads</em> to reach the same point together. (2) Latches are <strong>one-time use</strong> and stay open forever once they hit zero, while barriers are <strong>reusable</strong> across loops. (3) If a barrier waiter times out or is interrupted, the barrier breaks and all other waiters throw <code>BrokenBarrierException</code>. The three <code>ExecutionException.getCause()</code> types are: (1) a checked exception from <code>Callable</code>, (2) a <code>RuntimeException</code>, or (3) an <code>Error</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why can a <code>Semaphore</code> actually end up holding <em>more</em> permits than the <code>bound</code> passed to its constructor?</summary>
+            <summary>Scenario: Why can a <code>Semaphore</code> end up holding <em>more</em> permits than the <code>bound</code> passed to its constructor?</summary>
             <div class="qa-answer">
-              Because <code>Semaphore</code> tracks no actual permit objects or thread ownership—<code>acquire()</code> merely decrements the permit counter and <code>release()</code> increments it. Calling <code>release()</code> without a matching <code>acquire()</code> creates extra permits beyond the initial count.
+              <code>Semaphore</code> does not track real permit tokens or which thread owns them—<code>acquire()</code> just subtracts 1 and <code>release()</code> adds 1. Calling <code>release()</code> without a matching <code>acquire()</code> pushes the permit count above the starting limit.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In <code>CellularAutomata</code>, how many threads does JCIP recommend creating for pure CPU-bound subboard computation with no I/O?</summary>
+            <summary>Scenario: In <code>CellularAutomata</code>, how many threads does JCIP recommend for pure CPU math with no I/O?</summary>
             <div class="qa-answer">
-              <code>Ncpu</code> or <code>Ncpu + 1</code> threads (<code>Runtime.getRuntime().availableProcessors()</code>). More threads do not improve throughput and can degrade performance via CPU/memory contention.
+              <code>Ncpu</code> or <code>Ncpu + 1</code> threads (using <code>Runtime.getRuntime().availableProcessors()</code>). Extra threads add no CPU power and can slow things down with scheduling and memory contention.
             </div>
           </details>
         </section>

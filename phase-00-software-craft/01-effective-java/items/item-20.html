@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Java enforces single class inheritance, so defining a type as an abstract class forces every implementation into a rigid single-parent tree—preventing existing classes from retrofitting the type, blocking optional mixin capabilities, and causing a combinatorial class explosion (2<sup>n</sup> subclasses) for non-hierarchical combinations. Interfaces define flexible, composable types while still allowing shared implementation via default methods and skeletal classes.</p>
+          <p>In Java, a class can only extend one parent class. Defining a type as an abstract class locks every implementation into one rigid tree—blocking existing classes from adding the type, preventing mix-and-match features, and causing a huge class explosion (2<sup>n</sup> subclasses) for feature combinations. Interfaces let any class support multiple types while still sharing helper code via <code>default</code> methods and skeletal classes.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>An abstract class is like biological parentage: every creature gets exactly one parent, so if you decide "Printable" must be a parent class, a <code>Document</code> that already inherits from <code>FileRecord</code> is stuck—you'd have to invent <code>PrintableFileRecord</code>, <code>PrintableEncryptedFileRecord</code>, and so on forever. An interface is like earning skill badges (<code>Comparable</code>, <code>AutoCloseable</code>, <code>Singer</code>, <code>Songwriter</code>): any class anywhere in the tree can wear multiple badges at once. And if you want to save implementers from boilerplate, hand them an optional "starter kit" (a skeletal class like <code>AbstractList</code>) alongside the badge.</p>
+          <p>An abstract class is like biological parents: every class gets only one parent. So if "Printable" must be an abstract class, a <code>Document</code> that already extends <code>FileRecord</code> is stuck—you would need <code>PrintableFileRecord</code>, <code>PrintableEncryptedFileRecord</code>, and so on forever. An interface is like earning skill badges (<code>Comparable</code>, <code>AutoCloseable</code>, <code>Singer</code>, <code>Songwriter</code>): any class can wear many badges at once. And to save work for implementers, give them an optional "starter kit" (a skeletal class like <code>AbstractList</code>) alongside the interface.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Define the public type as an <code>interface</code> (supporting mixins, nonhierarchical frameworks like <code>SingerSongwriter extends Singer, Songwriter</code>, and wrapper classes).</li>
-            <li>Provide obvious derived behaviors directly on the interface as <code>default</code> methods documented with <code>@implSpec</code> (except for <code>Object</code> methods like <code>equals</code>/<code>hashCode</code>, which interfaces cannot override as defaults).</li>
-            <li>When the interface needs instance fields or remaining non-primitive implementations, pair it with a <strong>skeletal implementation class</strong> named <code>AbstractInterface</code> (e.g., <code>AbstractList</code>, <code>AbstractMapEntry</code>) implementing the Template Method pattern atop primitive abstract methods.</li>
-            <li>Classes that already extend another superclass can still use the skeletal class via <strong>simulated multiple inheritance</strong> (forwarding interface calls to a private inner class extending <code>AbstractInterface</code>).</li>
+            <li>Define the public type as an <code>interface</code>. That supports optional badges (mixins), non-tree types like <code>SingerSongwriter extends Singer, Songwriter</code>, and safe wrapper classes.</li>
+            <li>Put obvious shared methods right on the interface as <code>default</code> methods documented with <code>@implSpec</code> (except <code>Object</code> methods like <code>equals</code> and <code>hashCode</code>, which interfaces cannot override as defaults).</li>
+            <li>When the interface needs instance fields or bigger shared methods, pair it with a <strong>skeletal implementation class</strong> named <code>AbstractInterface</code> (such as <code>AbstractList</code> or <code>AbstractMapEntry</code>) that builds helper methods on top of simple abstract methods.</li>
+            <li>Classes that already extend another parent can still use the skeletal class through <strong>simulated multiple inheritance</strong>: forward interface calls to a private inner class that extends <code>AbstractInterface</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -83,33 +83,33 @@ public interface SingerSongwriter extends Singer, Songwriter {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Writing both an interface and a skeletal implementation class requires slightly more upfront code than a single abstract class (and default methods cannot hold instance fields or nonpublic static fields).</li>
-            <li><strong>When NOT to use:</strong> If you only need a completely private/package-private internal hierarchy under single control where evolution ease matters more than multiple inheritance, an abstract class is simple; also never add <code>default</code> methods to an interface you don't own.</li>
-            <li><strong>How it breaks:</strong> Trying to provide a <code>default boolean equals(Object o)</code> or <code>default int hashCode()</code> inside an interface fails to compile; forcing a skeletal class without a clean interface prevents callers from building safe wrapper classes (Item 18).</li>
+            <li><strong>Cost / Trade-off:</strong> Building both an interface and a skeletal helper class takes slightly more code up front than one abstract class (and default methods cannot hold instance fields or non-public static fields).</li>
+            <li><strong>When NOT to use:</strong> When you have a private or package-private internal family under your full control where easy updates matter more than multiple inheritance, an abstract class is simpler. Also never add <code>default</code> methods to an interface you do not own.</li>
+            <li><strong>How it breaks:</strong> Writing <code>default boolean equals(Object o)</code> or <code>default int hashCode()</code> inside an interface fails to compile. Also, offering only a skeletal class without an interface stops callers from writing safe wrapper classes (Item 18).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>How does <code>Collections</code> / <code>AbstractList</code> let you expose an <code>int[]</code> as a mutable-element <code>List&lt;Integer&gt;</code> in ~10 lines (the <code>intArrayAsList(int[] a)</code> Adapter), and how can a class that already extends <code>Widget</code> still reuse an <code>AbstractFoo</code> skeletal implementation?</p>
+          <p>How does <code>AbstractList</code> let you wrap an <code>int[]</code> as a <code>List&lt;Integer&gt;</code> in ~10 lines (the <code>intArrayAsList(int[] a)</code> adapter)? And how can a class that already extends <code>Widget</code> still reuse an <code>AbstractFoo</code> skeletal class?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Return an anonymous <code>new AbstractList&lt;Integer&gt;()</code> implementing only the 3 primitives: <code>get(int i)</code>, <code>set(int i, Integer val)</code>, and <code>size()</code>—and <code>AbstractList</code> supplies iterators, <code>equals</code>, <code>hashCode</code>, <code>subList</code>, etc. for free. For a class already extending <code>Widget</code>, use <strong>simulated multiple inheritance</strong>: declare <code>implements Foo</code> on the class, hold a private inner class extending <code>AbstractFoo</code>, and forward <code>Foo</code> calls to it.
+              Return an anonymous <code>new AbstractList&lt;Integer&gt;()</code> implementing only 3 methods: <code>get(int i)</code>, <code>set(int i, Integer val)</code>, and <code>size()</code>. Then <code>AbstractList</code> gives you iterators, <code>equals</code>, <code>hashCode</code>, <code>subList</code>, and more for free. For a class already extending <code>Widget</code>, use <strong>simulated multiple inheritance</strong>: add <code>implements Foo</code>, keep a private inner class extending <code>AbstractFoo</code>, and forward <code>Foo</code> calls to it.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You are writing an interface <code>MetricMap&lt;K,V&gt;</code> and try to add a <code>default int hashCode()</code> and <code>default boolean equals(Object o)</code> on the interface so implementers don't have to write them. Why does Java reject this, and where do those implementations belong?</summary>
+            <summary>Scenario: You write an interface <code>MetricMap&lt;K,V&gt;</code> and try to add <code>default int hashCode()</code> and <code>default boolean equals(Object o)</code> so implementers skip writing them. Why does Java block this, and where do those methods go?</summary>
             <div class="qa-answer">
-              Java explicitly forbids interface <code>default</code> methods from overriding <code>java.lang.Object</code> methods (<code>equals</code>, <code>hashCode</code>, <code>toString</code>). Put those shared implementations in a paired skeletal implementation class (<code>AbstractMetricMap</code>), just as the JDK does in <code>AbstractMap</code> and <code>AbstractList</code>.
+              Java forbids interface <code>default</code> methods from overriding <code>java.lang.Object</code> methods (<code>equals</code>, <code>hashCode</code>, <code>toString</code>). Put those shared methods in a paired skeletal class (<code>AbstractMetricMap</code>), just like Java's <code>AbstractMap</code> and <code>AbstractList</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Suppose you build an audio plugin API with 4 optional capabilities (<code>Equalizer</code>, <code>Reverb</code>, <code>Compressor</code>, <code>Limiter</code>) using abstract classes instead of interfaces. How many classes are needed to represent arbitrary combinations?</summary>
+            <summary>Scenario: You build an audio plugin API with 4 optional features (<code>Equalizer</code>, <code>Reverb</code>, <code>Compressor</code>, <code>Limiter</code>) using abstract classes instead of interfaces. How many classes do you need to cover every combination?</summary>
             <div class="qa-answer">
-              Up to 2<sup>4</sup> = 16 classes (and 2<sup>n</sup> in general)—a classic combinatorial explosion! Defining each capability as an interface lets a single concrete class implement any combination cleanly.
+              Up to 2<sup>4</sup> = 16 classes (and 2<sup>n</sup> in general)—a huge class explosion! Making each feature an interface lets a single concrete class implement any mix of features cleanly.
             </div>
           </details>
         </section>

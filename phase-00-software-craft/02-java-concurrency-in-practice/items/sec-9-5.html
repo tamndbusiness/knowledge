@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Thread confinement is not unique to GUIs: many non-GUI subsystems—legacy C/C++ native libraries (JNI requiring <code>System.loadLibrary</code> and all calls from the exact same OS thread), stateful COM/hardware drivers, or non-thread-safe engines—cannot safely be called from arbitrary pool threads, even with external locks. Wrapping them behind a single-threaded executor turns any thread-confined subsystem into a thread-safe service callable from anywhere.</p>
+          <p>GUIs are not the only single-threaded systems. Some C/C++ native libraries (loaded via JNI, where <code>System.loadLibrary</code> and all calls must happen on the exact same OS thread), hardware drivers, or stateful engines crash if called from random pool threads—even with locks. Putting them behind a single-threaded executor makes any thread-bound system safe to call from anywhere.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine an antique vault whose lock only recognizes one specific curator's fingerprint (the dedicated OS thread). Other employees cannot enter the vault even if they take turns holding a key (<code>synchronized</code>). Instead, you station that one curator permanently inside the vault with a pass-through chute (<code>Executors.newSingleThreadExecutor()</code>) and put a receptionist (a proxy object) at the front door: any caller hands a request to the proxy, the proxy submits a <code>Callable</code> down the chute and waits on <code>Future.get()</code>, and the curator runs every native call safely on their one dedicated thread.</p>
+          <p>Imagine an old bank vault whose door only opens for one curator's fingerprint (that single OS thread). Other staff cannot enter even if they take turns holding a key (<code>synchronized</code>). Instead, you keep that one curator inside the vault with a pass-through chute (<code>Executors.newSingleThreadExecutor()</code>) and place a receptionist (a proxy) at the door. Any thread hands a request to the proxy, the proxy sends a <code>Callable</code> down the chute and waits on <code>Future.get()</code>, and the curator runs every native call safely on their one thread.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Create a dedicated single-threaded executor (<code>Executors.newSingleThreadExecutor()</code>) to own the thread-confined subsystem (e.g., loading and calling a thread-affine native library).</li>
-            <li>Expose a proxy (hand-written or via <code>java.lang.reflect.Proxy</code> dynamic proxy when the subsystem implements an interface) that intercepts every method call from arbitrary threads.</li>
-            <li>Inside the proxy's invocation handler, submit the underlying call as a <code>Callable</code> to the single-threaded executor and wait synchronously via <code>Future.get()</code> (or return a <code>Future</code>/<code>CompletableFuture</code> for non-blocking callers).</li>
-            <li>Remember that <code>newSingleThreadExecutor()</code> replaces its thread if an uncaught exception occurs—if native affinity requires literally the <em>exact same OS thread</em> forever without replacement, catch exceptions before they kill that thread or manage a single dedicated non-dying worker thread.</li>
+            <li>Create one dedicated single-threaded executor (<code>Executors.newSingleThreadExecutor()</code>) to own the thread-bound system (such as loading and calling a native library).</li>
+            <li>Put a proxy in front of it (by hand or with <code>java.lang.reflect.Proxy</code> when the subsystem has an interface) so callers on any thread go through the proxy.</li>
+            <li>Inside the proxy, send each call as a <code>Callable</code> to the single-threaded executor and wait with <code>Future.get()</code> (or return a <code>Future</code>/<code>CompletableFuture</code> if callers should not block).</li>
+            <li>Watch out: <code>newSingleThreadExecutor()</code> starts a <em>new</em> thread if an uncaught exception kills the old one. If native code truly needs the <em>exact same OS thread</em> forever, catch all errors inside tasks or manage your own single non-dying worker thread.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -86,33 +86,33 @@ NativeApi proxy = (NativeApi) Proxy.newProxyInstance(
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Serializing every call through a single-threaded executor guarantees confinement and eliminates locking inside the subsystem, at the cost of queue-hop latency and zero intra-subsystem parallelism.</li>
-            <li><strong>When NOT to block callers with <code>Future.get()</code>:</strong> If the caller itself is another single-threaded event loop (e.g., UI EDT or Netty I/O loop)—calling <code>Future.get()</code> on the event loop stalls it (and deadlocks if the subsystem ever calls back onto that event loop!). Return a <code>Future</code>/async callback instead.</li>
-            <li><strong>How it breaks:</strong> If the proxy wraps a method that recursively calls back into the proxy on the same single-threaded executor and calls <code>Future.get()</code>, it triggers an immediate <strong>thread starvation deadlock</strong> (Section 8.1.1). Also remember to shut down the executor when the subsystem's lifecycle ends.</li>
+            <li><strong>Cost / Trade-off:</strong> Sending every call through a single-threaded executor enforces thread confinement and removes inner locks, at the cost of queue hops and no parallel speedups inside the subsystem.</li>
+            <li><strong>When NOT to block callers on <code>Future.get()</code>:</strong> Never block if the caller is already on an event loop (like a UI EDT or Netty loop). Waiting on <code>Future.get()</code> stalls the event loop—and deadlocks if the subsystem tries to call back onto it. Return a <code>Future</code> or async callback instead.</li>
+            <li><strong>How it breaks:</strong> If a proxied method calls another method through the <em>same</em> proxy instead of calling the real object directly, it waits on <code>Future.get()</code> for a task behind itself—an instant <strong>thread starvation deadlock</strong> (Section 8.1.1). Also remember to shut down the executor when your app closes.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is a <code>synchronized</code> wrapper insufficient for a native library that requires all calls to occur on the same thread that called <code>System.loadLibrary</code>, and how do <code>newSingleThreadExecutor</code> + dynamic proxies solve this cleanly?</p>
+          <p>Why is a <code>synchronized</code> wrapper not enough for a native library that requires every call on the same thread that called <code>System.loadLibrary</code>? How do <code>newSingleThreadExecutor</code> and a dynamic proxy fix this?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>synchronized</code> guarantees mutual exclusion (one thread at a time), <em>not</em> thread identity—Thread A and Thread B still execute on different OS threads, violating thread-local/OS-thread affinity in the native library. A <code>newSingleThreadExecutor</code> (or dedicated worker loop that doesn't die on unchecked exceptions) confines initialization and all calls to its single worker thread, and a dynamic proxy intercepts interface calls from any thread, submits each as a <code>Callable</code> to that executor, and returns <code>Future.get()</code> (safely publishing arguments in and results out).
+              <code>synchronized</code> only ensures one thread runs at a time, <em>not</em> which OS thread runs it. Thread A and Thread B are still different OS threads, which breaks native thread-local state. Using <code>newSingleThreadExecutor</code> (with errors caught so the thread never dies) runs setup and every call on one worker thread. A dynamic proxy catches calls from any thread, sends each as a <code>Callable</code> to that executor, and waits for <code>Future.get()</code>—safely passing inputs in and results out.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A native C library stores state in OS thread-local storage (TLS). You put it behind <code>Executors.newSingleThreadExecutor()</code>, and one task throws an unchecked <code>RuntimeException</code>. What subtle hazard occurs on the next call?</summary>
+            <summary>Scenario: A native C library saves state in OS thread-local storage (TLS). You wrap it with <code>Executors.newSingleThreadExecutor()</code>, and one task sent via <code>execute()</code> throws an uncaught <code>RuntimeException</code>. What happens on the next call?</summary>
             <div class="qa-answer">
-              If an unchecked exception escapes a task executed via <code>execute()</code>, <code>newSingleThreadExecutor</code> replaces the dead worker thread with a <em>brand-new</em> OS thread—losing the native library's TLS state! Submitting via <code>submit()</code> (which catches exceptions into the <code>Future</code>) or catching inside the wrapper keeps the exact same OS thread alive.
+              When an uncaught error escapes a task run via <code>execute()</code>, <code>newSingleThreadExecutor</code> replaces the dead worker with a <em>brand-new</em> OS thread—wiping out the C library's TLS state! Sending tasks via <code>submit()</code> (which catches errors into the <code>Future</code>) or catching errors inside your wrapper keeps the exact same OS thread alive.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Method <code>A</code> on your single-threaded dynamic proxy calls method <code>B</code> on the <em>same</em> proxy object instead of calling <code>B</code> directly on the target object. What happens?</summary>
+            <summary>Scenario: Method <code>A</code> on your single-threaded dynamic proxy calls method <code>B</code> on the <em>same</em> proxy instead of calling <code>B</code> directly on the target object. What happens?</summary>
             <div class="qa-answer">
-              <strong>Thread starvation deadlock.</strong> The worker thread running <code>A</code> submits <code>B</code> to the single-threaded executor and blocks in <code>Future.get()</code> waiting for <code>B</code>, which cannot start until <code>A</code> exits the lone worker thread.
+              <strong>Thread starvation deadlock.</strong> The lone worker thread running <code>A</code> queues <code>B</code> on the single-threaded executor and blocks in <code>Future.get()</code> waiting for <code>B</code>, which cannot start until <code>A</code> finishes.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Even if your application never calls <code>new Thread()</code>, the JVM and standard frameworks (<code>Timer</code>, Servlets/JSPs, RMI, AWT/Swing) create background threads and invoke your callbacks from them. Because those callbacks access application state, thread safety is <strong>contagious</strong>: it ripples from the framework-invoked component to every code path in your program that touches that shared state.</p>
+          <p>Even if you never call <code>new Thread()</code>, the JVM and standard Java frameworks (<code>Timer</code>, Servlets/JSPs, RMI, AWT/Swing) start background threads and call your code from them. Because your callbacks touch shared app data, thread safety is <strong>contagious</strong>: it spreads from the framework code to every part of your program that touches the same data.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of thread safety like food-allergy safety in a restaurant. Even if you only hire one chef (<code>main</code> thread), if a delivery service (<code>Timer</code>, Servlet container, or Swing EDT) is allowed to walk into the kitchen and stir the soup pot whenever a customer order arrives, you cannot just wash the delivery driver's hands—every cook who touches that same soup pot must follow the exact same kitchen rules.</p>
+          <p>Think of thread safety like allergy rules in a restaurant kitchen. Even if you only hire one main chef (your <code>main</code> thread), a delivery worker (<code>Timer</code>, Servlet container, or Swing EDT) can walk in and stir the soup pot whenever a new order arrives. You cannot just wash the delivery worker's hands—every cook who touches that same soup pot must follow the same safety rules.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>JVM &amp; <code>Timer</code> threads:</strong> The JVM creates GC/finalizer and <code>main</code> threads; <code>java.util.Timer</code> runs <code>TimerTask</code>s in its own thread, requiring any data touched by both the task and the main thread to be thread-safe.</li>
-            <li><strong>Servlets &amp; JSPs:</strong> Servlet containers dispatch concurrent HTTP requests to the same servlet instance and share scoped objects in <code>ServletContext</code> and <code>HttpSession</code> across threads.</li>
-            <li><strong>RMI remote objects:</strong> RMI executes incoming network calls on framework-managed thread pools and can invoke the same remote method on the same object simultaneously in multiple threads.</li>
-            <li><strong>AWT &amp; Swing confinement:</strong> GUI components (like <code>JTable</code>) are <em>not</em> thread-safe; Swing confines UI access to the Event Dispatch Thread (EDT), while shared application state (e.g., an edited document) touched by EDT handlers and worker threads must be thread-safe.</li>
+            <li><strong>JVM and <code>Timer</code> threads:</strong> The JVM runs garbage-collection and finalizer threads alongside <code>main</code>. <code>java.util.Timer</code> runs each <code>TimerTask</code> on its own background thread, so any data shared between the task and <code>main</code> must be thread-safe.</li>
+            <li><strong>Servlets and JSPs:</strong> Web containers send many HTTP requests at once to the same servlet instance. They also share objects in <code>ServletContext</code> and <code>HttpSession</code> across threads.</li>
+            <li><strong>RMI remote objects:</strong> Remote Method Invocation (RMI) runs incoming network calls on a framework thread pool. Several threads can call the same remote method on the same object at the exact same time.</li>
+            <li><strong>AWT and Swing UI thread:</strong> GUI components like <code>JTable</code> are <em>not</em> thread-safe. Swing keeps all UI work on one Event Dispatch Thread (EDT), while shared app data touched by both the EDT and worker threads must still be thread-safe.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -83,33 +83,33 @@ timer.scheduleAtFixedRate(new TimerTask() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Encapsulating thread safety inside shared domain objects (rather than scattering ad-hoc locks across callers) raises initial design effort but stops thread-safety bugs from rippling unpredictably.</li>
-            <li><strong>When NOT to use:</strong> Never mutate Swing/AWT components from background threads, and never assume a servlet is single-threaded just because it holds no instance fields (shared <code>ServletContext</code> or <code>HttpSession</code> attributes still introduce concurrency).</li>
-            <li><strong>How it breaks:</strong> Developers ignore concurrency because they never wrote <code>new Thread()</code>; then a framework callback (<code>TimerTask</code>, RMI call, or second HTTP request) concurrently mutates a shared <code>HashMap</code> or non-thread-safe object, corrupting data.</li>
+            <li><strong>Cost / Trade-off:</strong> Building thread safety right inside shared domain classes takes more thought up front than scattering locks everywhere. In return, it stops concurrency bugs from spreading across callers.</li>
+            <li><strong>When NOT to use:</strong> Never update Swing/AWT components from a background thread. Also never assume a servlet is safe just because it has no instance fields—shared <code>ServletContext</code> or <code>HttpSession</code> data still runs across threads.</li>
+            <li><strong>How it breaks:</strong> Developers ignore concurrency because they never wrote <code>new Thread()</code>. Then a <code>TimerTask</code>, RMI call, or second web request changes a shared <code>HashMap</code> at the same time and corrupts it.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain why JCIP calls the need for thread safety "contagious", and identify the two distinct thread-safety hazards a Remote Method Invocation (RMI) object must guard against.</p>
+          <p>Close your notes and explain why JCIP calls thread safety "contagious". Then name the two thread-safety dangers an RMI remote object must protect against.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              It is <strong>contagious</strong> because framework threads invoke your callbacks, which access application state, forcing <em>all</em> other code paths that touch that same state to also be thread-safe. An RMI object must guard against: (1) concurrent access to its own instance state (multiple RMI threads may call the same remote method simultaneously), and (2) concurrent access to state shared with other objects.
+              Thread safety is <strong>contagious</strong> because framework threads run your callbacks, and those callbacks touch your app data. That forces <em>every</em> other code path touching that same data to be thread-safe too. An RMI object must protect: (1) its own instance fields (multiple RMI threads can run the same remote method at once), and (2) any data it shares with other objects.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Suppose a servlet container could somehow guarantee that a specific servlet instance is only invoked by one thread at a time. Could you still have concurrency bugs in that servlet?</summary>
+            <summary>Scenario: Suppose a servlet container promised that only one thread at a time would ever call your servlet instance. Could you still hit concurrency bugs in that servlet?</summary>
             <div class="qa-answer">
-              Yes. Servlets frequently access application-scoped objects in <code>ServletContext</code> or session-scoped objects in <code>HttpSession</code> shared with other servlets or concurrent requests (e.g., multiple tabs from the same user), so all shared scoped objects must still be thread-safe.
+              Yes. Servlets often read and change objects stored in <code>ServletContext</code> or <code>HttpSession</code>. Other servlets or parallel requests (like two browser tabs from the same user) can touch those shared objects at the same time, so they still need to be thread-safe.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: How do Swing and AWT achieve thread safety if components like <code>JTable</code> are explicitly not thread-safe?</summary>
+            <summary>Scenario: How do Swing and AWT stay safe if UI classes like <code>JTable</code> are explicitly not thread-safe?</summary>
             <div class="qa-answer">
-              By <strong>thread confinement</strong>: all access to GUI components and visual models is restricted to the single Event Dispatch Thread (EDT). Any background thread wanting to update the UI must schedule code to run on the EDT (e.g., via <code>invokeLater</code>).
+              They use <strong>thread confinement</strong> (keeping data inside one thread): only the single Event Dispatch Thread (EDT) is allowed to touch UI components and models. Any background worker thread that wants to update the screen must send the update task to the EDT (for example, with <code>SwingUtilities.invokeLater</code>).
             </div>
           </details>
         </section>

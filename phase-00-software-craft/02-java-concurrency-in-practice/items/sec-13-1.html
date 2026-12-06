@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Intrinsic <code>synchronized</code> locks only support unconditional, non-interruptible, block-structured acquisition: a thread blocked waiting for an intrinsic monitor cannot back out on timeout, cannot respond to <code>Thread.interrupt()</code>, cannot poll availability, and cannot release lock A before releasing lock B in hand-over-hand traversal. <code>java.util.concurrent.locks.Lock</code> (and its primary implementation <code>ReentrantLock</code>, introduced in Java 5.0) decouples lock operations from lexical code blocks while preserving identical mutual-exclusion, reentrancy, and memory-visibility semantics.</p>
+          <p>Built-in <code>synchronized</code> locks only work one way: wait forever, ignore interrupts, and unlock when the code block ends. A waiting thread cannot quit on a timeout, answer <code>Thread.interrupt()</code>, check if a lock is free, or unlock A before unlocking B. <code>java.util.concurrent.locks.Lock</code> and <code>ReentrantLock</code> (added in Java 5.0) give you explicit control over locking while keeping the same safety, reentrancy (same thread can lock again), and memory visibility.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>An intrinsic <code>synchronized</code> block is like an automatic revolving security door: once you step in line, you cannot leave the queue until you get inside, and the door locks behind you until you walk back out the same exit. <code>ReentrantLock</code> is a manual deadbolt with a keycard: you can knock once and walk away if busy (<code>tryLock()</code>), wait with a stopwatch (<code>tryLock(timeout, unit)</code>), leave the queue if your pager buzzes (<code>lockInterruptibly()</code>), or lock room B before unlocking room A (hand-over-hand locking). The catch? Nobody turns the deadbolt back when you leave—you must explicitly unlock it in a <code>finally</code> block every single time.</p>
+          <p>A <code>synchronized</code> block is like an automatic security door. Once you step in line, you cannot leave until you get inside, and it stays locked until you exit the same room. <code>ReentrantLock</code> is a manual deadbolt with a keycard. You can knock once and leave if busy (<code>tryLock()</code>), wait with a timer (<code>tryLock(timeout, unit)</code>), leave the line if your phone rings (<code>lockInterruptibly()</code>), or lock room B before unlocking room A. The catch? Nobody turns the deadbolt for you—you must unlock it in a <code>finally</code> block every time.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Unconditional acquisition:</strong> Call <code>lock.lock()</code> immediately before entering a <code>try { ... } finally { lock.unlock(); }</code> block so exceptions never strand the lock.</li>
-            <li><strong>Polled &amp; timed acquisition (<code>tryLock</code>):</strong> For multi-lock operations vulnerable to dynamic lock-ordering deadlock, acquire both locks with <code>tryLock()</code>; if the second fails, release the first in <code>finally</code>, sleep a fixed + random backoff (to avoid livelock), and retry until a <code>System.nanoTime()</code> deadline expires. For time-budgeted work, compute remaining nanos and pass them to <code>tryLock(timeout, unit)</code>.</li>
-            <li><strong>Interruptible acquisition (<code>lockInterruptibly</code>):</strong> Use inside cancellable tasks so a thread waiting on a contended lock aborts promptly with <code>InterruptedException</code> instead of hanging until the lock is released.</li>
-            <li><strong>Non-block-structured locking:</strong> Acquire node <code>n+1</code>'s lock before releasing node <code>n</code>'s lock (<em>lock coupling</em> / <em>hand-over-hand locking</em>) to traverse linked structures without locking the entire list.</li>
+            <li><strong>Normal locking:</strong> Call <code>lock.lock()</code> right before <code>try { ... } finally { lock.unlock(); }</code> so exceptions never leave the lock stuck.</li>
+            <li><strong>Polled &amp; timed locking (<code>tryLock</code>):</strong> For multi-lock methods that risk dynamic deadlock, grab both locks with <code>tryLock()</code>. If the second fails, unlock the first in <code>finally</code>, sleep a fixed + random delay (to avoid livelock), and retry until your <code>System.nanoTime()</code> deadline ends. For timed tasks, subtract used time and pass what is left to <code>tryLock(timeout, unit)</code>.</li>
+            <li><strong>Interruptible locking (<code>lockInterruptibly</code>):</strong> Use this in cancellable tasks so a waiting thread stops right away with <code>InterruptedException</code> instead of waiting for a busy lock.</li>
+            <li><strong>Hand-over-hand locking:</strong> Lock node <code>n+1</code> before unlocking node <code>n</code> (<em>lock coupling</em>) to walk a linked list safely without locking the whole list at once.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -100,33 +100,33 @@ public boolean sendOnSharedLine(String msg, long timeout, TimeUnit unit)
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Manual <code>unlock()</code> adds boilerplate and cognitive overhead; forgetting <code>finally</code> creates a "ticking time bomb" that leaves no trace of which call site failed to unlock.</li>
-            <li><strong>When NOT to use:</strong> Standard mutual exclusion that does not need polling, timeouts, interruption, fairness, or non-block-structured release—use <code>synchronized</code> instead.</li>
-            <li><strong>How it breaks:</strong> Calling <code>lock.lock()</code> <em>inside</em> the <code>try</code> block when using <code>lockInterruptibly()</code> or another throwing step can execute <code>finally { lock.unlock(); }</code> without holding the lock, throwing <code>IllegalMonitorStateException</code> and masking the real exception. Also, polled <code>tryLock()</code> backoff without jitter risks livelock when two threads retry in lockstep.</li>
+            <li><strong>Cost / Trade-off:</strong> Manual <code>unlock()</code> adds extra code to write and check. Forgetting <code>finally</code> leaves a silent "time bomb" with no clue where the lock leaked.</li>
+            <li><strong>When NOT to use:</strong> For normal mutual exclusion that does not need polling, timeouts, interrupts, fairness, or hand-over-hand unlocking, use <code>synchronized</code> instead.</li>
+            <li><strong>How it breaks:</strong> Putting <code>lock.lockInterruptibly()</code> <em>inside</em> the <code>try</code> block means an exception runs <code>finally { lock.unlock(); }</code> without holding the lock. That throws <code>IllegalMonitorStateException</code> and hides the real error. Also, retrying <code>tryLock()</code> without random wait times risks livelock.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a <code>tryTransfer(Account from, Account to, DollarAmount amt, long timeout, TimeUnit unit)</code> loop using <code>tryLock()</code> that avoids dynamic lock-ordering deadlock, backs off with jitter to prevent livelock, and respects the timeout budget.</p>
+          <p>Write a <code>tryTransfer(Account from, Account to, DollarAmount amt, long timeout, TimeUnit unit)</code> loop with <code>tryLock()</code>. Avoid dynamic lock-ordering deadlock, add random backoff to stop livelock, and obey the timeout.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Compute <code>long stopTime = System.nanoTime() + unit.toNanos(timeout);</code>. Loop: if <code>from.lock.tryLock()</code> succeeds, enter <code>try</code> and check <code>if (to.lock.tryLock())</code>; inside an inner <code>try</code> debit/credit and <code>return true;</code>, releasing <code>to.lock</code> in the inner <code>finally</code> and <code>from.lock</code> in the outer <code>finally</code>. If both were not acquired, check <code>if (System.nanoTime() &gt; stopTime) return false;</code> and sleep <code>fixedDelay + Math.abs(rnd.nextLong() % randMod)</code> nanoseconds before retrying.
+              Save <code>long stopTime = System.nanoTime() + unit.toNanos(timeout);</code>. In a loop: if <code>from.lock.tryLock()</code> works, enter <code>try</code> and check <code>if (to.lock.tryLock())</code>. Inside an inner <code>try</code>, debit/credit and <code>return true;</code>, releasing <code>to.lock</code> in the inner <code>finally</code> and <code>from.lock</code> in the outer <code>finally</code>. If you did not get both locks, check <code>if (System.nanoTime() &gt; stopTime) return false;</code> and sleep <code>fixedDelay + Math.abs(rnd.nextLong() % randMod)</code> nanoseconds before trying again.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer writes <code>lock.lockInterruptibly(); try { ... } finally { lock.unlock(); }</code> inside a <code>try</code> block that wraps both <code>lockInterruptibly()</code> and the body: <code>try { lock.lockInterruptibly(); work(); } finally { lock.unlock(); }</code>. What happens when another thread interrupts this thread while it is waiting for the lock?</summary>
+            <summary>Scenario: A coder puts both <code>lock.lockInterruptibly()</code> and the body inside one <code>try</code> block: <code>try { lock.lockInterruptibly(); work(); } finally { lock.unlock(); }</code>. What happens if another thread interrupts it while waiting?</summary>
             <div class="qa-answer">
-              <code>lockInterruptibly()</code> throws <code>InterruptedException</code> without acquiring the lock, control jumps straight to <code>finally</code>, and <code>lock.unlock()</code> throws <code>IllegalMonitorStateException</code>—completely swallowing the <code>InterruptedException</code>! Always place <code>lock.lockInterruptibly()</code> <em>before</em> the <code>try { ... } finally { lock.unlock(); }</code> block.
+              <code>lockInterruptibly()</code> throws <code>InterruptedException</code> without taking the lock. Control jumps straight to <code>finally</code>, and <code>lock.unlock()</code> throws <code>IllegalMonitorStateException</code>—hiding the <code>InterruptedException</code>! Always call <code>lock.lockInterruptibly()</code> <em>before</em> <code>try { ... } finally { lock.unlock(); }</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Two threads repeatedly call <code>transferMoney(A, B)</code> and <code>transferMoney(B, A)</code> using polled <code>tryLock()</code> with a fixed 10 ms sleep on failure. Why can progress still stall?</summary>
+            <summary>Scenario: Two threads call <code>transferMoney(A, B)</code> and <code>transferMoney(B, A)</code> in a loop using <code>tryLock()</code> with a fixed 10 ms sleep on failure. Why can both still stall?</summary>
             <div class="qa-answer">
-              With a purely fixed retry delay, both threads can wake up in lockstep, each grab its first lock, fail on the second, release, sleep 10 ms, and collide again—creating <strong>livelock</strong>. Adding a randomized delay component breaks symmetry so one thread acquires both locks.
+              With a fixed 10 ms sleep, both threads can wake up in step, each grab its first lock, fail on the second, unlock, sleep 10 ms, and collide again—causing <strong>livelock</strong>. Adding a random delay breaks the tie so one thread gets both locks.
             </div>
           </details>
         </section>

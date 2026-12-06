@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Decouple an abstraction from its implementation so that the two can vary independently. Using inheritance to bind an abstraction (<code>Window</code>, <code>IconWindow</code>, <code>TransientWindow</code>) directly to platform implementations (<code>XWindow</code>, <code>PMWindow</code>) causes a Cartesian <em>N &times; M</em> subclass explosion (<code>XIconWindow</code>, <code>PMIconWindow</code>, <code>MacIconWindow</code>...) and locks client code to a compile-time platform choice.</p>
+          <p><strong>GoF Intent:</strong> Separate an abstraction (what the caller uses) from its implementation (how the platform runs it) so both can change on their own. Suppose you tie window types (<code>Window</code>, <code>IconWindow</code>, <code>TransientWindow</code>) directly to OS classes (<code>XWindow</code>, <code>PMWindow</code>) using inheritance. You get an <em>N &times; M</em> explosion of subclasses (<code>XIconWindow</code>, <code>PMIconWindow</code>, <code>MacIconWindow</code>) and lock callers into one platform at compile time.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a universal TV remote control system. You can have different styles of remotes (<em>BasicRemote</em>, <em>VoiceRemote</em>, <em>HotelRemote</em>—the <strong>Abstraction</strong> hierarchy) and different brands of televisions (<em>SonyTV</em>, <em>LGPanel</em>—the <strong>Implementor</strong> hierarchy). Instead of manufacturing a separate <code>VoiceSonyRemote</code>, <code>VoiceLGRemote</code>, and <code>HotelSonyRemote</code>, every remote simply holds a wireless link ("bridge") to a <code>Device</code> interface of primitive commands (<code>tuneChannel</code>, <code>setPower</code>). You can invent a new remote type or support a new TV brand independently.</p>
+          <p>Picture a universal TV remote system. You can build different remotes (<em>BasicRemote</em>, <em>VoiceRemote</em>, <em>HotelRemote</em>—the <strong>Abstraction</strong> side) and support different TV brands (<em>SonyTV</em>, <em>LGPanel</em>—the <strong>Implementor</strong> side). You do not need to manufacture a <code>VoiceSonyRemote</code> and a <code>VoiceLGRemote</code>. Instead, each remote holds a wireless link (a "bridge") to a simple <code>Device</code> interface with basic commands like <code>tuneChannel</code> and <code>setPower</code>. You can add new remotes or new TV brands without touching the other side.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Abstraction</code> (<code>Window</code>) defines the client-facing interface and holds a reference to an <code>Implementor</code> (<code>WindowImp</code>); <code>RefinedAbstraction</code> (<code>ApplicationWindow</code>, <code>IconWindow</code>) extends <code>Abstraction</code>; <code>Implementor</code> defines low-level primitive operations; <code>ConcreteImplementor</code> (<code>XWindowImp</code>, <code>PMWindowImp</code>) implements those primitives per platform.</li>
-            <li><strong>Interface Granularity:</strong> Note that <code>Implementor</code>'s interface does <em>not</em> have to mirror <code>Abstraction</code>'s—<code>Implementor</code> typically supplies primitive operations (<code>deviceRect</code>, <code>deviceText</code>) while <code>Abstraction</code> builds richer operations (<code>drawRect</code>, <code>drawBorder</code>) on top.</li>
-            <li><strong>Wiring &amp; JDK Examples:</strong> The <code>Implementor</code> can be injected, chosen by threshold (e.g., linked list vs. hash table), or obtained from an <em>Abstract Factory</em> (<code>WindowSystemFactory</code>). Real JDK examples: <strong>JDBC</strong> (<code>java.sql.Connection</code>/<code>Statement</code> abstractions bridged to vendor <code>Driver</code> implementations) and <strong>AWT</strong> (<code>Component</code> bridged to platform <code>ComponentPeer</code>).</li>
+            <li><strong>Participants:</strong> <code>Abstraction</code> (<code>Window</code>) sets the high-level API and holds a reference to an <code>Implementor</code> (<code>WindowImp</code>). <code>RefinedAbstraction</code> (<code>ApplicationWindow</code>, <code>IconWindow</code>) extends <code>Abstraction</code>. <code>Implementor</code> defines low-level platform steps, and <code>ConcreteImplementor</code> (<code>XWindowImp</code>, <code>PMWindowImp</code>) runs them on each OS.</li>
+            <li><strong>Interface Granularity:</strong> <code>Implementor</code> does <em>not</em> need to match <code>Abstraction</code> method for method. Usually, <code>Implementor</code> gives small building blocks (<code>deviceRect</code>, <code>deviceText</code>), while <code>Abstraction</code> combines them into richer methods (<code>drawRect</code>, <code>drawBorder</code>).</li>
+            <li><strong>Wiring &amp; JDK Examples:</strong> You can pass the <code>Implementor</code> into the constructor, swap it by size (like list vs. hash map), or fetch it from an <em>Abstract Factory</em> (<code>WindowSystemFactory</code>). Real JDK examples include <strong>JDBC</strong> (<code>java.sql.Connection</code> and <code>Statement</code> bridged to each vendor's <code>Driver</code>) and <strong>AWT</strong> (<code>Component</code> bridged to OS <code>ComponentPeer</code> objects).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -103,33 +103,33 @@ public final class IconWindow extends Window {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Decouples interface and implementation at runtime (can even swap implementors dynamically, e.g., switching a collection from list-backed to hash-backed above a size threshold), eliminates compile-time implementation dependencies, allows independent extension of both hierarchies, and hides sharing/reference-counting of implementor bodies.</li>
-            <li><strong>Degenerate Bridge (1 Implementor):</strong> Even when only one implementation exists, splitting Abstraction and Implementor hides representation details from clients ("Cheshire Cat" / Pimpl idiom in C++, or interface + package-private impl in Java).</li>
-            <li><strong>Over-Engineering Risk:</strong> Introducing a Bridge when an abstraction has only one stable implementation and no independent <code>RefinedAbstraction</code> hierarchy adds needless indirection and extra forwarding boilerplate.</li>
+            <li><strong>Consequences:</strong> You separate the public API from its inner platform code and can even swap implementations at runtime (for example, switching from a list to a hash table when data grows). Both class trees grow cleanly on their own, and clients stay free of platform imports.</li>
+            <li><strong>Degenerate Bridge (1 Implementor):</strong> Even with just one implementation, splitting Abstraction and Implementor hides private storage details from callers (like C++'s Pimpl idiom, or a public Java class wrapping a package-private helper).</li>
+            <li><strong>Over-Engineering Risk:</strong> If an abstraction has only one stable implementation and no subclasses, adding a Bridge creates extra forwarding code for no gain.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Design a Bridge for notifications where <code>Notification</code> has refined abstractions (<code>AlertNotification</code>, <code>DigestNotification</code>) and <code>MessageSender</code> has implementors (<code>EmailSender</code>, <code>SlackSender</code>), avoiding 4 subclasses.</p>
+          <p>Build a Bridge for alerts where <code>Notification</code> has two refined classes (<code>AlertNotification</code>, <code>DigestNotification</code>) and <code>MessageSender</code> has two backends (<code>EmailSender</code>, <code>SlackSender</code>), without creating 4 subclasses.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Define <code>interface MessageSender { void sendRaw(String subject, String body); }</code> with <code>EmailSender</code> and <code>SlackSender</code>. Define <code>abstract class Notification</code> holding <code>protected final MessageSender sender;</code> and a method <code>abstract void notifyUser(String msg);</code>. Subclass <code>AlertNotification</code> (prepends <code>"[URGENT] "</code> and calls <code>sender.sendRaw(...)</code>) and <code>DigestNotification</code> (formats summary and calls <code>sender.sendRaw(...)</code>).
+              Create <code>interface MessageSender { void sendRaw(String subject, String body); }</code> with <code>EmailSender</code> and <code>SlackSender</code>. Create <code>abstract class Notification</code> holding <code>protected final MessageSender sender;</code> and <code>abstract void notifyUser(String msg);</code>. Extend it with <code>AlertNotification</code> (adds <code>"[URGENT] "</code> and calls <code>sender.sendRaw(...)</code>) and <code>DigestNotification</code> (formats a summary and calls <code>sender.sendRaw(...)</code>).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You look at a class diagram where <code>Window</code> holds a reference to <code>WindowImp</code>, and <code>TextShape</code> holds a reference to <code>TextView</code>. Structurally both use composition + delegation. How do you tell Bridge from Object Adapter?</summary>
+            <summary>Scenario: In a diagram, <code>Window</code> holds a <code>WindowImp</code> field, and <code>TextShape</code> holds a <code>TextView</code> field. Both use composition and forwarding. How do you tell Bridge apart from Object Adapter?</summary>
             <div class="qa-answer">
-              Check <strong>intent and design timing</strong>: in Bridge, <code>Window</code> and <code>WindowImp</code> are designed together up-front so two hierarchies (abstractions and implementations) can evolve independently. In Adapter, <code>Target</code> and <code>Adaptee</code> existed separately with incompatible interfaces and <code>Adapter</code> reconciles them after the fact.
+              Look at <strong>intent and timing</strong>. In Bridge, <code>Window</code> and <code>WindowImp</code> are planned together up front so two hierarchies can change on their own. In Adapter, <code>Target</code> and <code>Adaptee</code> already existed with mismatched APIs, and <code>Adapter</code> makes them fit after the fact.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: How can <code>Window</code> instantiate the right <code>WindowImp</code> (e.g., <code>XWindowImp</code> vs. <code>PMWindowImp</code>) without hard-coding concrete platform classes inside <code>Window</code>'s constructor?</summary>
+            <summary>Scenario: How can <code>Window</code> create the right <code>WindowImp</code> (like <code>XWindowImp</code> vs. <code>PMWindowImp</code>) without hard-coding OS classes inside <code>Window</code>'s constructor?</summary>
             <div class="qa-answer">
-              Delegate <code>WindowImp</code> creation to an <strong>Abstract Factory</strong> (e.g., <code>WindowSystemFactory.getInstance().makeWindowImp()</code>), or inject the <code>WindowImp</code> via constructor from the application's composition root.
+              Ask an <strong>Abstract Factory</strong> for it (like <code>WindowSystemFactory.getInstance().makeWindowImp()</code>), or pass the <code>WindowImp</code> into <code>Window</code>'s constructor from your app's startup wiring.
             </div>
           </details>
         </section>

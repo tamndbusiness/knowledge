@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Every public or protected class, method, or field becomes a permanent contract you must support forever, coupling modules together and blocking internal refactoring or performance tuning. Worse, exposing mutable fields or <code>public static final</code> arrays lets external callers corrupt invariants and introduce security holes.</p>
+          <p>Every <code>public</code> or <code>protected</code> class, method, or field becomes a promise you must support forever. That ties modules together and blocks you from cleaning up or speeding up internal code later. Worse, making changeable fields or <code>public static final</code> arrays visible lets callers break your rules and create security holes.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a well-designed component like a microwave oven: the user sees only the keypad and display (the minimal <code>public</code> API), while the transformer and high-voltage wiring stay sealed inside the metal case (<code>private</code> and package-private). Because nobody outside can poke the internal wires, engineers can swap the power board for a faster, cheaper one without changing the buttons. Even if you put a "read-only" glass tray on a <code>public static final Thing[]</code> shelf, callers can still reach in and replace the items on the tray unless you lock it behind an unmodifiable list or hand out a copy.</p>
+          <p>Think of a component like a microwave oven: you only see the keypad and screen (the small <code>public</code> API), while the wiring stays sealed inside the metal box (<code>private</code> and package-private). Because nobody outside touches the wires, engineers can upgrade the inside parts without changing the buttons. Even if you put a "read-only" glass tray on a <code>public static final Thing[]</code> shelf, callers can still swap the items inside the array unless you lock it in a read-only list or return a copy.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Make top-level classes and interfaces <code>package-private</code> unless external packages genuinely need them; if only one class uses a helper, make it a <code>private static</code> nested class (Item 24).</li>
-            <li>Default every member (field, method, nested type) to <code>private</code>, widening to <code>package-private</code> only when another class in the same package truly needs it (never widen to <code>public</code>/<code>protected</code> just for tests—put tests in the same package).</li>
-            <li>Remember that <code>protected</code> members on public classes are part of the exported API forever, and overridden methods cannot narrow superclass/interface visibility (Liskov substitution).</li>
-            <li>Never expose a nonzero-length <code>public static final</code> array—make the array <code>private</code> and export either an unmodifiable <code>List</code> or a method returning <code>PRIVATE_VALUES.clone()</code>.</li>
+            <li>Make top-level classes and interfaces <code>package-private</code> unless other packages truly need them. If only one class uses a helper, make it a <code>private static</code> nested class (Item 24).</li>
+            <li>Start every member (field, method, nested class) as <code>private</code>. Widen it to <code>package-private</code> only if another class in the same package needs it—never widen to <code>public</code> or <code>protected</code> just for tests (put tests in the same package instead).</li>
+            <li>Remember that <code>protected</code> members on public classes become part of your public API forever. Also, an overridden method cannot have narrower access than its parent method (Liskov substitution).</li>
+            <li>Never make a non-empty array <code>public static final</code>. Make the array <code>private</code> and share an unmodifiable <code>List</code> or a method returning <code>PRIVATE_VALUES.clone()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ public static final Thing[] values() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Tightening visibility can require passing data explicitly or creating small package-private helpers instead of casually reaching across packages; returning <code>.clone()</code> allocates a copy per call while <code>unmodifiableList</code> wraps a fixed view.</li>
-            <li><strong>When NOT to use:</strong> Do not overuse Java 9's module system (<code>module-info.java</code>) for access control unless you have a compelling need—module boundaries are advisory when JARs are placed on the classpath rather than the module path.</li>
-            <li><strong>How it breaks:</strong> Making a class implement <code>Serializable</code> leaks its <code>private</code> and package-private fields into the exported serialized form (Items 86–87); letting an IDE auto-generate a getter for a private array field exposes the exact same mutation vulnerability as a public array field.</li>
+            <li><strong>Cost / Trade-off:</strong> Tight access rules may mean passing values directly or adding small package-private helpers. Also, <code>.clone()</code> makes a new array copy each time, while <code>unmodifiableList</code> wraps one fixed view.</li>
+            <li><strong>When NOT to use:</strong> Do not overuse Java 9 modules (<code>module-info.java</code>) for hiding code unless you truly need them. Module access rules do not stop callers when JARs are loaded on the regular classpath instead of the module path.</li>
+            <li><strong>How it breaks:</strong> Making a class <code>Serializable</code> leaks its <code>private</code> and package-private fields into the saved format (Items 86–87). Also, letting an IDE generate a getter for a private array lets callers edit that array just like a public array field.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>public static final Thing[] VALUES</code> still allow callers to corrupt your class even though <code>VALUES</code> is <code>final</code>? Write both standard fixes without looking.</p>
+          <p>Why does <code>public static final Thing[] VALUES</code> still let callers corrupt your class even though <code>VALUES</code> is <code>final</code>? Write both standard fixes from memory.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>final</code> only prevents reassigning the <code>VALUES</code> reference variable; any nonzero-length Java array is inherently mutable, so callers can execute <code>VALUES[0] = null;</code>. Fix by making <code>PRIVATE_VALUES</code> <code>private static final</code> and either exposing <code>Collections.unmodifiableList(Arrays.asList(PRIVATE_VALUES))</code> or a <code>values()</code> method returning <code>PRIVATE_VALUES.clone()</code>.
+              <code>final</code> only stops callers from reassigning the <code>VALUES</code> variable. Any non-empty Java array can still have its elements changed, so callers can run <code>VALUES[0] = null;</code>. Fix it by making <code>PRIVATE_VALUES</code> <code>private static final</code>, then share either <code>Collections.unmodifiableList(Arrays.asList(PRIVATE_VALUES))</code> or a <code>values()</code> method returning <code>PRIVATE_VALUES.clone()</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer changes a <code>private</code> helper method to <code>public</code> so a JUnit test in <code>com.example.tests</code> can call it directly. What is the right fix?</summary>
+            <summary>Scenario: A developer changes a <code>private</code> helper method to <code>public</code> so a JUnit test in <code>com.example.tests</code> can call it. What is the right fix?</summary>
             <div class="qa-answer">
-              Never promote an internal member into the exported API just for testing. At most, widen it from <code>private</code> to <code>package-private</code> and place the unit test in the same Java package (under <code>src/test/java/com/example/...</code>) so tests gain access without polluting the public API.
+              Never move an internal method into the public API just for testing. Widen it at most to <code>package-private</code>, and put the test in the same Java package (under <code>src/test/java/com/example/...</code>). That gives tests access without opening the public API.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In a public class, you move a method from <code>package-private</code> to <code>protected</code> so one external subclass can override it. Why is this jump far bigger than <code>private</code> to <code>package-private</code>?</summary>
+            <summary>Scenario: In a public class, you change a method from <code>package-private</code> to <code>protected</code> so an outside subclass can override it. Why is that jump much bigger than <code>private</code> to <code>package-private</code>?</summary>
             <div class="qa-answer">
-              <code>private</code> and <code>package-private</code> members stay inside your implementation and can be changed freely. A <code>protected</code> member on an exported public class becomes part of the permanent public API and locks you into supporting that hook/implementation detail forever (Item 19).
+              <code>private</code> and <code>package-private</code> members stay inside your code, so you can change them anytime. A <code>protected</code> member on a public class becomes part of the permanent public API, so you must support it forever (Item 19).
             </div>
           </details>
         </section>

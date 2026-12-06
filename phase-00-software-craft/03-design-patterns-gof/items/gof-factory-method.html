@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Define an interface for creating an object, but let subclasses decide which class to instantiate. Factory Method lets a class defer instantiation to subclasses. Frameworks know <em>when</em> an object must be created (e.g., when a user clicks File &rarr; New in an <code>Application</code>), but only know the abstract <code>Document</code> type—not which concrete <code>DrawingDocument</code> or <code>SpreadsheetDocument</code> an application subclass needs.</p>
+          <p><strong>GoF Intent:</strong> Define an interface for creating an object, but let subclasses decide which exact class to build. Factory Method moves object creation down into subclasses. A framework often knows <em>when</em> to create an object (like when a user clicks File &rarr; New in an <code>Application</code>), but it only knows the abstract <code>Document</code> type. It does not know whether your app needs a <code>DrawingDocument</code> or a <code>SpreadsheetDocument</code>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a standardized shipping workflow at a logistics company: "Receive order &rarr; package item &rarr; dispatch vehicle." The headquarters workflow knows <em>when</em> to dispatch a vehicle, but leaves a blank slot—<code>createVehicle()</code>—for each regional branch to fill in. The Alpine branch overrides that slot to supply a snowcat, while the Island branch overrides it to supply a cargo boat, without rewriting a single line of the headquarters workflow.</p>
+          <p>Think of a shipping workflow at a delivery company: "Take order &rarr; pack box &rarr; send vehicle." Headquarters knows <em>when</em> to send a vehicle, so it leaves one blank slot called <code>createVehicle()</code> for each local branch. The mountain branch fills that slot with a snowcat, while the island branch fills it with a boat. Headquarters never needs to change its main shipping steps.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Product</code> (<code>Document</code>) defines the object interface; <code>ConcreteProduct</code> (<code>DrawingDocument</code>) implements it; <code>Creator</code> (<code>Application</code> / <code>MazeGame</code>) declares the factory method (<code>createDocument()</code> / <code>makeRoom()</code>) and calls it inside template operations like <code>newDocument()</code> or <code>createMaze()</code>; <code>ConcreteCreator</code> overrides it to instantiate the specific product.</li>
-            <li><strong>Two Varieties &amp; Parallel Hierarchies:</strong> Either <code>Creator</code> is abstract with an abstract factory method, or <code>Creator</code> is concrete and supplies a default implementation subclasses can override. Factory methods also connect parallel hierarchies (e.g., <code>Figure.createManipulator()</code> returning the matching <code>Manipulator</code> subclass).</li>
-            <li><strong>Implementation &amp; JDK Examples:</strong> Supports parameterized factory methods (taking an ID/enum and delegating unknown IDs to <code>super.create(id)</code>). In modern Java, passing a <code>Supplier&lt;Product&gt;</code> or method reference (<code>BombedWall::new</code>) avoids trivial subclass proliferation. JDK examples: <code>Collection.iterator()</code>, <code>URL.openConnection()</code>, <code>NumberFormat.getInstance()</code>, <code>Calendar.getInstance()</code>.</li>
+            <li><strong>Participants:</strong> <code>Product</code> (<code>Document</code>) defines the object interface, and <code>ConcreteProduct</code> (<code>DrawingDocument</code>) implements it. <code>Creator</code> (<code>Application</code> / <code>MazeGame</code>) declares the factory method (<code>createDocument()</code> / <code>makeRoom()</code>) and calls it inside template steps like <code>newDocument()</code> or <code>createMaze()</code>. <code>ConcreteCreator</code> overrides that method to return the exact product class.</li>
+            <li><strong>Two Varieties &amp; Parallel Hierarchies:</strong> <code>Creator</code> can be abstract with an abstract factory method, or concrete with a sensible default that subclasses can override. Factory methods also link parallel class trees, such as <code>Figure.createManipulator()</code> returning the matching <code>Manipulator</code> subclass.</li>
+            <li><strong>Implementation &amp; JDK Examples:</strong> A factory method can take a type ID and pass unknown IDs to <code>super.create(id)</code>. In modern Java, passing a <code>Supplier&lt;Product&gt;</code> or constructor reference (<code>BombedWall::new</code>) avoids creating dozens of tiny subclasses. Real JDK examples include <code>Collection.iterator()</code>, <code>URL.openConnection()</code>, <code>NumberFormat.getInstance()</code>, and <code>Calendar.getInstance()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -100,14 +100,14 @@ public final class DrawingApplication extends Application {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Eliminates hard-coded concrete classes from creator workflows, provides natural subclass hooks (e.g., <code>createFileDialog()</code>), and cleanly connects parallel class hierarchies.</li>
-            <li><strong>Subclass Proliferation Liability:</strong> Because Factory Method is a <em>Class</em> pattern (relying on inheritance), clients may have to subclass <code>Creator</code> solely to change one <code>ConcreteProduct</code>—which GoF notes can cascade if creators themselves are created by factory methods.</li>
-            <li><strong>Constructor Trap (GoF p. 112 &amp; Effective Java):</strong> Calling an overridable factory method inside <code>Creator</code>'s constructor executes the subclass override before the subclass's fields are initialized, causing <code>NullPointerException</code> or zero-value bugs. Use lazy initialization in an accessor or invoke the factory method outside the constructor.</li>
+            <li><strong>Consequences:</strong> It removes hard-coded class names from shared creator code. It also gives subclasses natural extension hooks (like <code>createFileDialog()</code>) and links parallel class trees cleanly.</li>
+            <li><strong>Subclass Proliferation Liability:</strong> Factory Method is a <em>Class</em> pattern, so it relies on inheritance. Callers may have to subclass <code>Creator</code> just to swap one <code>ConcreteProduct</code>, creating lots of tiny classes.</li>
+            <li><strong>Constructor Trap (GoF p. 112 &amp; Effective Java):</strong> Calling an overridable factory method inside <code>Creator</code>'s constructor runs the subclass override before subclass fields are set up. That causes <code>NullPointerException</code> or zero-value bugs. Instead, create the product lazily in a getter or call the factory method after construction.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Refactor GoF's <code>MazeGame.createMaze()</code> using Factory Methods (<code>makeMaze()</code>, <code>makeRoom(int)</code>, <code>makeWall()</code>, <code>makeDoor(Room, Room)</code>) with sensible defaults in <code>MazeGame</code>, then create a <code>BombedMazeGame</code> subclass overriding only the two methods that change.</p>
+          <p>Rewrite GoF's <code>MazeGame.createMaze()</code> using Factory Methods (<code>makeMaze()</code>, <code>makeRoom(int)</code>, <code>makeWall()</code>, <code>makeDoor(Room, Room)</code>) with default bodies in <code>MazeGame</code>. Then write a <code>BombedMazeGame</code> subclass that overrides only the two methods that change.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -139,15 +139,15 @@ public class BombedMazeGame extends MazeGame {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate calls <code>protected Product createProduct()</code> inside the superclass <code>Creator()</code> constructor so the product is ready immediately. In <code>MyCreator</code>, <code>createProduct()</code> reads <code>this.config</code> initialized on a field declaration. What happens at runtime?</summary>
+            <summary>Scenario: A teammate calls <code>protected Product createProduct()</code> inside the parent <code>Creator()</code> constructor so the product is ready right away. In <code>MyCreator</code>, <code>createProduct()</code> reads <code>this.config</code> set on a field. What goes wrong at runtime?</summary>
             <div class="qa-answer">
-              In Java, the superclass constructor runs <em>before</em> subclass field initializers and constructor bodies. When <code>Creator()</code> dispatches to <code>MyCreator.createProduct()</code>, <code>this.config</code> is still <code>null</code>! GoF explicitly warns against calling factory methods from constructors (PDF p. 132) and recommends lazy initialization in a <code>getProduct()</code> accessor or calling the factory method inside a post-construction Template Method.
+              In Java, the parent constructor runs <em>before</em> child field setups and child constructor code. When <code>Creator()</code> calls <code>MyCreator.createProduct()</code>, <code>this.config</code> is still <code>null</code>! GoF warns against calling factory methods in constructors (PDF p. 132). Use lazy setup in <code>getProduct()</code> or call the factory method after the object is built.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You have 20 different <code>Shape</code> tools in a palette and using Factory Method forces 20 trivial <code>GraphicTool</code> subclasses that only override <code>newGraphic()</code>. How does GoF suggest eliminating the subclass explosion?</summary>
+            <summary>Scenario: You have 20 <code>Shape</code> tools in a palette, and Factory Method forces 20 tiny <code>GraphicTool</code> subclasses that only override <code>newGraphic()</code>. How does GoF suggest avoiding this subclass explosion?</summary>
             <div class="qa-answer">
-              Switch from inheritance (Factory Method) to composition: pass a <strong>Prototype</strong> into a single <code>GraphicTool</code> class (cloning it on demand), or in modern Java pass a <code>Supplier&lt;Graphic&gt;</code> / constructor reference (<code>Circle::new</code>) to <code>GraphicTool</code>.
+              Switch from inheritance (Factory Method) to composition. Pass a <strong>Prototype</strong> into one <code>GraphicTool</code> class and clone it on demand. In modern Java, you can also pass a <code>Supplier&lt;Graphic&gt;</code> or constructor reference like <code>Circle::new</code>.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When a public class exposes mutable data fields directly, external code couples straight to the memory layout—making it impossible to change internal representation later, enforce field invariants, or synchronize/log access. Even legacy JDK classes like <code>java.awt.Point</code> and <code>Dimension</code> still suffer from performance and design baggage because their fields were exposed publicly.</p>
+          <p>When a public class exposes changeable fields directly, callers tie their code straight to those fields. You can no longer change how data is stored inside, check rules when fields change, or run extra actions on read. Even old JDK classes like <code>java.awt.Point</code> and <code>Dimension</code> still pay a price for having public fields.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Putting public fields on a public class is like running a bank where customers walk straight behind the counter and grab bills out of the cash drawer themselves. You can't verify the amounts (invariants), log withdrawals (auxiliary actions), or switch from paper bills to a digital ledger (changing representation) because everyone expects Drawer #1 to be sitting right there. Accessor methods (<code>getX</code>, <code>setX</code>) put a teller window in front of the drawer so the inside can evolve freely.</p>
+          <p>Putting public fields on a public class is like running a bank where customers walk behind the counter and take cash from the drawer themselves. You cannot check the amounts (rules), log who took money (extra actions), or switch from paper cash to digital records because everyone expects Drawer #1 right there. Getter and setter methods (<code>getX</code>, <code>setX</code>) put a teller window in front so the inside can change anytime.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>In any <code>public</code> class, declare all instance fields <code>private</code>.</li>
-            <li>Provide <code>public</code> getter methods (accessors) for readable properties and, only if the class must be mutable (Item 17), setter methods (mutators) that validate invariants.</li>
-            <li>For <code>package-private</code> or <code>private</code> nested classes, exposing fields directly is acceptable when it cleanly expresses the abstraction and reduces clutter—since all callers live in the same package or enclosing class.</li>
-            <li>Avoid public <code>final</code> fields even for immutable values when representation flexibility matters, though they are less harmful than mutable public fields.</li>
+            <li>In any <code>public</code> class, make all instance fields <code>private</code>.</li>
+            <li>Add <code>public</code> getter methods (accessors) for values callers should read. Add setter methods (mutators) that check rules only if the class truly needs to change (Item 17).</li>
+            <li>In <code>package-private</code> or <code>private</code> nested classes, public or package fields are fine when they keep the code simple—because only classes in the same package or outer class can see them.</li>
+            <li>Avoid public <code>final</code> fields on public classes too when you might change how data is stored later, even though they are safer than changeable public fields.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -87,33 +87,33 @@ public class Point {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Accessor methods add a bit more boilerplate than direct field reads (though the JIT inlines trivial getters to zero runtime cost).</li>
-            <li><strong>When NOT to use:</strong> Package-private helper classes and <code>private</code> nested classes (like internal <code>Node</code> structs) can expose fields directly without risking external API lock-in.</li>
-            <li><strong>How it breaks:</strong> Exposing public <code>final</code> fields in a class like <code>Time(int hour, int minute)</code> does enforce constructor invariants, but still locks the representation forever (you cannot switch internally to <code>minutesSinceMidnight</code> without breaking callers) and prevents side effects on read.</li>
+            <li><strong>Cost / Trade-off:</strong> Getter and setter methods add a bit more code than reading fields directly (though Java's JIT compiler optimizes simple getters to zero extra runtime cost).</li>
+            <li><strong>When NOT to use:</strong> Package-private helper classes and <code>private</code> nested classes (like an internal <code>Node</code> class) can expose fields directly without locking in a public API.</li>
+            <li><strong>How it breaks:</strong> Making fields <code>public final</code> in a class like <code>Time(int hour, int minute)</code> lets the constructor check valid ranges, but locks the data layout forever—you can never switch internally to <code>minutesSinceMidnight</code> or run extra logic on read.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is <code>public final class Time { public final int hour; public final int minute; ... }</code> considered "questionable" rather than flat-out broken, and when IS exposing mutable fields acceptable?</p>
+          <p>Why is <code>public final class Time { public final int hour; public final int minute; ... }</code> called "questionable" instead of totally broken, and when IS it fine to expose fields directly?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Because <code>hour</code> and <code>minute</code> are <code>final</code> primitives, the constructor can still enforce invariants (<code>0 &lt;= hour &lt; 24</code>), and callers cannot mutate them. However, it's still questionable because you can never change the internal representation without breaking the public API, nor run auxiliary logic on reads. Exposing fields directly IS acceptable in <code>package-private</code> classes or <code>private</code> nested classes.
+              Because <code>hour</code> and <code>minute</code> are <code>final</code> primitives, the constructor can still check valid ranges (<code>0 &lt;= hour &lt; 24</code>) and callers cannot change them. Still, it is questionable because you cannot change how the data is stored later or run code when a field is read. Exposing fields directly IS fine in <code>package-private</code> classes or <code>private</code> nested classes.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You want to switch an internal coordinate class from Cartesian <code>(x, y)</code> to polar <code>(r, theta)</code>. Why does this succeed effortlessly for one class and break the codebase for another?</summary>
+            <summary>Scenario: You want to switch a coordinate class from <code>(x, y)</code> to polar <code>(r, theta)</code>. Why does this work easily for one class and break everything for another?</summary>
             <div class="qa-answer">
-              If the class is <code>public</code> and used <code>getX()</code>/<code>getY()</code> accessors, you can compute <code>x</code> and <code>y</code> from <code>(r, theta)</code> inside the getters with zero caller changes (or if package-private/private nested, all references are local to one package/class). If it was a <code>public</code> class with <code>public double x, y</code> fields, external callers everywhere break.
+              If the class is <code>public</code> and uses <code>getX()</code> and <code>getY()</code>, you can compute <code>x</code> and <code>y</code> from <code>(r, theta)</code> inside the getters without breaking callers (or if it is package-private or private nested, all callers are inside your own package or class). If it was a <code>public</code> class with <code>public double x, y</code> fields, outside callers everywhere break.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does Bloch cite <code>java.awt.Dimension</code> as a cautionary tale about public fields?</summary>
+            <summary>Scenario: Why does Bloch point to <code>java.awt.Dimension</code> as a warning about public fields?</summary>
             <div class="qa-answer">
-              <code>Dimension</code> exposed <code>public int width, height</code> directly. Because callers could mutate those fields directly, methods returning a <code>Dimension</code> (like <code>Component.getSize()</code>) had to defensively allocate a new <code>Dimension</code> copy on every call—causing serious unnecessary allocation overhead (Item 67).
+              <code>Dimension</code> exposed <code>public int width, height</code> directly. Because callers could change those fields anytime, methods like <code>Component.getSize()</code> had to create a brand-new <code>Dimension</code> copy on every call—wasting lots of objects (Item 67).
             </div>
           </details>
         </section>

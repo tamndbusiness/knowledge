@@ -44,19 +44,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Parallelism only wins when its throughput gains outweigh three hardware/OS taxes imposed by multithreading: (1) <em>context switching</em> when runnable threads exceed CPUs or block, (2) <em>memory synchronization</em> via memory barriers and shared bus traffic, and (3) <em>blocking</em> that suspends threads into the OS kernel.</p>
+          <p>Using multiple threads only pays off when speed gains beat three built-in costs: (1) <em>context switching</em> when runnable threads outnumber CPUs or block, (2) <em>memory synchronization</em> that flushes CPU caches and adds memory-bus traffic, and (3) <em>blocking</em> that puts waiting threads to sleep in the OS kernel.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Context switching is like swapping chefs at a single prep station: you don't just pay the seconds spent walking in and out—the incoming chef arrives to a cold stove with someone else's ingredients out (CPU cache misses) and wastes time warming up again. Memory barriers are like stopping all assistants from rearranging dishes until the whiteboard checklist is flushed. Uncontended locks are a quick sticky-note check; contended locks force the chef to go wait in the breakroom until the manager wakes them up.</p>
+          <p>Context switching is like swapping chefs at one prep station. You do not just lose seconds walking in and out. The new chef finds a cold stove and someone else's tools (CPU cache misses) and wastes time warming up again. Memory barriers are like pausing helpers while you sync the kitchen whiteboard. An uncontested lock is a quick glance at a sticky note, while a contended lock sends the chef to sleep in the breakroom until the manager wakes them.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Context switching (~5,000–10,000 clock cycles / several microseconds):</strong> Preempting or blocking a thread incurs OS/JVM scheduler overhead plus cold-cache misses when the new thread resumes. Monitor kernel time with <code>vmstat</code> (Unix) or <code>perfmon</code> (Windows); kernel usage over 10% signals heavy scheduling from I/O or lock contention.</li>
-            <li><strong>Memory synchronization:</strong> <code>synchronized</code> and <code>volatile</code> emit memory barriers that flush/invalidate caches and write buffers and restrict compiler reordering, plus generate traffic on the shared memory bus.</li>
-            <li><strong>Uncontended vs. contended locks:</strong> Fast-path uncontended synchronization costs only ~20–250 cycles inside the JVM, and modern JITs use <em>escape analysis</em> + <em>lock elision</em> (removing locks on thread-confined objects like <code>stooges</code> in <code>getStoogeNames()</code>) and <em>lock coarsening</em> (merging adjacent synchronized blocks on the same lock).</li>
-            <li><strong>Blocking cost:</strong> When a lock is contended, the JVM either spin-waits (good for short waits) or suspends the thread via the OS (good for long waits, but costs two extra context switches plus a wakeup syscall by the lock releaser).</li>
+            <li><strong>Context switching (~5,000–10,000 clock cycles):</strong> Switching threads costs OS scheduling time plus cold CPU cache misses when the next thread starts. Watch kernel CPU time with <code>vmstat</code> (Unix) or <code>perfmon</code> (Windows). Over 10% kernel time points to heavy switching from I/O or lock contention.</li>
+            <li><strong>Memory synchronization:</strong> <code>synchronized</code> and <code>volatile</code> add memory barriers (rules that flush CPU caches and limit compiler reordering) and create traffic on the shared memory bus.</li>
+            <li><strong>Uncontended vs. contended locks:</strong> An uncontested lock inside the JVM costs only ~20–250 cycles. Modern JIT compilers also use <em>escape analysis</em> + <em>lock elision</em> (removing locks on private local objects like <code>stooges</code> in <code>getStoogeNames()</code>) and <em>lock coarsening</em> (merging back-to-back blocks using the same lock).</li>
+            <li><strong>Blocking cost:</strong> When a lock is busy, the JVM either spin-waits (good for very short waits) or asks the OS to sleep the thread (good for long waits, but costs two extra context switches plus a wakeup call).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ public String getStoogeNames() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Schedulers assign each thread a minimum time quantum to amortize context-switch cache misses, trading slightly higher latency for better overall throughput; similarly, non-blocking CAS algorithms without backoff can generate more shared-bus cache-coherence traffic under heavy contention than locks.</li>
-            <li><strong>When NOT to use:</strong> Do not optimize away uncontended <code>synchronized</code> blocks—they are cheap (~20–250 cycles) and removing them risks catastrophic memory-visibility bugs. Focus optimization strictly on <em>contended</em> locks.</li>
-            <li><strong>How it breaks:</strong> Frequent blocking on I/O, condition waits, or contended locks prevents threads from using their scheduling quanta, causing context-switch storms and >10% kernel CPU burn.</li>
+            <li><strong>Cost / Trade-off:</strong> OS schedulers give each thread a minimum run slice so cache-miss costs spread out. That boosts total work done at the cost of tiny delays. Also, lock-free CAS loops without backoff can flood the shared memory bus worse than locks under heavy traffic.</li>
+            <li><strong>When NOT to use:</strong> Never delete uncontended <code>synchronized</code> blocks to save 20–250 cycles—removing them causes ugly memory-visibility bugs. Focus only on <em>contended</em> locks.</li>
+            <li><strong>How it breaks:</strong> Frequent blocking on I/O, waits, or busy locks cuts thread run slices short, causing context-switch storms and over 10% kernel CPU load.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>What two compiler optimizations allow a modern JVM to eliminate or reduce the synchronization overhead of <code>getStoogeNames()</code> (which creates a local <code>Vector</code> and calls <code>add</code> three times followed by <code>toString</code>)?</p>
+          <p>What two JIT compiler tricks let a modern JVM remove or shrink lock cost in <code>getStoogeNames()</code> (which builds a local <code>Vector</code>, calls <code>add</code> three times, and calls <code>toString</code>)?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> (1) <strong>Escape analysis + lock elision</strong>: after inlining, the JIT proves <code>stooges</code> never escapes the stack/thread, so all four lock acquisitions can be removed entirely. (2) <strong>Lock coarsening</strong>: even without escape analysis, the JIT merges adjacent synchronized blocks using the same lock into a single acquire/release pair.</p>
+              <p><strong>Check:</strong> (1) <strong>Escape analysis + lock elision</strong>: after inlining, the JIT proves <code>stooges</code> never leaves the current thread, so it deletes all four locks. (2) <strong>Lock coarsening</strong>: even without escape analysis, the JIT merges back-to-back synchronized calls on the same lock into one lock and unlock pair.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: <code>vmstat</code> reports that kernel CPU time is 18% on your multi-core Java server. What does JCIP Section 11.3.1 suggest is happening?</summary>
+            <summary>Scenario: <code>vmstat</code> shows 18% kernel CPU time on your multi-core Java server. What does JCIP Section 11.3.1 say is likely happening?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> High kernel usage (over 10%) indicates heavy OS thread scheduling and context-switching activity, typically driven by frequent blocking on I/O or lock contention.
+              <strong>Answer:</strong> High kernel CPU time (over 10%) points to heavy OS thread scheduling and context switching, usually caused by frequent blocking on I/O or lock contention.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does suspending a thread on a contended lock hurt throughput far more than an uncontended lock acquisition?</summary>
+            <summary>Scenario: Why does putting a thread to sleep on a busy lock hurt throughput so much more than taking an uncontested lock?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Uncontended locking stays inside the JVM (~20–250 cycles), whereas OS thread suspension incurs two additional context switches (~5,000–10,000 cycles each plus cache misses) and requires the lock-releasing thread to ask the OS to resume the waiter.
+              <strong>Answer:</strong> An uncontested lock stays inside the JVM (~20–250 cycles). Sleeping through the OS costs two extra context switches (~5,000–10,000 cycles each plus cache misses) and forces the lock holder to ask the OS to wake the waiting thread.
             </div>
           </details>
         </section>

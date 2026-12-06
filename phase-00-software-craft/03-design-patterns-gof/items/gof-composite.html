@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Compose objects into tree structures to represent part-whole hierarchies. Composite lets clients treat individual objects and compositions of objects uniformly. Without it, client code handling recursive hierarchies (graphics inside pictures, hardware parts inside chassis inside cabinets, expressions inside expressions) becomes littered with <code>if (isLeaf) ... else ...</code> branching logic everywhere.</p>
+          <p><strong>GoF Intent:</strong> Group objects into tree structures to show part-whole trees. Composite lets callers treat single objects and whole groups in the exact same way. Without it, code working on nested data (shapes inside pictures, parts inside boxes, or math nodes inside expressions) gets filled with <code>if (isLeaf) ... else ...</code> checks everywhere.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a shipping box and an individual product item on a warehouse scale. Both implement one contract: <code>getWeight()</code>. If you weigh a single laptop, it returns its own weight; if you weigh a pallet box containing three laptops and two smaller accessory boxes, the box simply sums <code>getWeight()</code> across everything inside it. The scale operator doesn't need to unpack the box or care whether they are weighing one item or a nested crate of crates.</p>
+          <p>Picture a warehouse scale weighing both single items and shipping boxes. Both share one rule: <code>getWeight()</code>. Weigh one laptop, and it returns its own weight. Weigh a big box holding three laptops and two small boxes, and it adds up <code>getWeight()</code> for everything inside. The worker on the scale never needs to unpack the box or check whether an item is single or nested.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Component</code> (<code>Equipment</code> / <code>Graphic</code>) declares the uniform interface (and optional child management/parent link); <code>Leaf</code> (<code>FloppyDisk</code>, <code>Rectangle</code>) has no children and executes primitive operations directly; <code>Composite</code> (<code>CompositeEquipment</code>, <code>Picture</code>) stores child <code>Component</code>s and delegates operations across them (often aggregating results); <code>Client</code> manipulates everything through <code>Component</code>.</li>
-            <li><strong>Transparency vs. Safety Trade-off (GoF p. 167–169):</strong> Declaring <code>add()</code>/<code>remove()</code> on <code>Component</code> maximizes <em>transparency</em> (clients never downcast), with leaves throwing <code>UnsupportedOperationException</code> (or no-oping) on <code>add</code>. Declaring <code>add()</code>/<code>remove()</code> only on <code>Composite</code> maximizes compile-time <em>safety</em>, at the cost of losing uniformity (or requiring a <code>getComposite()</code> / <code>Optional&lt;Composite&gt;</code> query).</li>
-            <li><strong>Implementation &amp; JDK Examples:</strong> Maintain parent-child invariants inside <code>add</code>/<code>remove</code> if parent pointers exist; cache aggregate metrics (like bounding boxes) with upward cache invalidation. JDK examples: <code>java.awt.Component</code> / <code>java.awt.Container</code>, <code>javax.swing.tree.TreeNode</code>, and DOM <code>org.w3c.dom.Node</code>.</li>
+            <li><strong>Participants:</strong> <code>Component</code> (<code>Equipment</code> / <code>Graphic</code>) sets the shared interface. <code>Leaf</code> (<code>FloppyDisk</code>, <code>Rectangle</code>) has no children and does basic work directly. <code>Composite</code> (<code>CompositeEquipment</code>, <code>Picture</code>) holds child <code>Component</code> items and forwards calls to all of them, often combining the results. <code>Client</code> treats everything as a <code>Component</code>.</li>
+            <li><strong>Transparency vs. Safety Trade-off (GoF p. 167–169):</strong> A <em>transparent composite</em> puts <code>add()</code> and <code>remove()</code> right on <code>Component</code>, so callers treat leaves and containers alike without casting (leaves simply throw <code>UnsupportedOperationException</code>). A <em>safe composite</em> puts <code>add()</code> and <code>remove()</code> only on <code>Composite</code>, which catches bad calls at compile time but forces a check like <code>asComposite()</code> when building the tree.</li>
+            <li><strong>Implementation &amp; JDK Examples:</strong> Keep parent links updated inside <code>add</code> and <code>remove</code> if nodes track their parents, and clear cached values (like bounding boxes) upward when a child changes. Real JDK examples include <code>java.awt.Component</code> / <code>java.awt.Container</code>, <code>javax.swing.tree.TreeNode</code>, and DOM <code>org.w3c.dom.Node</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -103,14 +103,14 @@ public final class Chassis implements Equipment {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Simplifies clients (eliminates tag-and-case dispatch), makes adding new <code>Leaf</code> or <code>Composite</code> subclasses trivial, and naturally represents recursive part-whole trees.</li>
-            <li><strong>Overly General Type Constraint:</strong> Making it easy to compose any <code>Component</code> prevents the type system from restricting which child types a specific <code>Composite</code> may hold (e.g., disallowing a <code>Cabinet</code> inside a <code>Bus</code>)—requiring runtime checks inside <code>add()</code>.</li>
-            <li><strong>How it breaks:</strong> Adding a composite to itself (or an ancestor) creates a cycle that causes infinite recursion (<code>StackOverflowError</code>) in <code>netPriceCents()</code> or <code>draw()</code>; also, sharing leaves across multiple parents breaks single-parent pointers (solve via <em>Flyweight</em> by passing parent/context extrinsically).</li>
+            <li><strong>Consequences:</strong> Client code stays clean because it drops all type-checking branches. You can add new <code>Leaf</code> or <code>Composite</code> types easily, and nested trees feel natural.</li>
+            <li><strong>Overly General Type Constraint:</strong> Because every node is a <code>Component</code>, the compiler cannot block invalid child types (such as putting a <code>Cabinet</code> inside a <code>Bus</code>). You must guard against bad pairs at runtime inside <code>add()</code>.</li>
+            <li><strong>How it breaks:</strong> Adding a container to itself (or to an ancestor) builds a loop that causes a <code>StackOverflowError</code> during <code>netPriceCents()</code> or <code>draw()</code>. Also, sharing one leaf across two parents breaks single-parent links (fix this with <em>Flyweight</em> by passing parent context into methods instead of storing it).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Contrast GoF's two ways to declare <code>add()</code>/<code>remove()</code> in Composite (<strong>transparency</strong> vs. <strong>safety</strong>) and implement the safe <code>asComposite()</code> pattern (GoF's <code>GetComposite()</code> translated to idiomatic Java <code>Optional</code>).</p>
+          <p>Compare GoF's two ways to place <code>add()</code> and <code>remove()</code> in Composite (<strong>transparency</strong> vs. <strong>safety</strong>). Then write the safe <code>asComposite()</code> method (GoF's <code>GetComposite()</code>) using Java's <code>Optional</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -120,22 +120,22 @@ public final class Chassis implements Equipment {
 }
 // Leaf omits add/remove completely (compile-time safety!)
 // Composite overrides asComposite() { return Optional.of(this); } and defines add/remove.</code></pre>
-              <strong>Transparency</strong> puts <code>add/remove</code> on <code>Component</code> (uniformity, runtime error on leaf); <strong>Safety</strong> puts them only on <code>Composite</code> (compile-time checked, requires <code>asComposite()</code>/type check when mutating).
+              <strong>Transparency</strong> puts <code>add</code> and <code>remove</code> on <code>Component</code> so all nodes share one API, though leaves fail at runtime. <strong>Safety</strong> puts them only on <code>Composite</code> so the compiler stops bad calls, though callers must check <code>asComposite()</code> to add children.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You build a Composite UI tree where every <code>Component</code> stores a single <code>parent</code> pointer for event bubbling (Chain of Responsibility), and later you want to share a single immutable <code>IconLeaf</code> across 50 menus to save memory. What breaks?</summary>
+            <summary>Scenario: In your Composite UI tree, each <code>Component</code> keeps one <code>parent</code> pointer for event bubbling. Later, you share one immutable <code>IconLeaf</code> across 50 menus to save RAM. What breaks?</summary>
             <div class="qa-answer">
-              A shared leaf cannot store a unique <code>parent</code> pointer because it sits under 50 different parents simultaneously! GoF notes (p. 167, 200) that when sharing composite leaves via <strong>Flyweight</strong> (turning the tree into a DAG), you must remove the intrinsic <code>parent</code> field and pass context/parent extrinsically during traversal.
+              One shared leaf cannot store a single <code>parent</code> field because it sits under 50 parents at the same time! GoF notes (p. 167, 200) that when you share leaves via <strong>Flyweight</strong>, you must remove the stored <code>parent</code> field and pass the parent or context in during traversal.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your Composite AST has <code>BinaryExpr</code>, <code>LiteralExpr</code>, and <code>BlockStmt</code>. You keep adding new operations—type-checking, pretty-printing, bytecode generation—every sprint. Which GoF behavioral pattern pairs with Composite to avoid modifying every node class for every new operation?</summary>
+            <summary>Scenario: Your Composite AST has <code>BinaryExpr</code>, <code>LiteralExpr</code>, and <code>BlockStmt</code>, and you keep adding new tasks like type-checking, pretty-printing, and code generation. Which GoF behavioral pattern pairs with Composite so you do not edit every node class for every new task?</summary>
             <div class="qa-answer">
-              <strong>Visitor</strong> (to localize each new operation into its own Visitor class without adding methods to every <code>Leaf</code>/<code>Composite</code>), alongside <strong>Iterator</strong> for traversing child structures cleanly.
+              Use <strong>Visitor</strong> to place each new task into its own Visitor class without touching <code>Leaf</code> or <code>Composite</code> classes. Pair it with <strong>Iterator</strong> to walk through child nodes cleanly.
             </div>
           </details>
         </section>

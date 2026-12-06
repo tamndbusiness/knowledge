@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Synchronizing an entire method like <code>SynchronizedFactorizer.service</code> guarantees safety, but holds the lock during slow operations that touch no shared state (e.g., <code>factor(i)</code> or I/O), forcing all threads to queue sequentially and leaving extra CPU cores idle. Narrowing synchronized blocks to just the short critical sections that access shared state restores concurrency without sacrificing atomicity.</p>
+          <p>Putting <code>synchronized</code> on the entire <code>SynchronizedFactorizer.service</code> method keeps data safe, but holds the lock during slow steps that do not even touch shared data (like <code>factor(i)</code> or network I/O). All other threads must wait in line while extra CPU cores sit idle. Shrinking synchronized blocks to wrap only the short moments that touch shared fields brings back concurrency without losing safety.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a bank teller who locks the entire bank lobby while spending 10 minutes verifying a single customer's 500-digit math problem on scratch paper. Nobody else can even ask if their answer is already posted on the bulletin board! Instead, lock the bulletin board for two microseconds to check/update the cache (<code>CachedFactorizer</code>), and do the heavy math at your own desk with the lobby doors wide open.</p>
+          <p>Imagine a bank teller who locks the front door of the bank for 10 minutes while solving one customer's huge math problem on scratch paper. Nobody else can even check if their answer is already pinned on the bulletin board! Instead, lock the bulletin board for just two microseconds to check or update the cached answer (<code>CachedFactorizer</code>), and do the slow math at your own desk with the bank open.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Exclude stateless/long-running work:</strong> Extract request parameters, run <code>factor(i)</code>, and encode the response outside <code>synchronized</code> blocks using stack-local variables.</li>
-            <li><strong>Block 1 (Check-then-act on cache + counters):</strong> Inside <code>synchronized (this)</code>, increment <code>hits</code>, test <code>i.equals(lastNumber)</code>, increment <code>cacheHits</code>, and clone <code>lastFactors</code> if hit.</li>
-            <li><strong>Compute on miss:</strong> If <code>factors == null</code>, release the lock and compute <code>factors = factor(i)</code> concurrently with other requests.</li>
-            <li><strong>Block 2 (Atomic cache update):</strong> Re-acquire <code>synchronized (this)</code> briefly to update both <code>lastNumber = i</code> and <code>lastFactors = factors.clone()</code> together.</li>
+            <li><strong>Keep slow work outside the lock:</strong> Read request inputs, run <code>factor(i)</code>, and write the response outside <code>synchronized</code> blocks using local stack variables.</li>
+            <li><strong>First short lock block (check cache + count hits):</strong> Inside <code>synchronized (this)</code>, add 1 to <code>hits</code>, check <code>i.equals(lastNumber)</code>, add 1 to <code>cacheHits</code>, and clone <code>lastFactors</code> if it matches.</li>
+            <li><strong>Compute on cache miss:</strong> If <code>factors == null</code>, release the lock and run <code>factors = factor(i)</code> while other requests keep running.</li>
+            <li><strong>Second short lock block (save cache):</strong> Grab <code>synchronized (this)</code> again for a moment to update <code>lastNumber = i</code> and <code>lastFactors = factors.clone()</code> together.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -118,33 +118,33 @@ public class CachedFactorizer implements Servlet {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Narrowing lock scope balances simplicity and concurrency, but splitting blocks <em>too</em> finely (e.g., putting <code>++hits</code> in its own separate lock block) wastes lock-acquisition overhead and risks breaking atomicity.</li>
-            <li><strong>When NOT to use:</strong> Do not mix two synchronization mechanisms unnecessarily (e.g., <code>AtomicLong</code> for <code>hits</code> inside a class already synchronizing on <code>this</code>), and never prematurely sacrifice safety for micro-optimizations.</li>
-            <li><strong>How it breaks:</strong> Holding locks during lengthy computations or potentially blocking operations (network or console I/O) causes severe latency spikes, poor CPU utilization, and liveness hazards (deadlock/starvation).</li>
+            <li><strong>Cost / Trade-off:</strong> Short synchronized blocks balance simplicity and speed. However, splitting locks <em>too</em> small (like putting <code>++hits</code> in its own tiny synchronized block) wastes lock work and can break atomic multi-step actions.</li>
+            <li><strong>When NOT to use:</strong> Do not mix two locking styles without reason (like using <code>AtomicLong</code> for <code>hits</code> inside a class that already locks on <code>this</code>). Also never give up safety for tiny speed gains.</li>
+            <li><strong>How it breaks:</strong> Holding a lock during slow math or blocking I/O (network or console calls) causes huge delays, wastes CPU cores, and risks liveness bugs like deadlock or starvation.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain why <code>CachedFactorizer</code> switched <code>hits</code> back from <code>AtomicLong</code> to a <code>synchronized</code>-guarded <code>long</code>, and why it calls <code>lastFactors.clone()</code> inside the synchronized blocks.</p>
+          <p>Close your notes and explain why <code>CachedFactorizer</code> changed <code>hits</code> from an <code>AtomicLong</code> back to a plain <code>long</code> guarded by <code>synchronized</code>. Also explain why it calls <code>lastFactors.clone()</code> inside the lock.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>CachedFactorizer</code> already acquires <code>this</code>'s lock to check and update the cache, so using <code>AtomicLong</code> alongside <code>synchronized</code> would mix two synchronization mechanisms with no safety or performance benefit (and <code>getCacheHitRatio()</code> needs <code>cacheHits</code> and <code>hits</code> read together). Cloning <code>lastFactors</code> prevents callers or other threads from mutating the cached array reference after the lock is released.
+              <code>CachedFactorizer</code> already grabs the lock on <code>this</code> to read and update the cache, so keeping <code>AtomicLong</code> would mix two locking tools for zero benefit (and <code>getCacheHitRatio()</code> needs to read <code>cacheHits</code> and <code>hits</code> together consistently). Calling <code>clone()</code> stops callers or other threads from changing the cached array after the lock is released.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: In <code>CachedFactorizer</code>, two threads simultaneously request factorization for the same uncached 200-digit number. What happens?</summary>
+            <summary>Scenario: In <code>CachedFactorizer</code>, two threads ask for the factors of the exact same uncached 200-digit number at the same time. What happens?</summary>
             <div class="qa-answer">
-              Both miss the cache in the first synchronized block, both compute <code>factor(i)</code> concurrently outside the lock, and then each updates <code>lastNumber</code> and <code>lastFactors</code> atomically in the second block. Correctness and invariants are preserved, though the same number is factored twice (a benign duplicate computation solved by <code>Memorizer</code> in Ch 5).
+              Both threads miss the cache in the first lock block, both compute <code>factor(i)</code> at the same time outside the lock, and then each safely updates <code>lastNumber</code> and <code>lastFactors</code> in the second lock block. All rules stay intact, though the same number gets factored twice (a duplicate work issue fixed later by <code>Memoizer</code> in Ch 5).
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A developer logs every incoming request to a remote network syslog socket inside a <code>synchronized (this)</code> cache lookup block. What hazard does this introduce?</summary>
+            <summary>Scenario: A developer logs every request to a remote network log server while holding a <code>synchronized (this)</code> cache lock. What risk does this create?</summary>
             <div class="qa-answer">
-              Holding a lock during potentially blocking network I/O stalls every other thread needing that lock if the network slows or hangs, creating severe performance degradation and liveness risk.
+              Holding a lock during network I/O that might stall blocks every other thread waiting for that lock whenever the network slows down or hangs. That ruins throughput and creates a serious liveness hazard.
             </div>
           </details>
         </section>

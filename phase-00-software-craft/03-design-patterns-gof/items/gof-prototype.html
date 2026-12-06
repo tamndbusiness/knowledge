@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Specify the kinds of objects to create using a prototypical instance, and create new objects by copying this prototype. Frameworks like a music-score editor cannot hard-code concrete domain classes (<code>WholeNote</code>, <code>Staff</code>), nor should they force dozens of trivial factory subclasses or separate classes for instances that only differ in configuration values (e.g., whole note vs. half note bitmaps and durations).</p>
+          <p><strong>GoF Intent:</strong> Pick the kinds of objects to create using a sample instance, and make new objects by copying that sample. A framework like a music editor cannot hard-code concrete classes like <code>WholeNote</code> or <code>Staff</code>. It also should not force dozens of tiny factory subclasses, or separate classes for objects that only differ by a few values (like whole note vs. half note icons and lengths).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Instead of building a dedicated factory assembly line for every possible rubber stamp design, keep one finished master rubber stamp on your desk for each symbol—a quarter note, a treble clef, a custom circuit block. Whenever you need another one on the page, you press the master stamp onto an ink pad and make an exact copy. Even better: a user can assemble a brand-new composite circuit, register it as a new master stamp at runtime, and duplicate it endlessly without writing a single new class.</p>
+          <p>Instead of building a separate factory line for every stamp design, keep one finished master rubber stamp on your desk for each symbol—a quarter note, a treble clef, or a circuit block. When you need another symbol on the page, press the master stamp onto an ink pad and make a copy. Better yet, a user can group a new circuit at runtime, save it as a new master stamp, and copy it without writing a single new class.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Prototype</code> (<code>Graphic</code>) declares a copying interface (<code>copy()</code> / <code>clone()</code>); <code>ConcretePrototype</code> (<code>Staff</code>, <code>MusicalNote</code>, <code>Door</code>, <code>BombedWall</code>) implements deep or shallow copying; <code>Client</code> (<code>GraphicTool</code> / <code>MazePrototypeFactory</code>) creates new objects by asking a registered prototype to copy itself.</li>
-            <li><strong>Prototype Manager &amp; Initialization:</strong> When the set of prototypes is dynamic, store prototypes in an associative registry (<code>Map&lt;String, Prototype&gt;</code>). Because <code>copy()</code> takes no per-subtype arguments, cloned objects that need relational wiring (like <code>Door</code> needing two rooms) expose an <code>initialize(r1, r2)</code> method called right after cloning.</li>
-            <li><strong>Idiomatic Java &amp; JDK Notes:</strong> GoF warns that cloning is the hardest part—especially <strong>shallow vs. deep copy</strong> and circular references. In Java, avoid <code>Object.clone()</code> / <code>Cloneable</code> (which bypasses constructors, throws checked <code>CloneNotSupportedException</code>, and performs shallow copies by default); prefer a typed <code>Prototype&lt;T&gt;</code> interface backed by copy constructors. JDK examples: <code>Object.clone()</code> / <code>Cloneable</code> (e.g., <code>ArrayList.clone()</code>, <code>Date.clone()</code>), and copy constructors like <code>new ArrayList&lt;&gt;(source)</code>.</li>
+            <li><strong>Participants:</strong> <code>Prototype</code> (<code>Graphic</code>) declares a copy method (<code>copy()</code> / <code>clone()</code>). <code>ConcretePrototype</code> (<code>Staff</code>, <code>MusicalNote</code>, <code>Door</code>, <code>BombedWall</code>) implements the copy logic. <code>Client</code> (<code>GraphicTool</code> / <code>MazePrototypeFactory</code>) creates new objects by asking a saved prototype to copy itself.</li>
+            <li><strong>Prototype Manager &amp; Initialization:</strong> When prototypes change at runtime, store them in a lookup map (<code>Map&lt;String, Prototype&gt;</code>). Since <code>copy()</code> takes no per-class arguments, objects that need wiring (like a <code>Door</code> needing two rooms) add an <code>initialize(r1, r2)</code> method called right after copying.</li>
+            <li><strong>Idiomatic Java &amp; JDK Notes:</strong> GoF warns that copying is the hardest part—especially <strong>shallow vs. deep copy</strong> and loops in object links. A <em>shallow copy</em> copies only the top object and shares its inner lists or objects; a <em>deep copy</em> duplicates the inner objects too so edits stay separate. In Java, avoid <code>Object.clone()</code> / <code>Cloneable</code> (which skips constructors, throws a checked <code>CloneNotSupportedException</code>, and defaults to shallow copies). Prefer a typed <code>Prototype&lt;T&gt;</code> interface backed by copy constructors. JDK examples include <code>Object.clone()</code> / <code>Cloneable</code> (<code>ArrayList.clone()</code>, <code>Date.clone()</code>) and copy constructors like <code>new ArrayList&lt;&gt;(source)</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -106,14 +106,14 @@ public final class MazePrototypeFactory implements MazeFactory {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Lets you add/remove product types at runtime, specify new object kinds by varying state values or composite structures without new classes, eliminate parallel Factory Method hierarchies, and instantiate dynamically loaded classes.</li>
-            <li><strong>Main Liability — Implementing Deep Copy:</strong> Every concrete prototype must implement copying cleanly. Legacy classes you cannot modify, classes holding non-copyable resources (sockets, file handles, threads), or object graphs with circular references make deep copying error-prone.</li>
-            <li><strong>Shallow-Copy Mutation Bug:</strong> If a cloned composite shares mutable child collections with its prototype, mutating the clone silently corrupts the prototype and all future clones!</li>
+            <li><strong>Consequences:</strong> You can add or remove product types at runtime. You can define new kinds by changing field values or grouped parts instead of writing new classes, and you avoid parallel Factory Method trees.</li>
+            <li><strong>Main Liability — Implementing Deep Copy:</strong> Every concrete prototype must copy itself cleanly. Old classes you cannot edit, objects holding sockets or file handles, and circular references make deep copying hard to write.</li>
+            <li><strong>Shallow-Copy Mutation Bug:</strong> If a copied group shares a mutable child list with its master prototype, changing the copy quietly corrupts the prototype and every future copy!</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Design a generic <code>PrototypeRegistry&lt;T extends Copyable&lt;T&gt;&gt;</code> in Java with <code>register(String key, T prototype)</code> and <code>T create(String key)</code> that returns a fresh copy (throwing <code>IllegalArgumentException</code> if missing), and show why covariant return types eliminate casts.</p>
+          <p>Write a generic <code>PrototypeRegistry&lt;T extends Copyable&lt;T&gt;&gt;</code> in Java with <code>register(String key, T prototype)</code> and <code>T create(String key)</code>. Have <code>create</code> return a fresh copy (throwing <code>IllegalArgumentException</code> if missing), and explain why a covariant return type (returning the exact subtype instead of a broad parent) removes type casts.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -132,22 +132,22 @@ public final class PrototypeRegistry&lt;T extends Copyable&lt;T&gt;&gt; {
     return proto.copy();
   }
 }</code></pre>
-              Covariant/generic return types (<code>BombedWall copy()</code> or <code>T copy()</code>) guarantee clients never downcast the clone.
+              Covariant and generic return types (<code>BombedWall copy()</code> or <code>T copy()</code>) return the exact type, so callers never have to cast the copy.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A circuit editor lets users group resistors and capacitors (a Composite) into a reusable custom subcircuit and stamp copies onto the canvas. What breaks if <code>Subcircuit.copy()</code> performs a shallow copy of its child list?</summary>
+            <summary>Scenario: A circuit app lets users group resistors and capacitors (a Composite) into a reusable subcircuit and stamp copies on screen. What breaks if <code>Subcircuit.copy()</code> only makes a shallow copy of its child list?</summary>
             <div class="qa-answer">
-              The clone shares the exact same child list and child component instances as the prototype. Moving, rewiring, or editing a resistor inside one stamped subcircuit will mutate the master prototype and every other copy on the canvas. Composite prototypes require a <strong>deep copy</strong> of the subtree.
+              The copy shares the exact same child list and child parts as the master prototype. Moving or editing a resistor in one stamped copy changes the master prototype and every other copy on screen. Composite prototypes need a <strong>deep copy</strong> of the whole subtree.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Different prototype classes need completely different initialization arguments (<code>Door</code> needs two <code>Room</code>s; <code>Room</code> needs a room number; <code>Wall</code> needs nothing). Why shouldn't you put parameters on <code>copy(...)</code> itself?</summary>
+            <summary>Scenario: Different prototypes need very different setup values (<code>Door</code> needs two <code>Room</code>s; <code>Room</code> needs a room number; <code>Wall</code> needs nothing). Why should you keep parameters off <code>copy(...)</code> itself?</summary>
             <div class="qa-answer">
-              Passing initialization parameters in <code>copy(...)</code> destroys the uniform <code>Prototype</code> interface across dissimilar classes. GoF recommends keeping <code>copy()</code> parameterless and exposing a class-specific <code>initialize(...)</code> (or setter) invoked immediately after cloning.
+              Adding class-specific parameters to <code>copy(...)</code> breaks the shared <code>Prototype</code> interface across different classes. GoF suggests keeping <code>copy()</code> with zero arguments and calling a class-specific <code>initialize(...)</code> method right after copying.
             </div>
           </details>
         </section>

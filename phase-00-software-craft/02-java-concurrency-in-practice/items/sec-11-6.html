@@ -44,18 +44,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When request-processing threads perform blocking I/O or contend on a shared stream lock inline (such as writing log messages via <code>println</code>), every block forces the OS to deschedule the thread, switch another in, and queue the woken thread behind others later—inflating both service time and lock contention. Offloading blocking I/O to a dedicated consumer thread turns request handling into a straight-line, non-blocking path.</p>
+          <p>When request threads run slow I/O or wait on a shared stream lock (like writing logs with <code>println</code>), every wait forces the OS to pause the thread, switch to another, and reschedule it later. That wastes CPU time on both thread switches and lock traffic. Moving slow I/O to one dedicated background thread lets request threads run straight through without blocking.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Compare fighting a fire with "100 people each running back and forth with buckets" versus a <strong>bucket brigade</strong>. If every worker runs from the well to the fire, everyone jams up at the faucet and at the flames (contending on the output stream lock) and wastes energy switching modes. In a bucket brigade (like <code>LogWriter</code>), request threads hand the message onto a lightweight queue and stay on their primary job, while one dedicated logger thread pours smoothly to disk without competing with anyone for the stream.</p>
+          <p>Compare fighting a fire with 100 people running back and forth with buckets versus a <strong>bucket brigade</strong>. When everyone runs from the well to the fire, people jam up at the faucet and at the flames (fighting over the log-stream lock) and lose time switching modes. In a bucket brigade (like <code>LogWriter</code>), request threads drop a message onto a quick queue and keep working, while one logger thread writes smoothly to disk alone.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Inline logging bottleneck:</strong> Calling <code>println</code> inside request threads combines I/O blocking (OS descheduling + re-queue delay) with contention for the shared output-stream lock—and if a thread blocks on I/O while holding any application lock, contention worsens further.</li>
-            <li><strong>Dedicated background logger (<code>LogWriter</code>):</strong> Request threads simply enqueue the log message onto a <code>BlockingQueue</code> (lightweight, usually uncontended as long as the queue isn't full) and return immediately.</li>
-            <li><strong>Single-writer I/O:</strong> Moving all I/O to one background thread eliminates contention for the output stream lock entirely, keeps request threads running uninterrupted through their quanta, and reduces total context switches across the system.</li>
+            <li><strong>Why inline logging hurts:</strong> Calling <code>println</code> inside a request thread mixes slow disk I/O (which pauses the thread in the OS) with fighting over the shared stream lock. Worse, if a thread blocks on I/O while holding another lock, every caller waiting on that lock piles up too.</li>
+            <li><strong>Dedicated background logger (<code>LogWriter</code>):</strong> Request threads simply put the log text onto a <code>BlockingQueue</code>. As long as the queue is not full, that hand-off is fast and rarely blocked.</li>
+            <li><strong>One-writer I/O:</strong> Letting one background thread handle all writes removes contention on the output stream lock completely. Request threads finish their CPU time slices cleanly, cutting total context switches across the whole app.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -80,33 +80,33 @@ public void handleRequest(Request req) throws InterruptedException {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Asynchronous logging introduces four design obligations (Ch 7, <code>LogService</code>): (1) interruption handling if <code>put()</code> blocks, (2) service guarantees (flushing queued messages before shutdown), (3) saturation policy when producers outpace the logger, and (4) clean lifecycle/shutdown signaling.</li>
-            <li><strong>When NOT to use:</strong> If durability requires that a log record be safely flushed to disk <em>before</em> returning a response to the client (audit/WAL semantics), asynchronous queuing violates that guarantee.</li>
-            <li><strong>How it breaks:</strong> If an unbounded queue is used and producers outrun disk I/O, memory exhausts; if a bounded queue fills up, producers block on the queue anyway—so you still need an intentional capacity and saturation strategy.</li>
+            <li><strong>Cost / Trade-off:</strong> Async logging adds four jobs you must handle (Ch 7, <code>LogService</code>): (1) handling interrupts if <code>put()</code> blocks, (2) flushing queued logs before shutdown, (3) picking a policy when the queue fills up, and (4) clean shutdown signals.</li>
+            <li><strong>When NOT to use:</strong> If a record must be saved safely to disk <em>before</em> you reply to the user (like audit logs or write-ahead logs), queuing it in memory breaks that guarantee.</li>
+            <li><strong>How it breaks:</strong> An unbounded queue runs out of memory if requests arrive faster than disk writes. A bounded queue blocks callers once it fills up—so you still need a clear size limit and overflow plan.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does moving logging I/O from 20 request threads to 1 dedicated logger thread improve <em>overall</em> system throughput rather than merely hiding the latency from the caller?</p>
+          <p>Why does moving log writes from 20 request threads to 1 logger thread boost <em>overall</em> server throughput, not just hide the wait from the caller?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> Because having a single thread write to the output stream eliminates contention for the output-stream lock and stops request threads from blocking on I/O mid-request—substantially reducing OS context switches, cache-miss storms, and scheduling overhead so more CPU cycles go to useful work.</p>
+              <p><strong>Check:</strong> Letting one thread own the output stream removes lock fighting completely and stops request threads from pausing on I/O mid-request. That sharply cuts OS context switches, cold-cache misses, and scheduler overhead, freeing CPU cycles for real work.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A thread holds lock <code>L</code> while logging a debug line synchronously to disk. Why does JCIP 11.6 cite Section 11.4.1 ("get in, get out") here?</summary>
+            <summary>Scenario: A thread holds lock <code>L</code> while writing a debug log line directly to disk. Why does JCIP 11.6 point back to Section 11.4.1 ("get in, get out") here?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Blocking on I/O while holding a lock stretches the lock's hold duration enormously, turning a fast uncontended lock into a contended hotspot and triggering extra context switches across every waiting thread.
+              <strong>Answer:</strong> Waiting on slow disk I/O while holding a lock stretches hold time hugely. It turns a quick uncontested lock into a busy bottleneck and triggers extra context switches for every waiting thread.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Name the four lifecycle/design complications JCIP Footnote 16 warns you must solve when moving logging to a background thread.</summary>
+            <summary>Scenario: Name the four design tasks JCIP Footnote 16 warns you must solve when moving logging to a background thread.</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> (1) Interruption handling during queue/log operations, (2) service guarantees (ensuring queued messages are drained before shutdown), (3) saturation policy when producers outpace the logger, and (4) service lifecycle/state propagation so producers know when the logger is shutting down.
+              <strong>Answer:</strong> (1) Handling thread interrupts during logging or queue calls, (2) service guarantees (draining queued logs before shutdown), (3) a saturation policy when senders outrun the logger, and (4) shutdown lifecycle signals so callers know the logger is stopping.
             </div>
           </details>
         </section>

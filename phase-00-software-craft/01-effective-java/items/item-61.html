@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Primitives hold only values, whereas boxed primitives (<code>Integer</code>, <code>Long</code>, <code>Boolean</code>) have object identity distinct from value, allow <code>null</code>, and allocate heap objects—causing broken <code>==</code> comparisons, surprise <code>NullPointerException</code>s on auto-unboxing, and severe slowdowns.</p>
+          <p>Primitives (like <code>int</code>) hold only a value. Boxed primitives (like <code>Integer</code>, <code>Long</code>, and <code>Boolean</code>) are full objects. They have object identity separate from their value, can be <code>null</code>, and create extra objects in memory. This causes broken <code>==</code> checks, surprise <code>NullPointerException</code>s, and slow loops.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A primitive <code>int</code> is a plain $20 bill: two $20 bills always equal each other. A boxed <code>Integer</code> is a locked briefcase containing either a bill or nothing at all (<code>null</code>). Asking if two briefcases are <code>==</code> asks whether they are the <em>exact same briefcase</em> in memory, not whether they hold the same $20—and opening an empty briefcase (auto-unboxing <code>null</code>) explodes with a <code>NullPointerException</code>.</p>
+          <p>A primitive <code>int</code> is a plain $20 bill: any two $20 bills have the same value. A boxed <code>Integer</code> is a locked briefcase that holds a bill—or nothing at all (<code>null</code>). Checking <code>==</code> on two briefcases asks if they are the <em>exact same briefcase</em> in memory, not if both hold $20. And trying to open an empty briefcase (auto-unboxing <code>null</code>) crashes with a <code>NullPointerException</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Default to primitive types (<code>int</code>, <code>long</code>, <code>double</code>, <code>boolean</code>) everywhere unless a language constraint forces boxing.</li>
-            <li>Never compare two boxed primitives with <code>==</code>; unbox into local primitive variables first or use <code>Comparator.naturalOrder()</code> / <code>Integer.compare</code>.</li>
-            <li>Watch for mixed primitive/boxed expressions (like <code>i == 42</code> where <code>i</code> is <code>Integer</code>): the boxed operand auto-unboxes and throws <code>NullPointerException</code> if <code>null</code>.</li>
-            <li>Use boxed primitives only where required: elements/keys/values in collections, type parameters (e.g., <code>ThreadLocal&lt;Integer&gt;</code>), and reflective method invocations.</li>
+            <li>Use primitive types (<code>int</code>, <code>long</code>, <code>double</code>, <code>boolean</code>) by default unless Java forces you to use a boxed type.</li>
+            <li>Never compare two boxed primitives with <code>==</code>. Unbox them into primitive variables first, or use <code>Comparator.naturalOrder()</code> or <code>Integer.compare</code>.</li>
+            <li>Watch out when you mix a primitive and a boxed value (like <code>i == 42</code> when <code>i</code> is <code>Integer</code>). Java auto-unboxes <code>i</code> and throws <code>NullPointerException</code> if <code>i</code> is <code>null</code>.</li>
+            <li>Use boxed primitives only where Java requires objects: inside collections, as generic type parameters (like <code>ThreadLocal&lt;Integer&gt;</code>), and in reflection calls.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -87,33 +87,33 @@ for (long i = 0; i &lt; Integer.MAX_VALUE; i++) sum += i;</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Primitives are faster and take far less memory; boxed primitives require heap headers and pointer indirection, though generics and collections require them.</li>
-            <li><strong>When NOT to use:</strong> Primitives cannot be used as collection elements, generic type arguments (<code>ThreadLocal&lt;int&gt;</code> is illegal), or reflective arguments/returns—boxed primitives are mandatory there.</li>
-            <li><strong>How it breaks:</strong> In <code>(i &lt; j) ? -1 : (i == j ? 0 : 1)</code>, <code>i &lt; j</code> unboxes both operands, whereas <code>i == j</code> compares object identities and returns <code>false</code> for <code>new Integer(42)</code> vs. <code>new Integer(42)</code> (and <code>Integer</code> caching for <code>-128..127</code> hides this bug in small tests!). Meanwhile, an uninitialized <code>static Integer i; if (i == 42)</code> throws <code>NullPointerException</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Primitives are much faster and use far less memory. Boxed types take extra object memory and pointer lookups, though collections and generics need them.</li>
+            <li><strong>When NOT to use:</strong> You cannot put primitives directly into collections, generic type arguments (<code>ThreadLocal&lt;int&gt;</code> does not compile), or reflection calls. Use boxed primitives in those places.</li>
+            <li><strong>How it breaks:</strong> In <code>(i &lt; j) ? -1 : (i == j ? 0 : 1)</code>, <code>i &lt; j</code> unboxes both numbers, but <code>i == j</code> compares object identities and returns <code>false</code> for two distinct <code>Integer(42)</code> objects. Worse, small tests miss this because Java caches <code>Integer</code> values from <code>-128</code> to <code>127</code>. Also, an uninitialized <code>static Integer i; if (i == 42)</code> throws <code>NullPointerException</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>Unbelievable</code> below throw a <code>NullPointerException</code> instead of evaluating to <code>false</code>? <code>static Integer i; public static void main(String[] args) { if (i == 42) System.out.println("Unbelievable"); }</code></p>
+          <p>Why does <code>Unbelievable</code> below throw a <code>NullPointerException</code> instead of printing nothing? <code>static Integer i; public static void main(String[] args) { if (i == 42) System.out.println("Unbelievable"); }</code></p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>Because <code>i</code> is a reference field whose default value is <code>null</code>, and mixing a boxed <code>Integer</code> with primitive <code>42</code> in <code>i == 42</code> triggers auto-unboxing of <code>i</code>, throwing <code>NullPointerException</code>.</p>
+              <p>Because <code>i</code> is an object field, its default value is <code>null</code>. Comparing a boxed <code>Integer</code> with a primitive <code>42</code> in <code>i == 42</code> forces Java to auto-unbox <code>i</code>, which throws <code>NullPointerException</code>.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>A unit test sorts a million random <code>Integer</code>s using <code>(i, j) -&gt; (i &lt; j) ? -1 : (i == j ? 0 : 1)</code> and passes, yet fails in production. Why did small tests hide the bug?</summary>
+            <summary>Scenario: A unit test sorts a million random <code>Integer</code>s using <code>(i, j) -&gt; (i &lt; j) ? -1 : (i == j ? 0 : 1)</code> and passes, yet fails in production. Why did small tests hide the bug?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Values from <code>Integer.valueOf</code> in <code>[-128, 127]</code> are cached as identical instances, and <code>Collections.sort</code> only needs consistent ordering—when two distinct <code>Integer(42)</code> objects are compared directly, <code>i == j</code> performs reference comparison and returns <code>1</code> instead of <code>0</code>.
+              <strong>Answer:</strong> <code>Integer.valueOf</code> caches and reuses the same objects for numbers in <code>[-128, 127]</code>. When two separate <code>Integer(42)</code> objects (or larger numbers) are compared directly, <code>i == j</code> checks object identity and returns <code>1</code> instead of <code>0</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>What are the only three legitimate situations in Java where you must use boxed primitives instead of primitives?</summary>
+            <summary>Scenario: What are the only three places in Java where you must use boxed primitives instead of primitives?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> (1) As elements, keys, and values in collections; (2) as type parameters in parameterized types and methods (e.g., <code>ThreadLocal&lt;Integer&gt;</code>); and (3) when making reflective method invocations.
+              <strong>Answer:</strong> (1) As items, keys, and values in collections; (2) as generic type arguments (such as <code>ThreadLocal&lt;Integer&gt;</code>); and (3) when calling methods using reflection.
             </div>
           </details>
         </section>

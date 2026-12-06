@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Without disciplined Javadoc comments specifying preconditions, postconditions, side effects, and thread safety, callers must read implementation source code—which leaks internal details, breaks encapsulation, and causes subtle misuse bugs.</p>
+          <p>Without clear Javadoc comments listing rules, inputs, outputs, side effects, and thread safety, callers have to read your source code. That leaks private details and causes misuse bugs.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of Javadoc as the printed specification plate bolted onto an electrical appliance. A buyer needs to know the exact input voltage (preconditions / <code>@param</code> / <code>@throws</code>), what output it produces (postconditions / <code>@return</code>), and whether it emits heat or runs a fan in the background (side effects)—not the factory schematic of how the circuit board was soldered. And just like warning labels, the first line (summary description) must be unique and crisp so users scanning a catalog do not confuse two overloaded buttons.</p>
+          <p>Think of Javadoc as the label printed on the outside of an appliance. A buyer needs to know the input voltage (rules / <code>@param</code> / <code>@throws</code>), what output it makes (<code>@return</code>), and any side effects like heat or noise—not the factory wiring diagram. Keep the first summary sentence short and distinct so readers scanning a list do not mix up overloaded methods.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Precede every exported class, interface, constructor, method, and field (and never rely on an undocumented public default constructor) with a doc comment describing <em>what</em> it does, not <em>how</em>.</li>
-            <li>Include <code>@param</code> for every parameter (and type parameter <code>&lt;K&gt;</code>), <code>@return</code> for non-void methods, and <code>@throws</code> for every checked and unchecked exception ("if ..."), without trailing periods on tag phrases.</li>
-            <li>Use <code>{@code ...}</code> (or <code>&lt;pre&gt;{@code ...}&lt;/pre&gt;</code>) for code fragments, <code>{@literal ...}</code> for prose containing <code>&lt;</code>, <code>&gt;</code>, <code>&amp;</code>, or abbreviations with periods like <code>{@literal M.S.}</code> in the summary sentence, <code>@implSpec</code> for subclass self-use contracts, and Java 9's <code>{@index term}</code> for search terms.</li>
-            <li>Document thread-safety and serialized form; write package/module docs in <code>package-info.java</code> / <code>module-info.java</code>; verify output by inspecting the generated HTML (with <code>-Xdoclint</code> enabled).</li>
+            <li>Put a doc comment before every public or protected class, interface, constructor, method, and field (and never leave a public default constructor undocumented). Explain <em>what</em> it does, not <em>how</em> it works.</li>
+            <li>Add <code>@param</code> for every parameter (and type parameter like <code>&lt;K&gt;</code>), <code>@return</code> for non-void methods, and <code>@throws</code> for every checked and unchecked exception ("if ..."), with no period at the end of tag phrases.</li>
+            <li>Use <code>{@code ...}</code> (or <code>&lt;pre&gt;{@code ...}&lt;/pre&gt;</code>) for code snippets. Use <code>{@literal ...}</code> for text with <code>&lt;</code>, <code>&gt;</code>, <code>&amp;</code>, or abbreviations with periods like <code>{@literal M.S.}</code> in the first sentence. Use <code>@implSpec</code> for subclass rules and Java 9's <code>{@index term}</code> for search terms.</li>
+            <li>Document thread safety and serialization format. Put package and module docs in <code>package-info.java</code> and <code>module-info.java</code>, and check the built HTML with <code>-Xdoclint</code> turned on.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -88,14 +88,14 @@ E get(int index);</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Writing thorough contracts takes discipline upfront, and <code>@implSpec</code> requires passing <code>-tag "implSpec:a:Implementation Requirements:"</code> to Javadoc in Java 9 so the tag is not ignored.</li>
-            <li><strong>When NOT to use:</strong> Unexported internal helpers still benefit from concise doc comments for maintainability, but do not require exhaustive public-API ceremony; avoid documenting internal "how" details unless designing specifically for inheritance (<code>@implSpec</code>).</li>
-            <li><strong>How it breaks:</strong> Raw <code>&lt;</code> or <code>&amp;</code> breaks generated HTML; an abbreviation like <code>M.S. </code> (period followed by whitespace) prematurely cuts off Javadoc's first-sentence summary description; giving two overloaded methods identical first sentences confuses the class summary table.</li>
+            <li><strong>Cost / Trade-off:</strong> Writing clear contracts takes time upfront. Also, <code>@implSpec</code> needs <code>-tag "implSpec:a:Implementation Requirements:"</code> passed to Javadoc in Java 9 so the tag is not skipped.</li>
+            <li><strong>When NOT to use:</strong> Private helper methods still benefit from short comments for teammates, but do not need full public-API Javadoc. Avoid explaining internal implementation steps unless a class is designed for subclassing (<code>@implSpec</code>).</li>
+            <li><strong>How it breaks:</strong> Unescaped <code>&lt;</code> or <code>&amp;</code> breaks the generated HTML page. An abbreviation like <code>M.S. </code> (a period followed by a space) cuts off Javadoc's first-sentence summary too early. Giving two overloaded methods the same first sentence also makes the summary table confusing.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a compliant Javadoc block for <code>public boolean isEmpty()</code> on a class designed for inheritance that self-uses <code>this.size()</code>, plus a safe summary sentence containing "B.S., M.S. or Ph.D." and an inequality <code>|r| &lt; 1</code>.</p>
+          <p>Write a proper Javadoc block for <code>public boolean isEmpty()</code> on a class meant for subclassing that calls <code>this.size()</code>, plus a safe summary sentence with "B.S., M.S. or Ph.D." and <code>|r| &lt; 1</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -119,15 +119,15 @@ public boolean isEmpty() { ... }
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Why does Javadoc truncate the summary of <code>/** Represents a degree, e.g. M.S. or Ph.D. */</code> right after <code>M.S.</code>, and how do you fix it?</summary>
+            <summary>Why does Javadoc cut off the summary of <code>/** Represents a degree, e.g. M.S. or Ph.D. */</code> right after <code>M.S.</code>, and how do you fix it?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Javadoc ends the summary description at the first period followed by a space, tab, or line terminator. Wrap it as <code>{@literal M.S.}</code> so the period is not followed by whitespace in the raw comment text.
+              Javadoc stops the summary sentence at the first period followed by a space, tab, or newline. Wrap it as <code>{@literal M.S.}</code> so no space follows the period in the raw comment.
             </div>
           </details>
           <details class="qa">
-            <summary>How do annotation type doc comments differ grammatically from method doc comments, and what must be documented on an enum?</summary>
+            <summary>How do annotation type doc comments differ in grammar from method doc comments, and what must an enum document?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Method summaries use third-person declarative verb phrases ("Returns the element..."); annotation type summaries use a verb phrase stating what it means when an element carries the annotation ("Indicates that the annotated method is..."), while annotation members use noun phrases. Enum types must document every enum constant in addition to the type and public methods.
+              Method summaries use third-person verb phrases ("Returns the element..."). Annotation type summaries explain what it means when an element has that annotation ("Indicates that the annotated method is..."), while annotation members use noun phrases. Enum types must document every enum constant as well as the type and public methods.
             </div>
           </details>
         </section>

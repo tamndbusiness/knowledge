@@ -47,23 +47,23 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>A WYSIWYG document mixes primitive elements (characters, polygons, images) with nested physical substructures (lines/rows, columns, tables, pages) and lets users embed text inside graphics and vice versa. If Lexi treats text differently from graphics, or single elements differently from containers, every rendering, layout, and hit-testing loop turns into tangled special-case branches. Lexi needs <strong>recursive composition</strong> behind one uniform abstraction so layout and drawing code don't care whether an element is a single letter or an entire embedded diagram.</p>
+          <p>A visual editor (WYSIWYG) mixes simple parts (letters, shapes, images) with nested containers (rows, columns, tables, pages). Users can even place text inside a drawing, or a drawing inside text. If Lexi handles text differently from shapes, or single items differently from groups, every draw and click check turns into messy <code>if/else</code> code. Lexi needs <strong>recursive composition</strong> (nesting parts inside parts) behind one common type so layout code does not care if an item is one letter or a whole diagram.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of an organizational chart or shipping boxes: whether you ask an individual item or a packed crate containing smaller crates "how big are you?" and "draw yourself here," you ask the exact same question. In Lexi, every element—from a single <code>Character</code> up to a <code>Row</code>, <code>Column</code>, or <code>Page</code>—implements the <code>Glyph</code> contract. A <code>Row</code> doesn't need to know if its 10th child is a letter <code>'a'</code> or a nested 50-shape diagram: it just asks that child for its <code>bounds</code> and tells it to <code>draw(window)</code>.</p>
+          <p>Think of shipping boxes inside bigger shipping crates. Whether you ask one small item or a large crate holding 50 boxes "how big are you?" and "draw yourself here," you ask the exact same question. In Lexi, every visible object—from one <code>Character</code> up to a <code>Row</code>, <code>Column</code>, or <code>Page</code>—is a <strong><code>Glyph</code></strong> (a shared base type for anything drawn on screen). A <code>Row</code> does not care if its 10th child is the letter <code>'a'</code> or a nested diagram: it just asks that child for its <code>bounds()</code> and calls <code>draw(window)</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Define <code>Glyph</code> Abstract Class:</strong> Every document object inherits from <code>Glyph</code>, which unifies three responsibilities: (1) <em>appearance</em> (<code>draw(Window)</code>), (2) <em>space &amp; hit detection</em> (<code>bounds(Rect)</code>, <code>intersects(Point)</code>), and (3) <em>tree structure</em> (<code>insert(Glyph, int)</code>, <code>remove(Glyph)</code>, <code>child(int)</code>, <code>parent()</code>).</li>
-            <li><strong>Leaf vs. Composite Subclasses:</strong> Leaf subclasses like <code>Character</code>, <code>Rectangle</code>, and <code>Polygon</code> implement drawing and bounds directly (for example, <code>Rectangle.draw(w)</code> calls <code>w.drawRect(x0, y0, x1, y1)</code>). Structural subclasses like <code>Row</code> and <code>Column</code> maintain a collection of child <code>Glyph</code>s, compute combined bounding boxes, and delegate <code>draw(w)</code> across children using <code>child(...)</code> rather than raw collection internals.</li>
-            <li><strong>Uniform Client Code:</strong> Formatting, hit-testing, and rendering operate strictly on <code>Glyph</code> references—applying the <strong>Composite</strong> pattern.</li>
+            <li><strong>Define the <code>Glyph</code> Abstract Class:</strong> Every document item extends <code>Glyph</code>, which covers three jobs: (1) <em>drawing</em> (<code>draw(Window)</code>), (2) <em>size &amp; mouse hits</em> (<code>bounds(Rect)</code>, <code>intersects(Point)</code>), and (3) <em>tree links</em> (<code>insert(Glyph, int)</code>, <code>remove(Glyph)</code>, <code>child(int)</code>, <code>parent()</code>).</li>
+            <li><strong>Leaf vs. Container Subclasses:</strong> Simple leaf classes like <code>Character</code>, <code>Rectangle</code>, and <code>Polygon</code> draw themselves directly (for example, <code>Rectangle.draw(w)</code> calls <code>w.drawRect(x0, y0, x1, y1)</code>). Container classes like <code>Row</code> and <code>Column</code> hold child <code>Glyph</code>s, find their combined box size, and call <code>draw(w)</code> on each child using <code>child(...)</code> instead of touching the raw list directly.</li>
+            <li><strong>One Uniform Type for Callers:</strong> Layout, hit checks, and drawing code work strictly with <code>Glyph</code> references. That is the <strong>Composite</strong> pattern.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Separate hierarchies and type checks duplicate layout &amp; rendering
+              <pre><code>// Separate types and instanceof checks copy-paste layout &amp; drawing
 public class LineLayout {
   private final List&lt;Object&gt; items = new ArrayList&lt;&gt;();
   public void drawAll(Window w) {
@@ -77,7 +77,7 @@ public class LineLayout {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Composite pattern: unified Glyph abstraction for leaves &amp; containers
+              <pre><code>// Composite pattern: one Glyph type for leaves and containers
 public abstract class Glyph {
   private Glyph parent;
   public abstract void draw(Window w);
@@ -93,7 +93,7 @@ public class Row extends Glyph {
   private final List&lt;Glyph&gt; children = new ArrayList&lt;&gt;();
   @Override public void draw(Window w) {
     for (int i = 0; i &lt; children.size(); i++) {
-      child(i).draw(w); // uses child() abstraction, not raw storage
+      child(i).draw(w); // calls child() method, not raw list storage
     }
   }
   @Override public void insert(Glyph g, int index) {
@@ -110,34 +110,34 @@ public class Row extends Glyph {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Safety vs. Transparency Trade-off:</strong> Putting <code>insert</code>/<code>remove</code>/<code>child</code> on <code>Glyph</code> lets clients treat leaves and composites identically (transparency), but requires leaf glyphs to reject child operations at runtime (<code>UnsupportedOperationException</code>) instead of failing at compile time.</li>
-            <li><strong>Memory Cost of Per-Character Objects:</strong> Creating one <code>Character</code> object per letter in a huge document can be expensive; GoF notes (footnote 3, citing Calder) that strict hierarchies can be relaxed into a shared DAG using the <strong>Flyweight</strong> pattern if memory becomes a bottleneck.</li>
-            <li><strong>Child Indexing Trap:</strong> Using an <code>int</code> index in <code>insert(Glyph, int)</code> and <code>child(int)</code> biases the interface toward arrays and performs poorly on linked lists—which Section 2.8 later fixes by replacing index-based access with <strong>Iterator</strong>.</li>
+            <li><strong>Safety vs. Uniformity Trade-off:</strong> Putting <code>insert</code>, <code>remove</code>, and <code>child</code> on <code>Glyph</code> lets callers treat leaves and containers the same way. However, leaf glyphs must reject child calls at run-time (<code>UnsupportedOperationException</code>) instead of catching mistakes at compile time.</li>
+            <li><strong>Memory Cost of Many Letters:</strong> Making a separate <code>Character</code> object for every letter in a huge book uses a lot of RAM. GoF notes (footnote 3, citing Calder) that you can share repeated glyphs in a graph (a DAG) using the <strong>Flyweight</strong> pattern if memory runs low.</li>
+            <li><strong>Index Trap:</strong> Using an <code>int</code> index in <code>insert(Glyph, int)</code> and <code>child(int)</code> favors arrays and gets slow on linked lists. Section 2.8 later fixes this by switching to <strong>Iterator</strong>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>List the <strong>three core responsibilities</strong> of GoF's <code>Glyph</code> interface, and explain why <code>Row.draw(Window)</code> calls <code>child(...)</code> instead of accessing its internal list field directly.</p>
+          <p>List the <strong>three main jobs</strong> of GoF's <code>Glyph</code> class. Why does <code>Row.draw(Window)</code> call <code>child(...)</code> instead of reading its internal list directly?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Three responsibilities:</strong> (1) Appearance (<code>draw</code>), (2) Space &amp; hit detection (<code>bounds</code>, <code>intersects</code>), and (3) Structure / child-parent management (<code>insert</code>, <code>remove</code>, <code>child</code>, <code>parent</code>).<br>
-              Calling <code>child(...)</code> insulates <code>draw</code> and other operations from the internal child storage structure—if you switch <code>Row</code> from an array to a linked list, <code>draw</code> doesn't have to change.
+              <strong>Three jobs:</strong> (1) Appearance (<code>draw</code>), (2) Space &amp; hit checks (<code>bounds</code>, <code>intersects</code>), and (3) Tree structure (<code>insert</code>, <code>remove</code>, <code>child</code>, <code>parent</code>).<br>
+              Calling <code>child(...)</code> hides how children are stored inside <code>Row</code>. If you later switch <code>Row</code> from an array to a linked list, <code>draw</code> still works with zero edits.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A reviewer points out that Lexi's strict <code>Glyph</code> tree prevents sharing identical character objects like <code>'e'</code> across 100 pages, ballooning RAM. Which GoF pattern solves this while keeping the Composite structure?</summary>
+            <summary>Scenario: A reviewer sees that Lexi's strict <code>Glyph</code> tree cannot share identical <code>'e'</code> objects across 100 pages, wasting RAM. Which GoF pattern fixes this while keeping the Composite tree?</summary>
             <div class="qa-answer">
-              <strong>Flyweight</strong>: share intrinsic glyph state (e.g., font/character code) across contexts so the structure becomes a directed acyclic graph (DAG) instead of allocating duplicate leaf instances, while passing extrinsic position/parent context during traversal or drawing.
+              <strong>Flyweight</strong>. You share the core glyph data (font and character code) across pages so the tree becomes a shared graph (DAG), while passing position or parent context from outside when drawing.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In Lexi, an opposing constraint conflicts with treating all glyphs uniformly during layout. What is that opposing constraint, and why doesn't GoF solve it by abandoning <code>Glyph</code>?</summary>
+            <summary>Scenario: In Lexi, one requirement clashes with treating every glyph the same during layout. What is that requirement, and why does GoF keep <code>Glyph</code> uniform anyway?</summary>
             <div class="qa-answer">
-              Textual analysis (spell-checking and hyphenation): it makes no sense to spell-check a <code>Polygon</code>, so analysis needs to distinguish glyph types. Rather than breaking uniform layout in <code>Glyph</code>, GoF preserves uniform composition and later solves type-specific analysis cleanly with <strong>Iterator</strong> + <strong>Visitor</strong>.
+              Text checks like spell-checking and hyphenation: you cannot spell-check a <code>Polygon</code>, so analysis must tell glyph types apart. Instead of breaking uniform layout on <code>Glyph</code>, GoF keeps <code>Glyph</code> uniform and handles type-specific analysis later with <strong>Iterator</strong> + <strong>Visitor</strong>.
             </div>
           </details>
         </section>

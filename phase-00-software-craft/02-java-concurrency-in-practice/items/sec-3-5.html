@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Storing a newly constructed object into a shared non-volatile field (<code>public Holder holder = new Holder(42);</code>) is <strong>unsafe publication</strong>: another thread can observe the up-to-date <code>holder</code> reference while simultaneously observing <em>stale default values</em> (<code>0</code>) for <code>holder.n</code>—even causing <code>if (n != n)</code> in <code>Holder.assertSanity()</code> to evaluate to <code>true</code> and throw <code>AssertionError</code>! Safe publication ensures both the object reference and its as-published state become visible together.</p>
+          <p>Saving a brand-new object into a plain shared field (<code>public Holder holder = new Holder(42);</code>) is <strong>unsafe publication</strong>. Another thread can see the fresh <code>holder</code> reference while still seeing old default values (<code>0</code>) inside <code>holder.n</code>. That can even make <code>if (n != n)</code> inside <code>Holder.assertSanity()</code> evaluate to <code>true</code> and throw <code>AssertionError</code>! <strong>Safe publication</strong> guarantees that both the object reference and the object's starting fields become visible together.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of publishing an object like mailing a newly furnished house key. Without safe publication, the postal service can deliver the key to Thread B before the furniture inside (<code>this.n = 42</code>) finishes moving in—Thread B walks in, sees <code>n == 0</code> on the first glance and <code>n == 42</code> a nanosecond later, so <code>n != n</code> triggers! Either make the furniture bolted down at birth (true <strong>immutability</strong> with <code>final</code> fields = JMM initialization safety), or hand the key across one of Java's four synchronized courier channels.</p>
+          <p>Sharing a new object is like mailing the key to a newly furnished house. Without safe publication, the mail carrier can hand Thread B the key before the movers finish carrying the furniture (<code>this.n = 42</code>) inside. Thread B opens the door, sees <code>n == 0</code> at first glance and <code>n == 42</code> a blink later, so <code>n != n</code> fails! To prevent this, either bolt down all furniture at creation time (true <strong>immutability</strong> using <code>final</code> fields) or send the key through one of Java's four safe delivery channels.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Initialization safety (Immutable objects):</strong> Properly constructed objects with all <code>final</code> fields and unmodified state can be safely accessed by any thread <em>even if published unsafely</em> without synchronization.</li>
-            <li><strong>Four Safe Publication Idioms (for non-immutable objects):</strong> (1) Initialize in a <code>static</code> initializer (<code>public static Holder holder = new Holder(42);</code>—JVM class-init synchronization); (2) store the reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) store it in a <code>final</code> field of a properly constructed object; or (4) store it in a field properly guarded by a lock (including inserting into <code>ConcurrentMap</code>, <code>synchronizedMap</code>, <code>BlockingQueue</code>, <code>CopyOnWriteArrayList</code>, <code>Future</code>, or <code>Exchanger</code>).</li>
-            <li><strong>Publication requirements by mutability:</strong> <em>Immutable</em> &rarr; any publication mechanism; <em>Effectively immutable</em> (not modified after publication, like <code>Date</code> stored in a <code>synchronizedMap</code>) &rarr; must be safely published, then no further locking needed; <em>Mutable</em> &rarr; must be safely published <strong>and</strong> thread-safe or guarded by a lock on every access.</li>
-            <li><strong>Document sharing rules of engagement:</strong> Thread-confined, Shared read-only, Shared thread-safe, or Guarded.</li>
+            <li><strong>Initialization safety (Immutable objects):</strong> Properly built immutable objects with all <code>final</code> fields can be read safely by any thread—even if the reference itself was shared without synchronization.</li>
+            <li><strong>Four Safe Publication Patterns (for non-immutable objects):</strong> (1) Create the object in a <code>static</code> initializer (<code>public static Holder holder = new Holder(42);</code>—the JVM locks during class loading); (2) store its reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) store it in a <code>final</code> field of a properly built object; or (4) store it inside a field or thread-safe collection guarded by a lock (<code>ConcurrentMap</code>, <code>synchronizedMap</code>, <code>BlockingQueue</code>, <code>CopyOnWriteArrayList</code>, <code>Future</code>, or <code>Exchanger</code>).</li>
+            <li><strong>Rules based on mutability:</strong> <em>Immutable</em> &rarr; share in any way; <em>Effectively immutable</em> (never changed after sharing, like a <code>Date</code> inside a <code>synchronizedMap</code>) &rarr; publish safely once, then read without locks; <em>Mutable</em> &rarr; publish safely <strong>and</strong> guard every read and write with a lock (or make the object thread-safe).</li>
+            <li><strong>State the sharing rule clearly:</strong> Document whether each object is Thread-confined, Shared read-only, Shared thread-safe, or Guarded by a specific lock.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -93,33 +93,33 @@ public final class ImmutableHolder {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Static initializers and <code>final</code>-field immutables have zero runtime synchronization overhead; <em>effectively immutable</em> objects allow using legacy mutable types like <code>Date</code> safely without ongoing locks once safely published.</li>
-            <li><strong>When NOT to use:</strong> Safe publication <em>only</em> guarantees visibility of the object's state as of publication time—never treat safe publication as sufficient if the object is mutated afterward.</li>
-            <li><strong>How it breaks:</strong> Mutating an "effectively immutable" object after publication breaks lock-free readers; failing to safely publish a mutable or effectively immutable object exposes partially constructed default-initialized fields (from <code>Object</code>'s constructor).</li>
+            <li><strong>Cost / Trade-off:</strong> Static initializers and <code>final</code>-field immutable objects cost zero lock time when read. Marking objects <em>effectively immutable</em> lets you share older mutable types like <code>Date</code> safely without locks after publishing them safely.</li>
+            <li><strong>When NOT to use:</strong> Safe publication <em>only</em> shows the object's state at the moment it was shared. Never rely on safe publication alone if any thread modifies the object later.</li>
+            <li><strong>How it breaks:</strong> Changing an "effectively immutable" object after sharing it breaks lock-free readers. Failing to safely publish a mutable or effectively immutable object lets other threads see half-built default values (like <code>0</code> from <code>Object</code>'s setup).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, list the 4 safe publication idioms and state the exact publication + access rules for (a) immutable, (b) effectively immutable, and (c) mutable objects.</p>
+          <p>Close your notes and list the 4 safe publication patterns. Then state the sharing and access rules for (a) immutable, (b) effectively immutable, and (c) mutable objects.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Four idioms: (1) static initializer; (2) storing reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) storing reference in a <code>final</code> field of a properly constructed object; (4) storing reference in a field properly guarded by a lock (including thread-safe collections). Rules: <strong>Immutable</strong> &rarr; publish any way; <strong>Effectively immutable</strong> &rarr; safely publish only; <strong>Mutable</strong> &rarr; safely publish AND be thread-safe or guarded by a lock on every access.
+              Four patterns: (1) static initializer; (2) storing the reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) storing it in a <code>final</code> field of a properly built object; and (4) storing it in a field or thread-safe collection guarded by a lock. Rules: <strong>Immutable</strong> &rarr; publish any way; <strong>Effectively immutable</strong> &rarr; publish safely once; <strong>Mutable</strong> &rarr; publish safely AND protect every access with a lock (or use a thread-safe class).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: How can <code>if (n != n)</code> inside <code>Holder.assertSanity()</code> possibly be <code>true</code> when <code>n</code> is never modified after the constructor?</summary>
+            <summary>Scenario: How can <code>if (n != n)</code> inside <code>Holder.assertSanity()</code> possibly be <code>true</code> when <code>n</code> never changes after the constructor?</summary>
             <div class="qa-answer">
-              Because <code>Holder</code> was published unsafely and <code>n</code> is non-<code>final</code>. The <code>Object</code> superclass constructor writes default <code>0</code> to <code>n</code> before <code>Holder</code>'s constructor writes <code>42</code>. Without synchronization, another thread can read <code>n</code> twice and see stale <code>0</code> on the first read and <code>42</code> on the second read!
+              Because <code>Holder</code> was published unsafely and <code>n</code> is not <code>final</code>. Before <code>Holder</code>'s constructor writes <code>42</code>, Java's base setup sets <code>n</code> to default <code>0</code>. Without synchronization, another thread can read <code>n</code> twice in a row and get stale <code>0</code> first and <code>42</code> second!
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A servlet stores immutable-by-convention <code>java.util.Date</code> values into <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> and never modifies a <code>Date</code> after inserting it. Do reader threads need to lock when calling <code>date.getTime()</code>?</summary>
+            <summary>Scenario: A servlet puts <code>java.util.Date</code> values into <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> and never edits a <code>Date</code> after inserting it. Do reader threads need a lock when calling <code>date.getTime()</code>?</summary>
             <div class="qa-answer">
-              No. <code>Date</code> is used as an <strong>effectively immutable</strong> object, and placing it into a <code>synchronizedMap</code> safely publishes its state to any thread that retrieves it from the map. No further synchronization is needed for read-only access.
+              No. Here <code>Date</code> is an <strong>effectively immutable</strong> object (never changed after sharing). Putting it into a <code>synchronizedMap</code> safely publishes its value to any thread that reads it from the map, so read-only calls need no extra lock.
             </div>
           </details>
         </section>

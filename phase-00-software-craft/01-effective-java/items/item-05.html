@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Classes implemented as static utility classes or singletons that hardwire an underlying resource (like <code>new EnglishDictionary()</code>) assume one fixed resource suffices forever, making them impossible to reuse across contexts or unit-test with mock dependencies. Adding a mutable setter to swap the resource breaks immutability and fails under concurrency.</p>
+          <p>When a class locks in a fixed helper inside itself (such as <code>new EnglishDictionary()</code>), it assumes one resource works everywhere forever. You cannot reuse that class for French, and you cannot easily unit-test it with a fake dictionary. Adding a <code>setDictionary()</code> method breaks immutability (the object can change at any time) and causes bugs when multiple threads run together.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A spell-checker that hardcodes an English dictionary inside itself is like a translator robot whose English-only chip is soldered permanently onto its motherboard: if you want French or a tiny test glossary, you have to build a whole new robot class. Dependency injection is simply giving the robot a cartridge slot: you hand it whichever dictionary cartridge (or cartridge factory) you want when you turn it on. The robot stays simple, immutable, and happy to work with real dictionaries in production or fake ones in unit tests.</p>
+          <p>A spell-checker that creates its own English dictionary inside itself is like a translator toy whose English chip is glued permanently inside. If you want French or a small test list of words, you have to build a whole new toy. Dependency injection means giving the toy a cartridge slot: you pass in whichever dictionary (or factory) you want when you create the object. The class stays clean, cannot change after setup, and works with real data in production or fake data in tests.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Replace <code>static</code> utility methods or singleton fields with an instantiable class holding a <code>private final</code> dependency field.</li>
-            <li>Accept the dependency (e.g., <code>Lexicon</code>) in the constructor (or static factory / builder) and validate it with <code>Objects.requireNonNull(...)</code>.</li>
-            <li>When the class needs to create multiple instances of a resource on demand, inject a factory such as <code>Supplier&lt;? extends Tile&gt;</code> using a bounded wildcard (Item 31).</li>
-            <li>In large dependency graphs, wire constructor-injected classes manually or with DI frameworks like Dagger, Guice, or Spring.</li>
+            <li>Instead of <code>static</code> helper methods or a singleton, make a normal class with a <code>private final</code> field for the resource.</li>
+            <li>Pass the resource (such as <code>Lexicon</code>) into the constructor (or static factory / builder) and check that it is not null using <code>Objects.requireNonNull(...)</code>.</li>
+            <li>If the class needs to create many objects of a resource later, pass in a factory such as <code>Supplier&lt;? extends Tile&gt;</code> (using <code>? extends</code> so subtypes work too, Item 31).</li>
+            <li>In big apps, you can wire constructor arguments by hand or let a DI tool like Dagger, Guice, or Spring wire them for you.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Hardwired static utility or singleton: untestable &amp; rigid
+              <pre><code>// Locked-in dictionary: hard to test &amp; reuse
 public class SpellChecker {
   private static final Lexicon dict = new EnglishDictionary();
   private SpellChecker() {}
@@ -73,7 +73,7 @@ public class SpellChecker {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Constructor dependency injection (or Supplier&lt;? extends T&gt;)
+              <pre><code>// Pass the resource into the constructor
 public class SpellChecker {
   private final Lexicon dict;
   public SpellChecker(Lexicon dict) {
@@ -87,33 +87,33 @@ public class SpellChecker {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Manual dependency injection can clutter initialization code when an application has thousands of wired components (mitigated by DI frameworks like Dagger, Guice, or Spring).</li>
-            <li><strong>When NOT to use:</strong> Truly stateless pure functions whose behavior does not depend on any configurable resource (e.g., <code>Math.abs</code>).</li>
-            <li><strong>How it breaks:</strong> Using a mutable <code>setDictionary()</code> method instead of constructor injection destroys immutability and causes data races in multithreaded code; forgetting <code>? extends</code> on <code>Supplier&lt;Tile&gt;</code> blocks callers from passing a <code>Supplier&lt;MosaicTile&gt;</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Passing dependencies by hand can create messy setup code in huge apps with thousands of classes (DI tools like Dagger, Guice, or Spring help with this).</li>
+            <li><strong>When NOT to use:</strong> Simple, stateless math or text helpers that do not rely on any external resource or configuration (like <code>Math.abs</code>).</li>
+            <li><strong>How it breaks:</strong> Using a mutable <code>setDictionary()</code> method instead of constructor injection lets threads overwrite each other; forgetting <code>? extends</code> on <code>Supplier&lt;Tile&gt;</code> stops callers from passing a <code>Supplier&lt;CeramicTile&gt;</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the method signature for a <code>Mosaic create(...)</code> method that accepts a caller-supplied factory able to produce any subtype of <code>Tile</code>, and explain why <code>Supplier&lt;Tile&gt;</code> alone is too restrictive.</p>
+          <p>Write the method signature for <code>Mosaic create(...)</code> so a caller can pass a factory that creates any child type of <code>Tile</code>, and explain why <code>Supplier&lt;Tile&gt;</code> alone is too strict.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>Mosaic create(Supplier&lt;? extends Tile&gt; tileFactory)</code>. Because Java generics are invariant, a <code>Supplier&lt;CeramicTile&gt;</code> is not a subtype of <code>Supplier&lt;Tile&gt;</code>; the bounded wildcard <code>? extends Tile</code> (Producer-Extends, Item 31) allows any subtype factory to be injected.
+              Write <code>Mosaic create(Supplier&lt;? extends Tile&gt; tileFactory)</code>. In Java generics, <code>Supplier&lt;CeramicTile&gt;</code> is <em>not</em> treated as a subtype of <code>Supplier&lt;Tile&gt;</code>. Adding <code>? extends Tile</code> (Producer-Extends, Item 31) lets callers pass any child factory safely.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A team keeps <code>SpellChecker</code> as a singleton to "save memory" and adds <code>SpellChecker.INSTANCE.setDictionary(frenchDict)</code> for multi-language requests. What fails in production?</summary>
+            <summary>Scenario: A team keeps <code>SpellChecker</code> as a singleton to "save memory" and adds <code>SpellChecker.INSTANCE.setDictionary(frenchDict)</code> to support multiple languages. What breaks in production?</summary>
             <div class="qa-answer">
-              Concurrent threads serving English and French requests overwrite the shared nonfinal <code>dictionary</code> field, causing race conditions, non-deterministic spell-check results, and broken immutability. Injecting <code>Lexicon</code> via the constructor lets each language share an immutable <code>SpellChecker</code> instance safely.
+              When two threads handle English and French users at the same time, they overwrite the single shared <code>dictionary</code> field. Users get wrong language checks and random bugs. Passing <code>Lexicon</code> into the constructor creates safe, unchangeable objects for each language.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You want your <code>OrderService</code> to work cleanly both in plain unit tests without a framework and later inside Spring or Guice. How should you design its dependencies?</summary>
+            <summary>Scenario: You want <code>OrderService</code> to run cleanly both in fast unit tests (with no framework) and later inside Spring or Guice. How should you design it?</summary>
             <div class="qa-answer">
-              Use constructor dependency injection for all required resources. APIs designed for manual constructor injection are trivially usable in plain unit tests with mocks/fakes and adapt directly to Guice, Dagger, or Spring without coupling your domain classes to framework annotations.
+              Pass all needed services into the constructor. Classes built with constructor injection work right away in plain unit tests with fake objects, and they also plug straight into Guice, Dagger, or Spring without tying your code to any framework.
             </div>
           </details>
         </section>

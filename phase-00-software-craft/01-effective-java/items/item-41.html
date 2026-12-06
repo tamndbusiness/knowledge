@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Marker annotations do not create a Java type, so methods cannot require them in parameter signatures—forcing errors (like passing a non-serializable object) to wait until runtime instead of being caught at compile time.</p>
+          <p>A marker annotation (an annotation with no parameters, like <code>@Exportable</code>) does not create a Java type. Because of that, methods cannot require it in their parameters. Mistakes—like passing an object that cannot be saved—are only caught at runtime instead of while compiling.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A marker annotation (<code>@Exportable</code>) is a sticker on a passport: a border guard has to open the booklet at runtime to see if the sticker is there. A marker interface (<code>public interface Exportable {}</code>) is a dedicated passport class itself: the automated airport gate only scans that passport type, rejecting uncertified travelers at compile time before they ever reach the terminal—and you can even restrict the marker interface so only <code>Collection</code> subclasses can wear it.</p>
+          <p>A marker annotation (<code>@Exportable</code>) is like a sticker inside a passport. A guard must open the booklet at runtime to see if the sticker is there. A marker interface (<code>public interface Exportable {}</code>) is a special passport type itself. The airport gate only scans that passport type and blocks anyone else at compile time—and you can even limit the marker interface so only <code>Collection</code> subclasses can wear it.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Ask: "Might I want to write methods or generic bounds that accept <em>only</em> objects carrying this mark?" If yes, define a marker interface (no methods).</li>
-            <li>Use that marker interface as the parameter type (e.g., <code>void write(Serializable obj)</code>) so invalid types fail at compile time.</li>
-            <li>If the mark only applies to implementations of a specific interface (e.g., <code>Collection</code>), have the marker interface <code>extends</code> that interface for precise targeting.</li>
-            <li>Choose a marker annotation instead if you need to mark non-type elements (methods, fields, parameters) or integrate into an annotation-driven framework.</li>
+            <li>Ask yourself: "Will I write methods or generic bounds that accept <em>only</em> objects with this mark?" If yes, create an empty marker interface (with zero methods).</li>
+            <li>Use that marker interface as your method parameter type (like <code>void write(Serializable obj)</code>) so wrong types fail to compile.</li>
+            <li>If the mark should apply only to classes implementing a specific interface (like <code>Collection</code>), make the marker interface <code>extends</code> that interface.</li>
+            <li>Use a marker annotation instead when you need to mark methods, fields, or parameters—or when you are working inside an annotation-based framework.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -87,20 +87,20 @@ public void save(Persistable entity) { ... }</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Marker interfaces add an interface to a class's type hierarchy (a binary commitment) and cannot mark methods, fields, or packages.</li>
-            <li><strong>When NOT to use:</strong> Whenever you are marking program elements other than classes/interfaces, or when the marker belongs to a framework built consistently around annotations (e.g., JPA/Spring/JUnit), use a marker annotation.</li>
-            <li><strong>How it breaks:</strong> Java's own <code>ObjectOutputStream.writeObject(Object)</code> took <code>Object</code> instead of the <code>Serializable</code> marker interface—wasting the compile-time safety benefit and causing <code>NotSerializableException</code> only at runtime.</li>
+            <li><strong>Cost / Trade-off:</strong> A marker interface becomes part of a class's public type hierarchy (harder to remove later) and can only mark classes or interfaces—never methods, fields, or packages.</li>
+            <li><strong>When NOT to use:</strong> Use a marker annotation when marking anything other than a class/interface, or when your project uses an annotation-heavy framework like Spring, JPA, or JUnit.</li>
+            <li><strong>How it breaks:</strong> Java's own <code>ObjectOutputStream.writeObject(Object)</code> accepted <code>Object</code> instead of the <code>Serializable</code> marker interface. That threw away compile-time checks and pushed <code>NotSerializableException</code> errors to runtime.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Suppose you are designing a <code>ThreadSafeList</code> marker that must apply <em>only</em> to <code>List</code> implementations and requires no new methods. Write it as a marker interface and explain why <code>@Target(ElementType.TYPE)</code> on an annotation cannot enforce that constraint.</p>
+          <p>Suppose you need a <code>ThreadSafeList</code> marker that applies <em>only</em> to <code>List</code> classes and adds no new methods. Write it as a marker interface and explain why <code>@Target(ElementType.TYPE)</code> on an annotation cannot enforce that rule.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <pre><code>public interface ThreadSafeList&lt;E&gt; extends List&lt;E&gt; {}</code></pre>
-              <p>A marker annotation with <code>@Target(ElementType.TYPE)</code> can be slapped onto any unrelated class (like <code>String</code> or <code>Socket</code>), whereas a marker interface extending <code>List&lt;E&gt;</code> guarantees at compile time that every marked type is a <code>List</code> and lets methods accept <code>ThreadSafeList&lt;E&gt;</code> directly.</p>
+              <p>An annotation with <code>@Target(ElementType.TYPE)</code> can be placed on any class at all (such as <code>String</code> or <code>Socket</code>). A marker interface extending <code>List&lt;E&gt;</code> guarantees at compile time that every marked class is a <code>List</code> and lets methods accept <code>ThreadSafeList&lt;E&gt;</code> directly.</p>
             </div>
           </details>
         </section>
@@ -108,15 +108,15 @@ public void save(Persistable entity) { ... }</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: You are about to create a marker annotation with <code>@Target(ElementType.TYPE)</code>. What single question from Item 41 tells you whether it should actually be a marker interface?</summary>
+            <summary>Scenario 1: You are about to create a marker annotation with <code>@Target(ElementType.TYPE)</code>. What single question from Item 41 tells you if it should be a marker interface instead?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> "Might I want to write one or more methods that accept only objects with this marking?" If yes, use a marker interface so the compiler enforces the type (inverse of Item 22).
+              <strong>Answer:</strong> Ask: "Might I want to write methods that accept only objects with this marking?" If yes, use a marker interface so the compiler checks the type (the flip side of Item 22).
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why is <code>Set</code> mentioned as a useful analogy in Item 41, even though it isn't strictly a marker interface?</summary>
+            <summary>Scenario 2: Why does Item 41 mention <code>Set</code> as a helpful example, even though <code>Set</code> is not strictly a marker interface?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>Set</code> adds zero new method declarations beyond <code>Collection</code>, yet restricts itself exclusively to <code>Collection</code> subtypes—demonstrating how a marker interface can target a specific superinterface precisely (unlike <code>ElementType.TYPE</code> annotations).
+              <strong>Answer:</strong> <code>Set</code> adds zero new methods beyond <code>Collection</code>, yet restricts itself only to <code>Collection</code> subtypes. This shows how a marker interface can target one parent interface cleanly—something <code>ElementType.TYPE</code> annotations cannot do.
             </div>
           </details>
         </section>

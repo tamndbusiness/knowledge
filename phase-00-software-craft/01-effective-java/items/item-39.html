@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Naming patterns (like JUnit 3's <code>testFoo()</code>) fail silently on typos (<code>tsetFoo()</code> is ignored with zero error), cannot prevent misuse on wrong elements (naming a class <code>TestFoo</code>), and cannot pass compiler-checked parameters like expected exception classes.</p>
+          <p>Method naming rules (like JUnit 3's <code>testFoo()</code>) fail quietly on typos—<code>tsetFoo()</code> is skipped with zero error. Naming rules also cannot stop someone from using a name on a class instead of a method, and they cannot pass type-checked inputs like an expected exception class.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Relying on method-name prefixes is like telling a mailroom to deliver every envelope whose handwritten address starts with "URGNT"—if you misspell it "URGTN," nobody complains and the letter sits in a corner forever. Annotations are official stamped shipping labels (<code>@Test</code>, <code>@ExceptionTest(ArithmeticException.class)</code>): Java checks the spelling at compile time, enforces that you only stick the label on valid boxes (<code>@Target(ElementType.METHOD)</code>), and lets the label carry typed metadata.</p>
+          <p>Using method-name prefixes is like telling a mailroom to deliver every envelope marked "URGNT" by hand. If you spell it "URGTN," nobody complains and the letter sits in a corner forever. Annotations are official stamped labels like <code>@Test</code> or <code>@ExceptionTest(ArithmeticException.class)</code>. The compiler checks the spelling, enforces where you can put the label (<code>@Target(ElementType.METHOD)</code>), and lets the label carry typed values.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Declare an annotation with <code>@Retention(RetentionPolicy.RUNTIME)</code> (so reflection sees it) and <code>@Target(ElementType.METHOD)</code> (to block invalid targets at compile time).</li>
-            <li>Use bounded type tokens for parameters (e.g., <code>Class&lt;? extends Throwable&gt; value();</code> or an array <code>Class&lt;? extends Exception&gt;[] value();</code>).</li>
-            <li>Process annotated methods reflectively with <code>m.isAnnotationPresent(...)</code> and unwrap exceptions thrown by <code>m.invoke(null)</code> via <code>InvocationTargetException.getCause()</code>.</li>
-            <li>If using Java 8's <code>@Repeatable(Container.class)</code>, use <code>getAnnotationsByType</code> and check <strong>both</strong> the annotation and its container in <code>isAnnotationPresent</code>.</li>
+            <li>Mark your annotation with <code>@Retention(RetentionPolicy.RUNTIME)</code> (so reflection can read it) and <code>@Target(ElementType.METHOD)</code> (so it only compiles on methods).</li>
+            <li>Use bounded type tokens for parameters, such as <code>Class&lt;? extends Throwable&gt; value();</code> or an array <code>Class&lt;? extends Exception&gt;[] value();</code>.</li>
+            <li>Run annotated methods using reflection: check <code>m.isAnnotationPresent(...)</code>, call <code>m.invoke(null)</code>, and unwrap errors with <code>InvocationTargetException.getCause()</code>.</li>
+            <li>If you use Java 8's <code>@Repeatable(Container.class)</code>, read them with <code>getAnnotationsByType</code> and check <strong>both</strong> the annotation and its container class in <code>isAnnotationPresent</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -93,15 +93,15 @@ if (m.isAnnotationPresent(ExceptionTest.class)
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Annotations don't enforce method signatures (e.g., "parameterless static method") by themselves unless you write an annotation processor (<code>javax.annotation.processing</code>); otherwise invalid usage fails in the runtime runner.</li>
-            <li><strong>When NOT to use:</strong> <code>@Repeatable</code> adds container-annotation boilerplate and subtle reflection pitfalls—prefer an array-valued annotation parameter unless repeated annotations clearly improve call-site readability.</li>
-            <li><strong>How it breaks:</strong> Checking only <code>m.isAnnotationPresent(ExceptionTest.class)</code> on a <code>@Repeatable</code> annotation silently skips every method that repeats the annotation twice, because the JVM wraps repeats in the synthetic <code>ExceptionTestContainer</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Annotations do not check method signatures by themselves (for example, requiring a <code>static</code> method with no parameters) unless you write an annotation processor. Otherwise, bad usage fails only when your runner runs.</li>
+            <li><strong>When NOT to use:</strong> <code>@Repeatable</code> requires an extra container annotation and has tricky reflection rules. Use an array parameter instead unless repeating the annotation clearly makes callers cleaner.</li>
+            <li><strong>How it breaks:</strong> If you check only <code>m.isAnnotationPresent(ExceptionTest.class)</code> on a <code>@Repeatable</code> annotation, any method with two or more <code>@ExceptionTest</code> tags is skipped. Java wraps repeated tags inside the hidden <code>ExceptionTestContainer</code>.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain what happens in <code>RunTests</code> if a <code>@Test</code>-annotated method is non-static, and write the reflection try/catch logic that distinguishes "test threw an exception (failed)" from "invalid <code>@Test</code> usage (non-static or parameterized)."</p>
+          <p>Explain what happens in <code>RunTests</code> if a <code>@Test</code> method is not <code>static</code>. Then write the reflection try/catch block that separates "the test threw an exception (test failed)" from "bad <code>@Test</code> setup (non-static or takes parameters)."</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -122,15 +122,15 @@ if (m.isAnnotationPresent(ExceptionTest.class)
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: You write a custom <code>@Test</code> annotation but forget <code>@Retention(RetentionPolicy.RUNTIME)</code>. What happens when your reflection-based <code>RunTests</code> runs?</summary>
+            <summary>Scenario 1: You write a new <code>@Test</code> annotation but forget <code>@Retention(RetentionPolicy.RUNTIME)</code>. What happens when your reflection-based <code>RunTests</code> tool runs?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Default retention is <code>CLASS</code> (not <code>RUNTIME</code>), so the annotation is invisible to reflection at runtime—<code>m.isAnnotationPresent(Test.class)</code> always returns <code>false</code> and zero tests execute.
+              <strong>Answer:</strong> The default retention is <code>CLASS</code> (not <code>RUNTIME</code>), so Java hides the annotation from reflection. <code>m.isAnnotationPresent(Test.class)</code> always returns <code>false</code>, and zero tests run.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Your <code>@ExceptionTest(MyCustomException.class)</code> compiled fine, but at runtime <code>MyCustomException.class</code> was omitted from the classpath. What exception does reading <code>value()</code> throw?</summary>
+            <summary>Scenario 2: Your <code>@ExceptionTest(MyCustomException.class)</code> compiled fine, but <code>MyCustomException.class</code> is missing from the classpath at runtime. What happens when reading <code>value()</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Reading the annotation parameter throws <code>TypeNotPresentException</code> because the referenced exception class file is missing at runtime.
+              <strong>Answer:</strong> Calling <code>value()</code> throws <code>TypeNotPresentException</code> because Java cannot find the referenced exception class file at runtime.
             </div>
           </details>
         </section>

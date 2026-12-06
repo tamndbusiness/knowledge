@@ -47,31 +47,31 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Terrible architectures often still <em>work</em>—architecture has relatively little effect on runtime correctness. Its true purpose is to support the full lifecycle (<strong>development, deployment, operation, and maintenance</strong>) by minimizing lifetime human cost and maximizing programmer productivity. The core strategy to achieve this is simple: <strong>leave as many options open as possible, for as long as possible</strong>—by isolating high-value <em>policy</em> from irrelevant <em>details</em>.</p>
+          <p>Bad architectures often still <em>work</em>—architecture has little effect on whether code runs correctly today. Its real job is to support the whole lifecycle (<strong>development, deployment, operation, and maintenance</strong>) by cutting human cost and boosting team speed. The main rule is simple: <strong>keep as many options open as possible, for as long as possible</strong>. You do this by separating high-value <em>policy</em> (your business rules) from replaceable <em>details</em> (databases, UIs, and frameworks).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A good architect is like a film director who keeps writing scenes even while directing—Martin insists architects must keep coding so they feel the friction they impose on the team. And what is their strategic rule? <em>"A good architect maximizes the number of decisions not made."</em> When Martin's early programs hard-wired card readers or IBM disk cylinder/head/sector layouts, changing hardware meant rewriting business rules. By introducing unit-record I/O abstractions (cards &rarr; tape &rarr; five offline printers) and relative sector numbers, the core logic stopped caring about hardware. Deferring database, web framework, REST, or DI choices lets you gather real evidence and run experiments before locking anything down.</p>
+          <p>A good architect is like a movie director who still writes scenes while directing. Martin insists architects must keep coding so they feel the daily friction their choices create. Their guiding rule is: <em>"A good architect maximizes the number of decisions not made."</em> In Martin's early projects, hard-coding card readers or IBM disk layouts (cylinder, head, sector) meant any hardware swap forced a rewrite of business rules. When teams added simple I/O wrappers (cards &rarr; tape &rarr; five offline printers) and relative sector numbers, core rules stopped caring about hardware. Delaying database, web framework, REST, or DI choices lets you test real ideas and gather facts before locking anything in.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Separate Policy from Details:</strong> Identify the <em>policy</em> (business rules and procedures—where the system's value lives) and separate it completely from <em>details</em> (I/O devices, databases, web servers, frameworks, REST/SOA, DI containers).</li>
-            <li><strong>Defer Decisions—Even Pre-Made Ones:</strong> Even if the company already mandated PostgreSQL or Spring, shape the system as if that decision hasn't been made yet so policy never imports or depends on those details.</li>
+            <li><strong>Separate Policy from Details:</strong> Find the <em>policy</em> (the business rules and steps where the system's real value lives). Keep it completely separate from <em>details</em> (I/O devices, databases, web servers, frameworks, REST/SOA, and DI tools).</li>
+            <li><strong>Delay Decisions—Even Pre-Made Ones:</strong> Even if management already chose PostgreSQL or Spring, structure the code as if that choice is still undecided so policy never imports those details.</li>
             <li><strong>Support All Four Lifecycle Pillars:</strong>
               <ul>
-                <li><em>Development:</em> Match component boundaries to team communication needs (e.g., 5 teams &times; 7 devs need clear interfaces; 5 devs total may not).</li>
-                <li><em>Deployment:</em> Aim for single-action deployment; avoid accidental micro-service sprawl that makes startup ordering and wiring error-prone.</li>
-                <li><em>Operation:</em> Hardware is cheap and people are expensive, so prioritize clarity—make architecture <em>reveal operation</em> by elevating use cases to visible landmarks.</li>
-                <li><em>Maintenance:</em> Cut the two biggest maintenance costs—<em>spelunking</em> (hunting for where changes go) and <em>risk</em> (accidental breakage).</li>
+                <li><em>Development:</em> Match component boundaries to team needs (5 teams of 7 devs need firm interfaces; a 5-dev team may not).</li>
+                <li><em>Deployment:</em> Aim for simple, single-action deployment. Avoid micro-service sprawl that makes startup order and wiring fragile.</li>
+                <li><em>Operation:</em> Hardware is cheap and engineers are expensive, so optimize for clarity. Let the architecture <em>show how the app works</em> by making use cases easy to spot.</li>
+                <li><em>Maintenance:</em> Cut the two biggest maintenance costs—<em>spelunking</em> (hunting through code to find where to edit) and <em>risk</em> (breaking something else by accident).</li>
               </ul>
             </li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Policy locked to early DB &amp; web details: impossible
-// to test or swap storage/delivery without rewriting rules
+              <pre><code>// Policy locked to early DB &amp; SQL details: hard to test
+// or swap storage without rewriting business rules
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 
@@ -87,8 +87,8 @@ public class LoanApprovalPolicy {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Policy depends only on an abstract port; DB choice
-// (in-memory, SQL, flat files) stays deferred and swappable
+              <pre><code>// Policy depends only on an abstract interface; DB choice
+// (in-memory, SQL, or files) stays open and swappable
 public interface CreditScoreLookup {
   int scoreFor(String customerId);
 }
@@ -108,33 +108,33 @@ public class LoanApprovalPolicy {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Leaving options open requires indirection (ports/interfaces) at the boundary between policy and details. Small 5-person teams often skip this early on because scaffolding feels slow—yet if they couple policy directly to details, later changes explode in cost.</li>
-            <li><strong>Team-driven vs. Deployment-driven shapes:</strong> Splitting a system purely into one component per development team ("component-per-team") optimizes short-term team scheduling at the expense of deployment, operation, and maintenance.</li>
-            <li><strong>Ivory-tower failure mode:</strong> An architect who stops coding loses touch with the daily build, test, and spelunking pain their architecture creates for developers.</li>
+            <li><strong>Cost / Trade-off:</strong> Keeping options open needs extra interfaces (ports) between policy and details. Small 5-person teams often skip this early because extra files feel slow, but tying policy straight to details makes later changes very costly.</li>
+            <li><strong>Team-driven vs. Deployment-driven shapes:</strong> Splitting a system into one component per team ("component-per-team") helps short-term scheduling, yet often hurts deployment, operation, and maintenance.</li>
+            <li><strong>Ivory-tower failure mode:</strong> An architect who stops writing code loses touch with the daily build, test, and code-hunting pain their design causes.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>According to Ch 15, what are the two primary drivers of maintenance cost, and what strategy keeps software "soft" against them?</p>
+          <p>According to Ch 15, what are the two main causes of maintenance cost, and what habit keeps software easy to change?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The two primary maintenance costs are <strong>spelunking</strong> (digging through code to figure out where and how to apply a change) and <strong>risk</strong> (the likelihood of causing inadvertent defects while changing code). Separating components behind stable interfaces illuminates feature pathways and contains risk, while isolating <em>policy</em> from <em>details</em> leaves detail decisions open for as long as possible.
+              The two main maintenance costs are <strong>spelunking</strong> (digging through code to find where and how to make a change) and <strong>risk</strong> (the chance of adding bugs while making that change). Putting components behind clear interfaces marks where features live and contains risk. Keeping <em>policy</em> separate from <em>details</em> leaves technical choices open as long as possible.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your CTO tells the team on Day 1: "We are definitely using MongoDB and REST over HTTP, so stop wasting time with repository interfaces and just put Mongo annotations on domain entities." How does Ch 15 advise responding?</summary>
+            <summary>Scenario: On Day 1, your CTO says: "We are definitely using MongoDB and REST over HTTP, so skip repository interfaces and put Mongo annotations right on domain classes." How should you reply based on Ch 15?</summary>
             <div class="qa-answer">
-              Even when a technology decision has already been made, a good architect <strong>pretends the decision has not been made</strong> and isolates policy from those details. That keeps business rules testable without a DB/web server, lets you experiment or benchmark alternatives later, and protects the most valuable code when frameworks or requirements inevitably shift.
+              Even when a tech choice is already settled, a good architect <strong>acts as if the choice is not made yet</strong> and keeps policy separate from those details. That lets you test business rules without a database or web server, benchmark other tools later, and protect core code when tools or needs shift.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: An ambitious team splits a new app into 18 micro-services from day one so 3 teams have firm interfaces, only to find releases require fragile startup scripts and orchestration debugging. Which lifecycle concern did they neglect?</summary>
+            <summary>Scenario: A team splits a new app into 18 micro-services on day one so 3 teams have clear boundaries. Soon releases require fragile startup scripts and slow cross-service debugging. Which lifecycle pillar did they overlook?</summary>
             <div class="qa-answer">
-              <strong>Deployment</strong> (and maintenance). While micro-services gave firm development boundaries, ignoring single-action deployability early turned connection configuration and service startup timing into a major source of errors—a hybrid of fewer services and in-process components would have served all four lifecycle pillars better.
+              <strong>Deployment</strong> (and maintenance). Micro-services gave strong development lines, but ignoring simple single-action deployment turned wiring and startup order into constant bugs. Fewer services with in-process components would have served all four lifecycle goals far better.
             </div>
           </details>
         </section>

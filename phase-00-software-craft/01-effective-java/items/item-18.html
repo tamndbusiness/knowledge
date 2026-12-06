@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Implementation inheritance (<code>extends</code> across package boundaries) violates encapsulation: a subclass depends on undocumented self-use details of its superclass (like <code>HashSet.addAll</code> calling <code>add</code>) and breaks silently whenever the superclass evolves or adds new methods in future releases. Composition + forwarding completely decouples your wrapper from superclass internals.</p>
+          <p>Subclassing a regular class from another package breaks encapsulation. Your subclass depends on hidden internal details of the parent (like <code>HashSet.addAll</code> calling <code>add</code>), so it can break quietly whenever the parent class changes or adds new methods. Wrapping an instance (composition + forwarding) keeps your class completely safe from parent internals.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Extending an ordinary concrete class like <code>HashSet</code> is like welding your custom odometer directly onto the internal gears of someone else's car transmission: if the manufacturer quietly updates how 2nd gear engages 1st gear (self-use in <code>addAll</code>), your odometer suddenly counts every mile twice! Composition is like putting the car inside a clean protective shell (a wrapper implementing the <code>Set</code> interface): every pedal press enters your shell first, increments your counter once, and then forwards the exact call to whatever car sits inside—whether it's a <code>HashSet</code> or a <code>TreeSet</code>.</p>
+          <p>Extending a concrete class like <code>HashSet</code> is like welding your custom odometer straight into someone else's car gearbox. If the car maker changes how 2nd gear triggers 1st gear (<code>addAll</code> calling <code>add</code>), your odometer suddenly counts every mile twice! Composition puts the car inside a wrapper implementing the <code>Set</code> interface: every call enters your wrapper first, adds 1 to your counter, and forwards the call to any <code>Set</code> inside—like <code>HashSet</code> or <code>TreeSet</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Instead of extending a concrete class, give your new class a <code>private final</code> field holding an instance of the existing interface (e.g., <code>Set&lt;E&gt;</code>).</li>
-            <li>Write a reusable forwarding class (like <code>ForwardingSet&lt;E&gt; implements Set&lt;E&gt;</code>) whose methods simply delegate to the wrapped instance.</li>
-            <li>Extend the reusable forwarding class in your wrapper (e.g., <code>InstrumentedSet&lt;E&gt; extends ForwardingSet&lt;E&gt;</code>—the Decorator pattern) and override only the behaviors you want to instrument or transform.</li>
-            <li>Only use implementation inheritance when a genuine <strong>is-a</strong> subtype relationship exists <em>and</em> either both classes live in the same package or the superclass is explicitly designed for inheritance (Item 19).</li>
+            <li>Instead of extending a concrete class, store an instance of its interface in a <code>private final</code> field (for example, <code>Set&lt;E&gt;</code>).</li>
+            <li>Write one reusable forwarding class (like <code>ForwardingSet&lt;E&gt; implements Set&lt;E&gt;</code>) whose methods simply pass every call to the inner object.</li>
+            <li>Extend that forwarding class in your wrapper (like <code>InstrumentedSet&lt;E&gt; extends ForwardingSet&lt;E&gt;</code>—the Decorator pattern) and override only the methods you want to change.</li>
+            <li>Use inheritance (<code>extends</code>) only when a true <strong>is-a</strong> relationship exists <em>and</em> either both classes are in the same package or the parent class was built for inheritance (Item 19).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -94,33 +94,33 @@ public class InstrumentedSet&lt;E&gt; extends ForwardingSet&lt;E&gt; {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Writing the initial forwarding class for an interface is slightly tedious (though only done once per interface, and libraries like Guava provide them); performance/footprint overhead of forwarding is negligible in practice.</li>
-            <li><strong>When NOT to use:</strong> Wrapper classes are unsuitable inside callback frameworks where the wrapped inner object passes <code>this</code> to callbacks—because the inner object doesn't know about its outer wrapper, callbacks bypass the wrapper (the <strong>SELF problem</strong>).</li>
-            <li><strong>How it breaks:</strong> Using inheritance where there is no true is-a relationship (like JDK's <code>Stack extends Vector</code> or <code>Properties extends Hashtable</code>) exposes dangerous superclass mutators—allowing callers to put non-String keys into <code>Properties</code> via <code>Hashtable.put()</code> and break <code>load</code>/<code>store</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Writing the forwarding class takes a little extra code once per interface (libraries like Guava already include them). The speed and memory cost of forwarding calls is tiny in real apps.</li>
+            <li><strong>When NOT to use:</strong> Wrapper classes do not fit callback frameworks where the inner object passes <code>this</code> to callbacks. Because the inner object does not know about its wrapper, callbacks skip the wrapper (the <strong>SELF problem</strong>).</li>
+            <li><strong>How it breaks:</strong> Extending a class without a true is-a link (like Java's <code>Stack extends Vector</code> or <code>Properties extends Hashtable</code>) exposes dangerous parent methods—letting callers put non-String keys into <code>Properties</code> via <code>Hashtable.put()</code> and break <code>load</code>/<code>store</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Suppose you "fix" <code>InstrumentedHashSet extends HashSet</code> by deleting your override of <code>addAll</code>, or by overriding <code>addAll</code> to loop and call <code>this.add()</code> without calling <code>super.addAll()</code>. Explain why both fixes are still flawed compared to <code>InstrumentedSet</code>.</p>
+          <p>Suppose you "fix" <code>InstrumentedHashSet extends HashSet</code> by deleting your <code>addAll</code> override, or by writing <code>addAll</code> to loop and call <code>this.add()</code> instead of <code>super.addAll()</code>. Why are both fixes still worse than <code>InstrumentedSet</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Deleting <code>addAll</code> relies on an undocumented implementation detail (<code>HashSet.addAll</code> calling <code>add</code>) that could change in any JDK release. Reimplementing <code>addAll</code> yourself wastes effort, may lose superclass bulk optimizations or access to private fields, still fails if the superclass adds a new insertion method in a future release, and locks you to <code>HashSet</code> instead of decorating any <code>Set</code> (like <code>TreeSet</code> or an existing <code>Set</code>).
+              Deleting <code>addAll</code> depends on an undocumented detail (<code>HashSet.addAll</code> calling <code>add</code>) that can change in any JDK update. Rewriting <code>addAll</code> yourself wastes work, may lose fast parent logic or private field access, still breaks if the parent adds a new add method later, and locks you to <code>HashSet</code> instead of wrapping any <code>Set</code> (like <code>TreeSet</code> or an existing <code>Set</code>).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You build a security-filtered collection by extending <code>ArrayList</code> and overriding <code>add</code> and <code>addAll</code> (never adding new methods). In Java N+1, <code>ArrayList</code> introduces a new bulk insertion method <code>insertBatch</code>. What happens?</summary>
+            <summary>Scenario: You build a checked collection by extending <code>ArrayList</code> and overriding <code>add</code> and <code>addAll</code> (adding no new methods). In Java N+1, <code>ArrayList</code> adds a new method <code>insertBatch</code>. What happens?</summary>
             <div class="qa-answer">
-              Callers can invoke the new inherited <code>insertBatch</code> method and insert illegal elements straight past your validation—creating a security hole (exactly what happened historically with <code>Hashtable</code> and <code>Vector</code>). Even if you never overrode anything and only added helper methods, a future superclass method with the same signature and different return type breaks compilation!
+              Callers can call the new inherited <code>insertBatch</code> method and sneak invalid items past your checks—creating a security hole (just like what happened with <code>Hashtable</code> and <code>Vector</code>). Even if you only add helper methods, a future parent method with the same name and a different return type breaks your build!
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You wrap a listener-emitting service inside a logging Decorator wrapper. Why might the wrapper miss events when the inner service registers <code>this</code> with an event bus?</summary>
+            <summary>Scenario: You put a service inside a logging wrapper. Why can the wrapper miss events when the inner service passes <code>this</code> to an event bus?</summary>
             <div class="qa-answer">
-              This is the <strong>SELF problem</strong>: the wrapped object holds no reference to its outer wrapper, so when it passes <code>this</code> to a callback/listener registry, future callbacks invoke methods directly on the inner object, bypassing the wrapper.
+              This is the <strong>SELF problem</strong>: the inner object has no link to its outer wrapper. When it passes <code>this</code> to a callback list, future events call methods straight on the inner object and skip the wrapper.
             </div>
           </details>
         </section>

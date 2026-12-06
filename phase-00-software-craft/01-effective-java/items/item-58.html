@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Traditional <code>for</code> loops expose index and iterator variables multiple times per loop header, creating boilerplate clutter, tying code to array vs. collection syntax, and inviting subtle nested-iterator bugs that skip elements or throw <code>NoSuchElementException</code>.</p>
+          <p>Old-style <code>for</code> loops repeat the index or iterator variable three times in the header. That adds visual clutter, ties your code to an array or collection type, and makes nested-loop bugs easy to write—like skipping items or throwing <code>NoSuchElementException</code>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a conveyor belt that automatically hands you the next item one by one ("for each card in deck"), versus manually tracking two clipboards and advancing index pointers by hand. When you manage two nested manual clipboards, it is shockingly easy to advance the outer clipboard inside the inner loop—making a 6&times;6 dice table print only the 6 doubles (1-1 through 6-6) without even throwing an error!</p>
+          <p>A <code>for-each</code> loop is like a conveyor belt that hands you the next item automatically ("for each card in deck"). A traditional loop is like managing two clipboards by hand. With two nested clipboards, it is very easy to advance the outer clipboard inside the inner loop. When you do that on two 6-sided dice, your code prints only the 6 doubles (1-1 through 6-6) with no error at all!</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Use <code>for (Element e : elements)</code> for collections, arrays, and any custom type implementing <code>Iterable&lt;E&gt;</code>; it generates code essentially identical in speed to a manual loop.</li>
-            <li>Read <code>:</code> as "in" ("for each element <code>e</code> in <code>elements</code>").</li>
-            <li>When designing a type representing a group of elements, consider implementing <code>Iterable&lt;E&gt;</code> even if it does not implement <code>Collection</code>.</li>
-            <li>Fall back to traditional loops/iterators only for the three cases <code>for-each</code> cannot express: destructive filtering, in-place element replacement, and parallel lockstep iteration.</li>
+            <li>Use <code>for (Element e : elements)</code> for collections, arrays, and any class that implements <code>Iterable&lt;E&gt;</code>. It runs just as fast as a hand-written loop.</li>
+            <li>Read the colon <code>:</code> as "in" ("for each element <code>e</code> in <code>elements</code>").</li>
+            <li>When you create a type that holds a group of items, consider implementing <code>Iterable&lt;E&gt;</code> even if it does not implement <code>Collection</code>.</li>
+            <li>Use old-style loops or iterators only for the three cases <code>for-each</code> cannot handle: removing items while looping, replacing items in place, or walking multiple collections side by side.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -71,7 +71,7 @@ for (Iterator&lt;Suit&gt; i = suits.iterator(); i.hasNext(); )
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Clean, zero-boilerplate nested iteration
+              <pre><code>// Clean, bug-free nested iteration
 for (Suit suit : suits)
     for (Rank rank : ranks)
         deck.add(new Card(suit, rank));</code></pre>
@@ -81,19 +81,19 @@ for (Suit suit : suits)
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Zero performance penalty compared to hand-written index or iterator loops, even on arrays.</li>
-            <li><strong>When NOT to use:</strong> You cannot use <code>for-each</code> for (1) <strong>destructive filtering</strong> (removing items while iterating—use <code>Collection.removeIf</code> or explicit <code>Iterator.remove</code>), (2) <strong>transforming</strong> elements in a list or array in place (need <code>ListIterator</code> or index <code>a[i] = ...</code>), or (3) <strong>parallel iteration</strong> over multiple collections in lockstep.</li>
-            <li><strong>How it breaks:</strong> In nested manual iterator loops over two collections of the same size (like two 6-sided dice <code>faces</code>), calling <code>i.next()</code> inside the inner loop does <em>not</em> throw <code>NoSuchElementException</code>—it finishes silently and outputs only the 6 doubles instead of 36 pairs!</li>
+            <li><strong>Cost / Trade-off:</strong> There is zero speed cost compared to manual index or iterator loops, even on arrays.</li>
+            <li><strong>When NOT to use:</strong> You cannot use <code>for-each</code> in three cases: (1) <strong>destructive filtering</strong> (removing items while looping—use <code>Collection.removeIf</code> or <code>Iterator.remove</code>), (2) <strong>transforming</strong> items inside a list or array in place (use <code>ListIterator</code> or index <code>a[i] = ...</code>), or (3) <strong>parallel iteration</strong> (stepping through several collections together).</li>
+            <li><strong>How it breaks:</strong> In nested manual loops over two equal-sized collections (like two 6-sided dice <code>faces</code>), calling <code>i.next()</code> inside the inner loop does <em>not</em> throw <code>NoSuchElementException</code>. It finishes quietly and produces only 6 pairs instead of 36!</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>List the exact 3 situations where a <code>for-each</code> loop cannot be used, and show how Java 8 replaces explicit iterator removal for filtering a <code>Collection&lt;String&gt;</code>.</p>
+          <p>Name the 3 cases where a <code>for-each</code> loop cannot be used. Then show how Java 8+ removes matching items from a <code>Collection&lt;String&gt;</code> without an explicit iterator.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>The 3 situations: (1) <strong>Destructive filtering</strong>, (2) <strong>Transforming/replacing</strong> list or array elements in place, (3) <strong>Parallel iteration</strong> across multiple collections in lockstep.</p>
-              <pre><code>// Java 8+ destructive filtering without explicit iterator:
+              <p>The 3 cases: (1) <strong>Destructive filtering</strong> (removing items), (2) <strong>Transforming</strong> list or array elements in place, and (3) <strong>Parallel iteration</strong> across multiple collections at once.</p>
+              <pre><code>// Java 8+ filtering without an explicit iterator:
 strings.removeIf(s -&gt; s.isEmpty());</code></pre>
             </div>
           </details>
@@ -101,15 +101,15 @@ strings.removeIf(s -&gt; s.isEmpty());</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Why does the buggy nested iterator loop over <code>suits</code> (4) and <code>ranks</code> (13) throw <code>NoSuchElementException</code>, whereas the same bug over two <code>faces</code> (6) collections does not?</summary>
+            <summary>Scenario: Why does the buggy nested iterator loop over <code>suits</code> (4 items) and <code>ranks</code> (13 items) throw <code>NoSuchElementException</code>, while the same bug over two <code>faces</code> (6 items) collections does not?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> When <code>suits</code> is smaller than <code>ranks</code> (or not a multiple), <code>i.next()</code> runs out on the 5th rank of the first outer pass and throws. When both collections have size 6, <code>i.next()</code> and <code>j.next()</code> advance in lockstep and both exhaust after 6 steps, silently producing only 6 pairs instead of 36.
+              <strong>Answer:</strong> When <code>suits</code> is smaller than <code>ranks</code>, <code>i.next()</code> runs out on the 5th rank of the first pass and throws an error. When both collections have 6 items, <code>i.next()</code> and <code>j.next()</code> step together and both end after 6 steps, silently making only 6 pairs instead of 36.
             </div>
           </details>
           <details class="qa">
-            <summary>You want to double every integer in an <code>int[] scores</code> array in place. Why does <code>for (int s : scores) s *= 2;</code> leave the array unchanged?</summary>
+            <summary>Scenario: You want to double every integer in an <code>int[] scores</code> array in place. Why does <code>for (int s : scores) s *= 2;</code> leave the array unchanged?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The <code>for-each</code> loop variable <code>s</code> holds a copy of each element value, not a reference to the array slot. Transforming elements in place requires a traditional index-based <code>for</code> loop (or <code>ListIterator.set</code> for a <code>List</code>).
+              <strong>Answer:</strong> In a <code>for-each</code> loop, <code>s</code> holds a copy of each element value, not a reference to the array slot. To change elements in place, use an index-based <code>for</code> loop (or <code>ListIterator.set</code> on a <code>List</code>).
             </div>
           </details>
         </section>

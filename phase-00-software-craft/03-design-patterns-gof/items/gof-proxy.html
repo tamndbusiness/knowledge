@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Provide a surrogate or placeholder for another object to control access to it. Direct object references cannot defer loading an expensive multi-megabyte raster image until it scrolls onto screen, enforce authorization checks before a method runs, marshal calls across a network boundary, or track references—and baking those cross-cutting concerns into either the client or the real subject couples business logic to lifecycle, security, or remoting details.</p>
+          <p><strong>GoF Intent:</strong> Stand in as a placeholder for another object so you can control how callers reach it. A plain object pointer cannot wait to load a huge image until it appears on screen, check user permissions first, send calls across a network, or count active links. Putting that extra logic inside the caller or the real object mixes business code with loading, security, or network details.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of an executive assistant standing at a CEO's office door. To anyone scheduling a meeting, the assistant answers the exact same calendar/request phone line as the CEO (same <code>Subject</code> interface). For routine questions ("when is the office open?"), the assistant answers immediately from cached notes without waking the CEO (<em>Virtual Proxy</em>); for unauthorized callers, the assistant blocks entry (<em>Protection Proxy</em>); and for overseas calls, the assistant translates and forwards the message over the wire (<em>Remote Proxy</em>).</p>
+          <p>Think of an executive assistant sitting outside a CEO's office. To callers booking a meeting, the assistant answers the same phone line as the CEO (the same <code>Subject</code> interface). For quick questions like office hours, the assistant answers from notes without waking the CEO (<em>Virtual Proxy</em>). For unapproved callers, the assistant blocks the door (<em>Protection Proxy</em>), and for overseas calls, the assistant relays messages over the phone (<em>Remote Proxy</em>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Subject</code> (<code>Graphic</code>) defines the common interface; <code>RealSubject</code> (<code>Image</code>) is the real expensive/remote/protected object; <code>Proxy</code> (<code>ImageProxy</code>) implements <code>Subject</code>, controls access to <code>RealSubject</code>, and delegates when appropriate.</li>
-            <li><strong>Four Classic GoF Proxy Types:</strong> (1) <strong>Remote proxy</strong> (local representative for another address space), (2) <strong>Virtual proxy</strong> (lazy creation on demand, caching cheap metadata like image dimensions, or copy-on-write), (3) <strong>Protection proxy</strong> (access-rights checks), and (4) <strong>Smart reference</strong> (reference counting, lazy DB loading, or lock checks).</li>
-            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> For Virtual Proxies under concurrency, use thread-safe lazy initialization (<code>volatile</code> or <code>AtomicReference</code>). To eliminate boilerplate forwarding across huge interfaces (Java's equivalent of Smalltalk's <code>doesNotUnderstand:</code>), use <code>java.lang.reflect.Proxy.newProxyInstance(...)</code> with an <code>InvocationHandler</code>. JDK examples: <code>java.lang.reflect.Proxy</code>, <code>Collections.unmodifiableList(list)</code> (Protection Proxy rejecting writes), and Java RMI stubs.</li>
+            <li><strong>Participants:</strong> <code>Subject</code> (<code>Graphic</code>) defines the shared interface. <code>RealSubject</code> (<code>Image</code>) is the real heavy, remote, or protected object. <code>Proxy</code> (<code>ImageProxy</code>) implements <code>Subject</code>, guards access to <code>RealSubject</code>, and forwards calls when needed.</li>
+            <li><strong>Four Classic GoF Proxy Types:</strong> (1) <strong>Remote proxy</strong> stands in locally for an object in another process or machine. (2) <strong>Virtual proxy</strong> delays building an expensive object until needed, caches cheap info like image size, or delays copying until a write happens. (3) <strong>Protection proxy</strong> checks user rights before running calls. (4) <strong>Smart reference</strong> adds reference counting, lazy DB loading, or lock checks.</li>
+            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> For multi-threaded Virtual Proxies, load the real object safely with <code>volatile</code> or <code>AtomicReference</code>. To avoid writing dozens of forwarding methods on big interfaces, use <code>java.lang.reflect.Proxy.newProxyInstance(...)</code> with an <code>InvocationHandler</code>. JDK examples include <code>java.lang.reflect.Proxy</code>, <code>Collections.unmodifiableList(list)</code> (a Protection Proxy that blocks writes), and Java RMI stubs.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -110,14 +110,14 @@ public final class ImageProxy implements Graphic {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Adds a clean level of indirection enabling lazy loading, copy-on-write optimizations, remote transparency, and centralized access checks without changing clients or <code>RealSubject</code>.</li>
-            <li><strong>Dynamic Proxy Trade-offs:</strong> <code>java.lang.reflect.Proxy</code> works only on <em>interfaces</em> (not concrete classes without bytecode tools) and incurs reflection/boxing overhead, plus <code>equals</code>/<code>hashCode</code>/<code>==</code> identity surprises (echoing GoF's Smalltalk <code>==</code> warning on p. 232).</li>
-            <li><strong>Proxy vs. Decorator Confusion:</strong> While structurally similar, a Virtual Proxy often starts with only an indirect reference (file path/URL/ID) and instantiates <code>RealSubject</code> itself, whereas a Decorator always wraps an already-created <code>Component</code> to layer on new responsibilities.</li>
+            <li><strong>Consequences:</strong> One extra layer lets you add lazy loading, copy-on-write, remote calls, or access rules without editing callers or <code>RealSubject</code>.</li>
+            <li><strong>Dynamic Proxy Trade-offs:</strong> <code>java.lang.reflect.Proxy</code> only works on <em>interfaces</em>, not plain classes. It also adds reflection overhead and can break <code>equals</code>, <code>hashCode</code>, and <code>==</code> checks (echoing GoF's Smalltalk warning on p. 232).</li>
+            <li><strong>Proxy vs. Decorator Confusion:</strong> Both wrap another object, yet their goals differ. A Virtual Proxy often starts with just a file path or ID and builds <code>RealSubject</code> itself, while a Decorator wraps an existing <code>Component</code> to stack on new features.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a Java dynamic <strong>Protection Proxy</strong> using <code>java.lang.reflect.Proxy</code> that wraps any interface <code>T</code> and throws <code>SecurityException</code> whenever a caller without admin role invokes a method whose name starts with <code>"delete"</code> or <code>"update"</code>.</p>
+          <p>Write a Java dynamic <strong>Protection Proxy</strong> using <code>java.lang.reflect.Proxy</code> that wraps any interface <code>T</code>. Have it throw <code>SecurityException</code> whenever a non-admin caller calls a method starting with <code>"delete"</code> or <code>"update"</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -140,15 +140,15 @@ public static &lt;T&gt; T readOnlyGuard(Class&lt;T&gt; iface, T target, BooleanS
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An ORM returns a dynamic lazy Proxy for <code>Order.getCustomer()</code>. A developer checks <code>if (order.getCustomer().getClass() == Customer.class)</code> or passes the proxy to <code>==</code> against a loaded <code>Customer</code> instance. Why does this fail?</summary>
+            <summary>Scenario: An ORM returns a lazy dynamic Proxy for <code>Order.getCustomer()</code>. A developer writes <code>if (order.getCustomer().getClass() == Customer.class)</code> or compares it with <code>==</code> to a loaded <code>Customer</code>. Why does this fail?</summary>
             <div class="qa-answer">
-              Just as GoF warns for Smalltalk proxies (p. 232) and Decorators, a proxy is a separate surrogate object with its own generated proxy class—so both <code>==</code> identity and exact <code>getClass()</code> checks against <code>RealSubject</code> fail. Rely on interface contracts and domain identifiers (<code>equals</code>) rather than object identity or concrete class checks.
+              As GoF warns for proxies (p. 232) and Decorators, a proxy is a separate wrapper object with its own generated class. Both <code>==</code> and exact <code>getClass()</code> checks against <code>RealSubject</code> will fail. Use interface methods and domain IDs (<code>equals</code>) instead of <code>==</code> or exact class checks.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Contrast how <code>Collections.unmodifiableList(list)</code> (Proxy) differs from <code>Collections.synchronizedList(list)</code> (Decorator) despite both wrapping a <code>List</code>.</summary>
+            <summary>Scenario: Explain how <code>Collections.unmodifiableList(list)</code> (Proxy) differs from <code>Collections.synchronizedList(list)</code> (Decorator) even though both wrap a <code>List</code>.</summary>
             <div class="qa-answer">
-              <code>unmodifiableList</code> is a <strong>Protection Proxy</strong>: its intent is to <em>control/restrict access</em> by throwing <code>UnsupportedOperationException</code> on mutating methods. <code>synchronizedList</code> is a <strong>Decorator</strong>: its intent is to <em>add a responsibility</em> (thread-safe mutual exclusion) before delegating every operation.
+              <code>unmodifiableList</code> is a <strong>Protection Proxy</strong>: it <em>blocks write access</em> by throwing <code>UnsupportedOperationException</code> on change methods. <code>synchronizedList</code> is a <strong>Decorator</strong>: it <em>adds thread-safe locking</em> around every method before forwarding to the wrapped list.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>Intent (Object Behavioral; a.k.a. Policy):</strong> Define a family of algorithms, encapsulate each one, and make them interchangeable. Strategy lets the algorithm vary independently from clients that use it. Hard-wiring multiple algorithms (e.g., line-breaking, sorting, pricing, or retry policies) inside a <code>Context</code> via inheritance or conditional flags bloats the class, prevents runtime swapping, and exposes algorithm-specific data structures.</p>
+          <p><strong>Intent (Object Behavioral; a.k.a. Policy):</strong> Group a family of algorithms, wrap each one in its own class, and make them easy to swap. Strategy lets an algorithm change separately from the callers that use it. Hard-coding several algorithms (like sorting, pricing, or retry rules) inside a <code>Context</code> using <code>if-else</code> flags or subclasses bloats the class and stops you from swapping them at runtime.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a GPS navigation app: the map screen and turn-by-turn speaker (<code>Context</code>) stay identical whether you select "Fastest Route," "Avoid Tolls," or "Scenic Bike Path." Instead of building three separate GPS devices (subclassing), the app plugs in one interchangeable routing chip (<code>Strategy</code>) and lets you swap chips on the fly without changing the rest of the app.</p>
+          <p>Think of a GPS navigation app. The map screen and voice speaker (<code>Context</code>) stay the same whether you pick "Fastest Route," "Avoid Tolls," or "Scenic Bike Path." Instead of building three separate GPS devices, the app plugs in one swappable routing chip (<code>Strategy</code>) and lets you switch chips anytime without changing the rest of the app.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Strategy</code> (common algorithm interface), <code>ConcreteStrategy</code> (implements one variant), and <code>Context</code> (configured with a <code>Strategy</code> reference and delegates work to it).</li>
-            <li><strong>Passing data to Strategy:</strong> Either pass only the needed arguments ("take the data to the strategy"—loose coupling, though simple strategies may ignore unused parameters) or pass the <code>Context</code> itself so the strategy pulls what it needs (tighter coupling to <code>Context</code>'s interface).</li>
-            <li><strong>Optional default strategy:</strong> <code>Context</code> can hold a sensible default strategy (or check for null/default) so simple callers don't have to pick one.</li>
-            <li><strong>JDK / Java ecosystem note:</strong> <code>java.util.Comparator&lt;T&gt;</code> (<code>list.sort(Comparator.comparing(User::name))</code>), <code>java.util.concurrent.RejectedExecutionHandler</code>, and every <code>@FunctionalInterface</code> (<code>Function</code>, <code>Predicate</code>) eliminate boilerplate ConcreteStrategy subclasses via lambdas and method references.</li>
+            <li><strong>Participants:</strong> <code>Strategy</code> (common algorithm interface), <code>ConcreteStrategy</code> (implements one variant), and <code>Context</code> (holds a <code>Strategy</code> and calls it to do the work).</li>
+            <li><strong>Passing data to Strategy:</strong> You can pass just the needed values ("take the data to the strategy"—loose coupling, though simple strategies ignore extra arguments). Or pass the <code>Context</code> itself so the strategy pulls what it needs (tighter coupling to <code>Context</code>).</li>
+            <li><strong>Optional default strategy:</strong> <code>Context</code> can hold a sensible default strategy, so simple callers do not have to configure one.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.util.Comparator&lt;T&gt;</code> (<code>list.sort(Comparator.comparing(User::name))</code>), <code>RejectedExecutionHandler</code>, and any <code>@FunctionalInterface</code> (<code>Function</code>, <code>Predicate</code>) let you pass lambdas or method references instead of writing lots of small classes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -104,34 +104,34 @@ list.sort(Comparator.comparingInt(Item::priority).reversed());</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Client awareness required:</strong> Clients must understand how strategies differ (e.g., latency vs. accuracy) in order to choose the right one—don't expose Strategy when variation isn't meaningful to callers.</li>
-            <li><strong>Interface communication overhead:</strong> A wide <code>Strategy</code> signature forces <code>Context</code> to prepare parameters that trivial strategies ignore.</li>
-            <li><strong>Object allocation overhead:</strong> Creating stateful strategy objects per call adds GC pressure; keep strategies stateless so they can be shared as <strong>Flyweights</strong> or static lambdas.</li>
-            <li><strong>Related Patterns:</strong> <strong>Flyweight</strong> (shared stateless strategies), <strong>Template Method</strong> (inheritance varying steps vs. Strategy's delegation of the whole algorithm), <strong>State</strong>.</li>
+            <li><strong>Callers must know the choices:</strong> Callers need to understand how strategies differ (like speed vs. accuracy) to pick the right one. Skip Strategy if callers should not have to choose.</li>
+            <li><strong>Extra parameter cost:</strong> One shared <code>Strategy</code> method forces <code>Context</code> to prepare inputs that simple strategies never use.</li>
+            <li><strong>Object creation cost:</strong> Building new stateful strategy objects on every call creates extra garbage. Keep strategies stateless so you can share them as <strong>Flyweights</strong> or static lambdas.</li>
+            <li><strong>Related Patterns:</strong> <strong>Flyweight</strong> (sharing stateless strategies), <strong>Template Method</strong> (subclasses changing small steps vs. Strategy swapping the whole algorithm), <strong>State</strong>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does GoF highlight "communication overhead between Strategy and Context" in <code>Compositor::Compose(natural[], stretch[], shrink[], ...)</code>, and what are the two ways to resolve it?</p>
+          <p>Why does GoF warn about "communication overhead between Strategy and Context" in <code>Compositor::Compose(natural[], stretch[], shrink[], ...)</code>, and what are the two ways to handle it?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Because all <code>ConcreteStrategy</code> implementations share one interface, <code>Composition</code> passes arrays like <code>stretch[]</code> and <code>shrink[]</code> even to <code>SimpleCompositor</code> and <code>ArrayCompositor</code>, which ignore them. The two approaches are: (1) pass all data as parameters (maximizing decoupling at some parameter-prep cost) or (2) pass the <code>Context</code> reference itself so complex strategies pull only the fields they need (at the cost of exposing more of <code>Context</code>).
+              Because every <code>ConcreteStrategy</code> uses the same interface, <code>Composition</code> builds and passes arrays like <code>stretch[]</code> and <code>shrink[]</code> even to <code>SimpleCompositor</code> and <code>ArrayCompositor</code>, which ignore them. You can either (1) pass all data as arguments for looser coupling at some setup cost, or (2) pass <code>Context</code> itself so complex strategies pull only what they need, at the cost of exposing more of <code>Context</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You have 4 discount calculation rules, each needing only <code>OrderTotal</code>. Should you create 4 <code>ConcreteStrategy</code> classes or use a Java <code>@FunctionalInterface</code> / <code>enum</code>?</summary>
+            <summary>Scenario: You have 4 discount rules, and each needs only <code>OrderTotal</code>. Should you write 4 <code>ConcreteStrategy</code> classes or use a Java <code>@FunctionalInterface</code> or <code>enum</code>?</summary>
             <div class="qa-answer">
-              Prefer a <code>@FunctionalInterface</code> (like <code>UnaryOperator&lt;BigDecimal&gt;</code> or a domain interface) with lambdas/method references—or an <code>enum</code> implementing the Strategy interface when the set of policies is closed and needs serialization/lookup by name—avoiding unnecessary class boilerplate while keeping full GoF interchangeability.
+              Use a <code>@FunctionalInterface</code> (like <code>UnaryOperator&lt;BigDecimal&gt;</code> or your own interface) with lambdas and method references. Or use an <code>enum</code> that implements the Strategy interface if the list of rules is fixed and needs lookup by name. Both skip class boilerplate while keeping strategies swappable.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: When should you choose Strategy over Template Method for varying an algorithm?</summary>
+            <summary>Scenario: When should you pick Strategy instead of Template Method to vary an algorithm?</summary>
             <div class="qa-answer">
-              Choose <strong>Strategy</strong> when the <em>entire</em> algorithm needs to be swapped dynamically at runtime or reused across unrelated contexts via composition. Choose <strong>Template Method</strong> when the overall skeleton is invariant and subclasses only customize specific internal steps via inheritance.
+              Pick <strong>Strategy</strong> when you need to swap the <em>whole</em> algorithm at runtime or reuse it across unrelated classes via composition. Pick <strong>Template Method</strong> when the outer flow stays fixed and subclasses only change specific steps via inheritance.
             </div>
           </details>
         </section>

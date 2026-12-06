@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Varargs is a leaky abstraction that secretly allocates an array to hold arguments; when those arguments have a non-reifiable generic type (like <code>List&lt;String&gt;...</code>), Java emits heap-pollution warnings and can trigger hidden <code>ClassCastException</code>s even without explicit casts.</p>
+          <p>Variable-length arguments (<em>varargs</em>, like <code>T...</code>) secretly create an array to hold the inputs. When those inputs use a generic type (like <code>List&lt;String&gt;...</code>), Java creates a generic array behind the scenes. That triggers warnings and can cause hidden <code>ClassCastException</code> crashes even with no casts in your code.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Varargs is like calling a caterer who packs whatever dishes you pass into a hidden cardboard tray (an array) before walking into the kitchen. Usually you aren't allowed to build a tray of generic dishes (Item 28), so Java puts a warning sticker on the tray. If the chef only reads the dishes off the tray and never swaps a dish in the tray or hands the tray itself back out the door, you can put a <code>@SafeVarargs</code> seal of approval on the kitchen—or skip the tray entirely and just ask callers to hand you a <code>List</code>.</p>
+          <p>Varargs is like a caterer who packs the dishes you pass into a hidden tray (an array) before entering the kitchen. Normally Java bans arrays of generic types (Item 28), so it puts a warning sticker on that tray. If the chef only reads the dishes off the tray and never changes or hands out the tray itself, you can put a <code>@SafeVarargs</code> seal on the method. Or skip the tray completely and ask callers to pass a <code>List</code>.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Verify two strict safety rules on any generic varargs method: (1) never store anything into the varargs parameter array, and (2) never let a reference to that array (or a clone) escape to untrusted code or callers.</li>
-            <li>If both hold—and the method cannot be overridden (<code>static</code>, <code>final</code> instance, or Java 9+ <code>private</code> instance)—annotate it with <code>@SafeVarargs</code> to silence warnings for both author and callers.</li>
-            <li>Never return the varargs array itself (as in <code>toArray(T... args)</code>), because callers receive an erased <code>Object[]</code> that fails with <code>ClassCastException</code> at the call site.</li>
-            <li>When safety cannot be guaranteed (or you prefer compiler-proven safety), replace <code>T...</code> with a <code>List&lt;T&gt;</code> parameter and let callers pass <code>List.of(...)</code>.</li>
+            <li>Check two strict rules before keeping a generic varargs method: (1) never store anything inside the varargs array, and (2) never let that array escape to callers or other code.</li>
+            <li>If both rules hold—and the method cannot be overridden (<code>static</code>, <code>final</code>, or Java 9+ <code>private</code> instance)—add <code>@SafeVarargs</code> to silence warnings for you and your callers.</li>
+            <li>Never return the varargs array itself (as in <code>toArray(T... args)</code>). Callers may receive an <code>Object[]</code> that crashes with <code>ClassCastException</code> at the call site.</li>
+            <li>If you cannot guarantee safety, or want the compiler to prove it for you, replace <code>T...</code> with a <code>List&lt;T&gt;</code> parameter and let callers pass <code>List.of(...)</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -92,19 +92,19 @@ static &lt;T&gt; List&lt;T&gt; flatten(List&lt;List&lt;? extends T&gt;&gt; lists
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Replacing <code>T...</code> with <code>List&lt;T&gt;</code> gives compiler-verified type safety without relying on a developer's <code>@SafeVarargs</code> promise, at the cost of slightly more verbose call sites (<code>flatten(List.of(a, b))</code>).</li>
-            <li><strong>When NOT to use:</strong> <code>@SafeVarargs</code> cannot be placed on overridable non-final instance methods (subclasses could override them unsafely), and must never be placed on methods that mutate or return the varargs array.</li>
-            <li><strong>How it breaks:</strong> Returning <code>args</code> from <code>&lt;T&gt; T[] toArray(T... args)</code> inside a generic caller <code>pickTwo(T a, T b, T c)</code> allocates an <code>Object[]</code>; when <code>main</code> assigns <code>String[] s = pickTwo("Good", "Fast", "Cheap")</code>, the compiler's hidden cast throws <code>ClassCastException</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Changing <code>T...</code> to <code>List&lt;T&gt;</code> lets the compiler prove type safety instead of relying on your <code>@SafeVarargs</code> promise. The trade-off is slightly longer calls like <code>flatten(List.of(a, b))</code>.</li>
+            <li><strong>When NOT to use:</strong> You cannot put <code>@SafeVarargs</code> on overridable non-final instance methods, because a subclass could override them unsafely. Never put it on methods that edit or return the varargs array.</li>
+            <li><strong>How it breaks:</strong> Suppose <code>pickTwo(T a, T b, T c)</code> calls <code>toArray(a, b)</code>, which returns <code>args</code>. Because <code>T</code> is erased inside <code>pickTwo</code>, Java creates an <code>Object[]</code>. When <code>main</code> runs <code>String[] s = pickTwo("Good", "Fast", "Cheap")</code>, the hidden cast throws <code>ClassCastException</code>.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Spot why <code>static void dangerous(List&lt;String&gt;... stringLists)</code> crashes even with zero casts, and rewrite <code>pickTwo(T a, T b, T c)</code> using <code>List</code> so it is 100% typesafe.</p>
+          <p>Explain why <code>static void dangerous(List&lt;String&gt;... stringLists)</code> can crash even without any visible cast. Then rewrite <code>pickTwo(T a, T b, T c)</code> using <code>List</code> so it is 100% type-safe.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>In <code>dangerous</code>, assigning <code>Object[] objects = stringLists; objects[0] = List.of(42);</code> causes heap pollution because <code>stringLists</code> has runtime type <code>List[]</code>; reading <code>stringLists[0].get(0)</code> triggers an invisible compiler cast to <code>String</code> and throws <code>ClassCastException</code>.</p>
+              <p>In <code>dangerous</code>, writing <code>Object[] objects = stringLists; objects[0] = List.of(42);</code> corrupts the array (heap pollution) because <code>stringLists</code> is really a <code>List[]</code> at runtime. Later, reading <code>stringLists[0].get(0)</code> hits a hidden compiler cast to <code>String</code> and throws <code>ClassCastException</code>.</p>
               <pre><code>static &lt;T&gt; List&lt;T&gt; pickTwo(T a, T b, T c) {
   switch (ThreadLocalRandom.current().nextInt(3)) {
     case 0: return List.of(a, b);
@@ -120,15 +120,15 @@ static &lt;T&gt; List&lt;T&gt; flatten(List&lt;List&lt;? extends T&gt;&gt; lists
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: A generic varargs method never writes into its <code>T... args</code> array, so you assume it is safe. What second mistake can still cause a <code>ClassCastException</code> two stack frames away?</summary>
+            <summary>Scenario 1: A generic varargs method never writes into its <code>T... args</code> array, so you think it is safe. What second mistake can still cause a <code>ClassCastException</code> two methods away?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Letting a reference to the <code>args</code> array escape (e.g., returning <code>args</code> or passing it to a non-<code>@SafeVarargs</code> method). Inside another generic method, <code>args</code> is allocated as <code>Object[]</code>, causing a hidden cast failure at the caller.
+              <strong>Answer:</strong> Letting a reference to the <code>args</code> array escape (for instance, returning <code>args</code> or passing it to an unsafe method). Inside another generic method, <code>args</code> is created as an <code>Object[]</code>, causing a hidden cast crash at the caller.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why is it safe for a <code>@SafeVarargs</code> method to pass its <code>T... args</code> array to another method in two specific cases?</summary>
+            <summary>Scenario 2: What are the only two cases where a <code>@SafeVarargs</code> method can safely pass its <code>T... args</code> array to another method?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> It is safe only if (1) the target is another varargs method correctly annotated with <code>@SafeVarargs</code>, or (2) the target is a non-varargs method that merely reads/computes a function of the array contents without storing or leaking the array.
+              <strong>Answer:</strong> It is safe only when (1) the other method is also marked <code>@SafeVarargs</code> and truly safe, or (2) the other method is a regular non-varargs method that only reads the array items without saving or returning the array.
             </div>
           </details>
         </section>

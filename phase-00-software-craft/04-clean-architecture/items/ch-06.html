@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Rooted in Alonzo Church's 1936 &lambda;-calculus, functional programming rests on one core rule: <strong>variables in functional languages do not vary</strong> (immutability—no unrestricted assignment). Contrast a mutable Java loop <code>for (int i = 0; i &lt; 25; i++)</code> with Clojure's lazy <code>(take 25 (map (fn [x] (* x x)) (range)))</code> where no symbol changes state. Why does an architect care? Because <strong>all race conditions, deadlocks, and concurrent update problems are caused by mutable variables</strong> (and mutable locks). If no variable is ever mutated, concurrent update bugs cannot occur. Because real systems lack infinite CPU and RAM, architects achieve practical immutability through two patterns: <strong>Segregation of Mutability</strong> and <strong>Event Sourcing</strong>.</p>
+          <p>Based on Alonzo Church's 1936 &lambda;-calculus, functional programming has one core rule: <strong>variables never change</strong> (immutability—once a value is set, you cannot overwrite it). Compare a Java loop <code>for (int i = 0; i &lt; 25; i++)</code> that changes <code>i</code> with Clojure's lazy <code>(take 25 (map (fn [x] (* x x)) (range)))</code> where nothing mutates. Why does an architect care? Because <strong>every race condition, deadlock, and bad concurrent update comes from changeable variables</strong> (and changeable locks). If no variable ever changes, concurrent update bugs cannot happen. Since computers do not have infinite CPU and disk space, architects use two practical patterns: <strong>Segregation of Mutability</strong> and <strong>Event Sourcing</strong>.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of your Git repository or a bank ledger. Git never overwrites past commits in place; it only appends new immutable commits, and your current working tree is computed from that history. Similarly, in a traditional CRUD bank app, two threads racing to update <code>balance = balance - 50</code> overwrite each other or deadlock on row locks. With <strong>Event Sourcing</strong>, you stop storing mutable <code>balance</code> altogether and store only an append-only log of immutable transactions (deposits and withdrawals)—turning CRUD into <strong>CR (Create, Read)</strong>. No updates and no deletes means zero concurrent update collisions; you compute the current balance on demand (or from a midnight snapshot plus today's events).</p>
+          <p>Think of Git or a bank ledger. Git never overwrites old commits; it only adds new fixed commits, and builds your current files from that history. In a regular CRUD (Create, Read, Update, Delete) bank app, two threads changing <code>balance = balance - 50</code> at once can lose money or lock up. With <strong>Event Sourcing</strong>, you stop saving a changeable <code>balance</code> and only save an append-only list of fixed events (deposits and withdrawals). That turns CRUD into <strong>CR (Create, Read)</strong>—no updates and no deletes. Zero overwrites means zero update clashes; you calculate the current balance from the log (or from a midnight snapshot plus today's events).</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Segregate Mutability:</strong> Partition the application into purely functional, immutable components (domain calculations, transformations) and small, isolated mutable components.</li>
-            <li><strong>Push Logic Out of Mutable State:</strong> Drive as much business logic as possible into the immutable core; keep mutable state boundaries thin.</li>
-            <li><strong>Guard Remaining Mutation:</strong> Protect unavoidable state transitions with transactional memory or compare-and-swap primitives (like Clojure's <code>atom</code> + <code>swap!</code> or Java's <code>AtomicReference.updateAndGet</code>), recognizing single-variable CAS cannot protect multi-variable invariants alone.</li>
-            <li><strong>Prefer Event Sourcing (CR over CRUD):</strong> Where storage and compute permit, store immutable append-only events rather than mutating state in place, folding events (optionally from periodic snapshots) to derive current state.</li>
+            <li><strong>Separate Changeable State (Segregation of Mutability):</strong> Split your app into pure, unchangeable parts (business math and rules) and small, isolated parts that hold changeable state.</li>
+            <li><strong>Push Logic Into the Unchangeable Core:</strong> Keep as much business logic as possible inside pure, immutable functions. Keep the changeable shell thin.</li>
+            <li><strong>Guard Needed State Changes:</strong> Protect unavoidable updates using transactional memory or compare-and-swap (CAS, an atomic check-and-replace operation like Clojure's <code>atom</code> + <code>swap!</code> or Java's <code>AtomicReference.updateAndGet</code>). Remember one CAS variable cannot protect two linked fields together.</li>
+            <li><strong>Use Event Sourcing (CR over CRUD):</strong> When disk and CPU allow, store append-only events instead of updating rows in place, and replay them (from periodic snapshots) to get current state.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -98,19 +98,21 @@ public final class AccountLedger {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Event sourcing and immutable data structures require substantially more storage and replay CPU (requiring periodic snapshots like midnight state checkpoints), plus careful handling of schema evolution for old events.</li>
-            <li><strong>When NOT to use:</strong> Simple low-concurrency CRUD forms, ephemeral caches, or tight inner loops where in-place mutation is local to a single thread and never shared across threads or boundaries.</li>
-            <li><strong>How it breaks:</strong> Assuming a single compare-and-swap variable (like one <code>AtomicReference</code> or Clojure <code>atom</code>) guarantees safety across <em>multiple</em> dependent variables—multi-variable updates still race or deadlock without coordinated transactions; also failing to snapshot unbounded event streams causes read latency to explode over time.</li>
+            <li><strong>Cost / Trade-off:</strong> Event sourcing and immutable objects use more storage and replay CPU (needing periodic checkpoints like midnight snapshots) and require careful planning when old event formats change.</li>
+            <li><strong>When NOT to use:</strong> Simple single-user CRUD forms, short-lived caches, or tight loops where local changes stay inside one thread and never cross boundaries.</li>
+            <li><strong>How it breaks:</strong> Thinking one compare-and-swap variable (like one <code>AtomicReference</code> or Clojure <code>atom</code>) keeps <em>multiple</em> linked fields safe—two separate atoms can still race or go out of sync. Also, skipping snapshots on long event logs makes reads painfully slow over time.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>State why immutability eliminates race conditions and deadlocks, explain the two architectural compromises Martin gives for making immutability practical without infinite CPU/storage, and summarize all three paradigms from Part II into the four primitives that compose all software.</p>
+          <p>Explain why immutability stops race conditions and deadlocks. Name the two practical patterns Martin gives when you do not have infinite CPU and disk space. Then list the four building blocks from Part II that make up all software.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Why immutability prevents concurrency bugs:</strong> Every race condition, concurrent update anomaly, and deadlock requires mutable variables or mutable locks. <strong>Two compromises:</strong> (1) <em>Segregation of mutability</em>—push logic into immutable components and isolate mutable state behind transactional memory / compare-and-swap; (2) <em>Event sourcing</em>—store append-only events (CR instead of CRUD) and fold them (with periodic snapshots) to compute state. <strong>Part II summary:</strong> All software is composed of <strong>sequence, selection, iteration, and indirection</strong>—nothing more, nothing less.
+              <strong>Why immutability stops concurrency bugs:</strong> Every race condition, bad update, and deadlock needs changeable variables or changeable locks.<br>
+              <strong>Two practical patterns:</strong> (1) <em>Segregation of mutability</em>—move logic into unchangeable components and guard thin changeable state with transactions or compare-and-swap; (2) <em>Event sourcing</em>—save append-only events (CR instead of CRUD) and replay them from periodic snapshots.<br>
+              <strong>Part II summary:</strong> All software is built from just four pieces: <strong>sequence, selection, iteration, and indirection</strong>.
             </div>
           </details>
         </section>
@@ -118,15 +120,15 @@ public final class AccountLedger {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your Java service uses an immutable <code>AtomicReference&lt;Inventory&gt;</code> for stock counts and another <code>AtomicReference&lt;Ledger&gt;</code> for payments. A teammate claims "Because we use lock-free CAS atoms, multi-step checkouts are concurrency-safe." What flaw does Chapter 6 warn about?</summary>
+            <summary>Scenario: Your Java service uses one <code>AtomicReference&lt;Inventory&gt;</code> for stock and another <code>AtomicReference&lt;Ledger&gt;</code> for payments. A coworker says, "Since we use lock-free CAS atoms, multi-step checkouts are thread-safe." What flaw does Chapter 6 warn about?</summary>
             <div class="qa-answer">
-              Single-variable compare-and-swap (like Clojure's <code>atom</code> / <code>swap!</code> or Java's <code>AtomicReference</code>) only protects one variable at a time. When <strong>multiple dependent variables</strong> must change together, single-atom CAS cannot prevent race conditions or deadlocks—you need either a unified immutable state/event log or proper multi-variable transactional coordination.
+              Single-variable compare-and-swap (like Clojure's <code>atom</code> / <code>swap!</code> or Java's <code>AtomicReference</code>) only guards one variable at a time. When <strong>two or more linked variables</strong> must update together, separate atoms cannot stop race conditions or mismatched state—you need one combined immutable state, an event log, or a proper multi-step transaction.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: An architect proposes Event Sourcing for an audit-heavy billing ledger, but the DBA objects that replaying 10 years of transactions on every balance read will crawl. What Chapter 6 technique solves this while keeping the store CR-only?</summary>
+            <summary>Scenario: An architect suggests Event Sourcing for a billing ledger, but the DBA warns that replaying 10 years of events on every balance read will be way too slow. What Chapter 6 technique fixes this while keeping the store CR-only?</summary>
             <div class="qa-answer">
-              <strong>Periodic snapshots</strong> (e.g., computing and saving the state every midnight). The event log remains strictly append-only (Create/Read—never updated or deleted), and reads only need to fold transactions since the latest snapshot rather than from the beginning of time.
+              <strong>Periodic snapshots</strong> (such as saving the computed balance every midnight). The event log stays append-only (Create/Read—never updated or deleted), and reads only replay events since the last snapshot instead of all 10 years.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Compact Java syntax like <code>++count</code> or <code>if (instance == null) instance = new ...</code> hides multi-step sequences—<strong>read-modify-write</strong> and <strong>check-then-act</strong>. When threads interleave mid-sequence, a thread acts on a stale observation, producing <strong>race conditions</strong> (lost updates or duplicate initialization). Making these <em>compound actions</em> indivisible (atomic) eliminates the interleaving window.</p>
+          <p>Short Java lines like <code>++count</code> or <code>if (instance == null) instance = new ...</code> look like one step, but they are actually several steps: <strong>read-modify-write</strong> and <strong>check-then-act</strong>. When threads jump in between those steps, one thread acts on outdated facts. This causes <strong>race conditions</strong> (bugs where lucky timing decides whether you lose counts or build duplicate objects). Making those multi-step <em>compound actions</em> indivisible (atomic) closes the gap.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Remember JCIP's Starbucks analogy: you arrive at Starbucks A at noon, don't see your friend, and walk up the street to Starbucks B. While you're walking, your friend arrives at A, doesn't see you, and walks to B. Your observation ("he's not at A") became stale the second you walked out the door! That is a <em>check-then-act</em> race condition. Replacing a raw <code>long</code> counter with an <code>AtomicLong</code> is like installing a turnstile that clicks and advances in one indivisible mechanical motion.</p>
+          <p>Think of JCIP's Starbucks story. You walk into Starbucks A at noon, see your friend is not there, and walk to Starbucks B. While you walk, your friend enters Starbucks A, sees you are not there, and walks to B. Your check ("he is not at A") went out of date the moment you stepped outside! That is a <em>check-then-act</em> race condition. Swapping a plain <code>long</code> counter for an <code>AtomicLong</code> is like putting in a turnstile that clicks and adds 1 in one solid motion.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Read-modify-write (<code>UnsafeCountingFactorizer</code>):</strong> <code>++count</code> is three discrete operations (fetch, add 1, store). Two threads seeing <code>9</code> both write <code>10</code>, permanently losing an increment.</li>
-            <li><strong>Check-then-act (<code>LazyInitRace</code>):</strong> Checking <code>if (instance == null)</code> and then constructing <code>new ExpensiveObject()</code> allows two concurrent callers to create and receive two different instances.</li>
-            <li><strong>Compound action definition:</strong> Operations A and B are atomic with respect to each other if, from A's view, either all of B has executed or none of B has executed.</li>
-            <li><strong>Delegating single-variable state (<code>CountingFactorizer</code>):</strong> Replacing <code>private long count</code> with <code>private final AtomicLong count = new AtomicLong(0)</code> and calling <code>count.incrementAndGet()</code> makes every state transition atomic when the class has only one state variable.</li>
+            <li><strong>Read-modify-write (<code>UnsafeCountingFactorizer</code>):</strong> <code>++count</code> is three separate steps: read the value, add 1, and write it back. If two threads both read <code>9</code>, both write <code>10</code>, and one count disappears forever.</li>
+            <li><strong>Check-then-act (<code>LazyInitRace</code>):</strong> Checking <code>if (instance == null)</code> and then running <code>new ExpensiveObject()</code> lets two threads both see <code>null</code> and build two separate objects.</li>
+            <li><strong>What atomic means:</strong> Two actions A and B are <em>atomic</em> with respect to each other if, from A's view, either all of B finished or none of B started yet.</li>
+            <li><strong>Using an atomic class (<code>CountingFactorizer</code>):</strong> When a class has only one state field, replacing <code>private long count</code> with <code>private final AtomicLong count = new AtomicLong(0)</code> and calling <code>count.incrementAndGet()</code> makes every update atomic.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -96,33 +96,33 @@ public class CountingFactorizer implements Servlet {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Reusing <code>java.util.concurrent.atomic</code> classes like <code>AtomicLong</code> is simple and non-blocking for a single state variable, but does not scale to invariants spanning multiple variables.</li>
-            <li><strong>When NOT to use:</strong> Do not try to manage two or more interdependent variables using separate <code>AtomicReference</code>/<code>AtomicLong</code> fields—individual atomic operations do not compose into one atomic multi-variable update.</li>
-            <li><strong>How it breaks:</strong> Confusing <em>race condition</em> (correctness depends on lucky timing) with <em>data race</em> (unsynchronized read/write of a shared non-final field); <code>UnsafeCountingFactorizer</code> suffers from both, plus stale reads.</li>
+            <li><strong>Cost / Trade-off:</strong> Built-in classes in <code>java.util.concurrent.atomic</code> (like <code>AtomicLong</code>) are fast and lock-free for one variable. However, they cannot protect rules that link two or more variables together.</li>
+            <li><strong>When NOT to use:</strong> Do not manage two linked values with two separate <code>AtomicReference</code> or <code>AtomicLong</code> fields. Updating them one by one still leaves an unsafe gap between the two updates.</li>
+            <li><strong>How it breaks:</strong> Mixing up a <em>race condition</em> (correctness depends on lucky thread timing) and a <em>data race</em> (reading/writing a shared non-final field without synchronization). <code>UnsafeCountingFactorizer</code> has both bugs, plus stale reads.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, classify <code>LazyInitRace</code> vs. <code>UnsafeCountingFactorizer</code> by compound-action category, and explain why <code>AtomicLong</code> makes <code>CountingFactorizer</code> thread-safe.</p>
+          <p>Close your notes and name the compound-action type of <code>LazyInitRace</code> vs. <code>UnsafeCountingFactorizer</code>. Then explain why <code>AtomicLong</code> makes <code>CountingFactorizer</code> thread-safe.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>LazyInitRace</code> is a <strong>check-then-act</strong> race condition (testing <code>instance == null</code> then allocating). <code>UnsafeCountingFactorizer</code> is a <strong>read-modify-write</strong> race condition (<code>++count</code> depends on its previous value). <code>CountingFactorizer</code> is thread-safe because its <em>entire</em> mutable state consists of that single <code>AtomicLong</code>, and all transitions on it (<code>incrementAndGet()</code>, <code>get()</code>) are atomic.
+              <code>LazyInitRace</code> is a <strong>check-then-act</strong> race condition (checking <code>instance == null</code> and then creating the object). <code>UnsafeCountingFactorizer</code> is a <strong>read-modify-write</strong> race condition (<code>++count</code> depends on the old value). <code>CountingFactorizer</code> is thread-safe because that single <code>AtomicLong</code> is its <em>entire</em> changing state, and every operation on it (<code>incrementAndGet()</code>, <code>get()</code>) is atomic.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Suppose a class uses <code>AtomicLong</code> for a counter, and you later make every access synchronized or add a second <code>AtomicReference</code> related by an invariant. Does <code>AtomicLong</code> still guarantee thread safety of the whole class?</summary>
+            <summary>Scenario: A class uses an <code>AtomicLong</code> counter, and later you add a second <code>AtomicReference</code> that must stay in sync with the counter. Does <code>AtomicLong</code> still keep the whole class thread-safe?</summary>
             <div class="qa-answer">
-              No for the second <code>AtomicReference</code>: while each atomic variable is individually thread-safe, updating or reading two related atomic variables separately leaves a window where invariants between them can be violated.
+              No. Each atomic field is safe on its own, but reading or changing two linked atomic fields in separate calls leaves a gap where the rule tying them together can break.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: What is the difference between a <em>race condition</em> and a <em>data race</em> in JCIP?</summary>
+            <summary>Scenario: In JCIP, what is the difference between a <em>race condition</em> and a <em>data race</em>?</summary>
             <div class="qa-answer">
-              A <strong>race condition</strong> happens when correctness depends on the relative timing/interleaving of threads (e.g., check-then-act on a thread-safe collection). A <strong>data race</strong> happens when a shared non-final field is read/written by multiple threads without synchronization, leaving the program without useful JMM semantics. Not all race conditions are data races, and vice versa.
+              A <strong>race condition</strong> happens when correctness depends on lucky thread timing (for example, check-then-act on a thread-safe map). A <strong>data race</strong> happens when two threads touch a shared non-<code>final</code> field without synchronization and at least one writes, giving the program no clear memory order. Not every race condition is a data race, and not every data race causes a wrong result.
             </div>
           </details>
         </section>

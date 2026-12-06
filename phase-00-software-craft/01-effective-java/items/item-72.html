@@ -44,18 +44,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Inventing bespoke exception classes for common preconditions forces every developer to learn unfamiliar types, clutters codebases, increases class-loading memory overhead, and brings hidden serialization compatibility burdens because every <code>Throwable</code> implements <code>Serializable</code>.</p>
+          <p>Inventing custom exception classes for everyday input errors forces every developer to learn new types and bloats your codebase. It also loads more classes into memory and adds long-term serialization rules, because every <code>Throwable</code> implements <code>Serializable</code>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Standard exceptions are like international road signs—a red octagon always means "Stop," and a yellow yield triangle always means "Yield." If every town invented its own purple hexagon for "Bad Driver Input," drivers would constantly pull over to look up the manual. Using Java's built-in signs lets every reader instantly understand what went wrong without reading custom class definitions.</p>
+          <p>Standard exceptions are like global road signs: a red octagon always means "Stop," and a yellow triangle always means "Yield." If every town invented its own purple hexagon for "Bad Input," drivers would stop constantly to read the rulebook. Using Java's built-in exceptions lets any reader see what went wrong right away.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Match the failure mode to the standard JDK exception: <code>IllegalArgumentException</code> (bad non-null arg), <code>IllegalStateException</code> (bad receiver state), <code>NullPointerException</code> (forbidden <code>null</code>), <code>IndexOutOfBoundsException</code> (bad index), <code>ConcurrentModificationException</code>, or <code>UnsupportedOperationException</code>.</li>
-            <li>When an error could be seen as either bad argument or bad state (e.g., dealing more cards than remain in a deck), throw <code>IllegalStateException</code> if <em>no</em> argument value would have worked; otherwise throw <code>IllegalArgumentException</code>.</li>
-            <li>Never throw <code>Exception</code>, <code>RuntimeException</code>, <code>Throwable</code>, or <code>Error</code> directly—treat them as abstract base classes.</li>
+            <li>Match each failure to Java's standard exceptions: <code>IllegalArgumentException</code> (bad non-null value), <code>IllegalStateException</code> (object is in the wrong state), <code>NullPointerException</code> (forbidden <code>null</code>), <code>IndexOutOfBoundsException</code> (bad index), <code>ConcurrentModificationException</code>, or <code>UnsupportedOperationException</code>.</li>
+            <li>When a failure looks like either a bad argument or bad state (like dealing more cards than left in a deck), throw <code>IllegalStateException</code> if <em>no</em> argument could have worked; otherwise throw <code>IllegalArgumentException</code>.</li>
+            <li>Never throw <code>Exception</code>, <code>RuntimeException</code>, <code>Throwable</code>, or <code>Error</code> directly—treat them like abstract base classes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -68,7 +68,7 @@ if (name == null)
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Standard JDK exceptions matching documented semantics
+              <pre><code>// Standard JDK exceptions matching documented meaning
 if (repeat &lt; 0)
     throw new IllegalArgumentException("repeat &lt; 0: " + repeat);
 Objects.requireNonNull(name, "name must not be null");</code></pre>
@@ -78,33 +78,33 @@ Objects.requireNonNull(name, "name must not be null");</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Reusing standard exceptions limits your ability to attach custom structured fields or recovery methods unless you subclass them.</li>
-            <li><strong>When NOT to use:</strong> Do not reuse a standard exception merely because its name sounds right—only reuse it when your failure condition matches the exception's documented Javadoc semantics (e.g., <code>ArithmeticException</code> for divide-by-zero, not invalid SQL).</li>
-            <li><strong>How it breaks:</strong> Throwing raw <code>RuntimeException</code> or <code>Exception</code> prevents callers from catching specific failure types without catching unrelated exceptions from deeper calls.</li>
+            <li><strong>Cost / Trade-off:</strong> Reusing standard exceptions means you cannot add custom fields or recovery methods unless you create a subclass.</li>
+            <li><strong>When NOT to use:</strong> Do not reuse a standard exception just because its name sounds close. Only reuse it when your failure matches the exception's Javadoc meaning (for example, <code>ArithmeticException</code> is for math errors like divide-by-zero, not bad SQL).</li>
+            <li><strong>How it breaks:</strong> Throwing plain <code>RuntimeException</code> or <code>Exception</code> stops callers from catching specific errors without catching unrelated bugs from deeper methods.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In a <code>Deck.deal(int handSize)</code> method, suppose the deck currently has 0 cards left and a caller calls <code>deal(5)</code>. Should it throw <code>IllegalArgumentException</code> or <code>IllegalStateException</code>? What if the deck has 3 cards and they call <code>deal(5)</code>?</p>
+          <p>In <code>Deck.deal(int handSize)</code>, suppose the deck has 0 cards left and a caller calls <code>deal(5)</code>. Should it throw <code>IllegalArgumentException</code> or <code>IllegalStateException</code>? What if the deck has 3 cards and they call <code>deal(5)</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Check:</strong> If the deck has 0 cards left (or if <em>no</em> valid positive hand size could succeed in the current state), throw <code>IllegalStateException</code>. If the deck has 3 cards and the caller asked for 5 (so smaller arguments like 2 would have worked), throw <code>IllegalArgumentException</code>.
+              <strong>Check:</strong> When the deck has 0 cards left (so <em>no</em> valid positive hand size could work right now), throw <code>IllegalStateException</code>. When the deck has 3 cards and they asked for 5 (so a smaller number like 2 would have worked), throw <code>IllegalArgumentException</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A parameter is passed as <code>null</code> where null is prohibited. Should you throw <code>IllegalArgumentException</code> or <code>NullPointerException</code>?</summary>
+            <summary>Scenario: A caller passes <code>null</code> where <code>null</code> is forbidden. Should you throw <code>IllegalArgumentException</code> or <code>NullPointerException</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Always throw <code>NullPointerException</code> (e.g., via <code>Objects.requireNonNull</code>). Even though a null is technically an illegal argument, strong Java convention reserves <code>NullPointerException</code> for prohibited nulls and <code>IndexOutOfBoundsException</code> for out-of-range indices.
+              <strong>Answer:</strong> Always throw <code>NullPointerException</code> (for example, via <code>Objects.requireNonNull</code>). Even though <code>null</code> is a bad argument, strong Java convention saves <code>NullPointerException</code> for forbidden nulls and <code>IndexOutOfBoundsException</code> for bad indices.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You are tempted to create a custom subclass of <code>IllegalArgumentException</code> just to add one convenience field, even though callers won't catch it programmatically. What hidden long-term cost does every custom exception carry?</summary>
+            <summary>Scenario: You want to subclass <code>IllegalArgumentException</code> just to add one extra field, even though callers will never catch it by type. What hidden long-term cost does every custom exception carry?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Every <code>Throwable</code> implements <code>Serializable</code>, meaning any custom exception class locks in serialization compatibility obligations (Item 86) across releases, in addition to adding class-loading footprint and unfamiliar API surface.
+              <strong>Answer:</strong> Every <code>Throwable</code> implements <code>Serializable</code>, so any custom exception locks you into serialization compatibility across releases (Item 86), plus extra class-loading memory and unfamiliar API types.
             </div>
           </details>
         </section>

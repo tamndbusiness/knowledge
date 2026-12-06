@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>The <code>hashCode</code> contract mandates that two objects equal by <code>equals</code> must return the exact same integer hash code. If you override <code>equals</code> without overriding <code>hashCode</code>, two logically equal instances inherit distinct <code>Object.hashCode()</code> values—causing <code>HashMap</code> and <code>HashSet</code> to search the wrong bucket or short-circuit on cached hash mismatches and silently fail to find stored keys.</p>
+          <p>The <code>hashCode</code> rule says two objects that match by <code>equals</code> must return the exact same integer hash code. If you override <code>equals</code> without overriding <code>hashCode</code>, two equal objects get different default <code>Object.hashCode()</code> numbers. Then <code>HashMap</code> and <code>HashSet</code> look in the wrong bucket or skip checking because cached hashes do not match, and fail to find stored keys.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a <code>HashMap</code> as a library with 1,000 numbered shelves. <code>hashCode()</code> tells the librarian which shelf number to walk to, and <code>equals()</code> checks the books on that shelf one by one. If you override <code>equals()</code> so two copies of the same phone number match, but leave <code>Object.hashCode()</code> untouched, the librarian drops your first copy on shelf #17 and later looks for the identical second copy on shelf #842—then swears the book isn't in the library at all. Returning a constant like <code>42</code> puts every book in the world on shelf #42, turning a fast library into one giant slow pile.</p>
+          <p>Think of a <code>HashMap</code> as a library with 1,000 numbered shelves. <code>hashCode()</code> gives the shelf number, and <code>equals()</code> checks the books on that shelf one by one. If you override <code>equals()</code> so two copies of a phone number match, but leave <code>Object.hashCode()</code> alone, the librarian puts your first copy on shelf #17 and looks for the matching copy on shelf #842—then says the book is missing! Returning a fixed number like <code>42</code> puts every book in the world on shelf #42, turning a fast library into one huge slow pile.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Initialize <code>int result</code> with the hash code of the first significant field (using <code>Type.hashCode(f)</code> for primitives, recursive <code>hashCode()</code> or <code>0</code> for nullables, and <code>Arrays.hashCode(...)</code> for arrays).</li>
-            <li>For every remaining significant field <code>f</code> used in <code>equals</code>, compute its hash code <code>c</code> and combine via <code>result = 31 * result + c;</code> (31 is an odd prime whose multiply compiles cleanly to <code>(i &lt;&lt; 5) - i</code>).</li>
-            <li>Exclude any field not used by <code>equals</code> (derived fields may be excluded, non-significant fields <em>must</em> be excluded), and return <code>result</code>.</li>
-            <li>For non-performance-critical classes, <code>Objects.hash(f1, f2, ...)</code> offers a one-liner, and for expensive immutable classes, you can eagerly compute or lazily cache <code>hashCode</code>.</li>
+            <li>Start with <code>int result</code> set to the hash code of the first significant field. Use <code>Type.hashCode(f)</code> for primitives, recursive <code>hashCode()</code> or <code>0</code> for nullable objects, and <code>Arrays.hashCode(...)</code> for arrays.</li>
+            <li>For each remaining significant field <code>f</code> used in <code>equals</code>, compute its hash code <code>c</code> and combine with <code>result = 31 * result + c;</code> (31 is an odd prime that compiles cleanly to <code>(i &lt;&lt; 5) - i</code>).</li>
+            <li>Leave out any field not used in <code>equals</code> (you may skip derived fields, and you <em>must</em> skip non-significant fields), then return <code>result</code>.</li>
+            <li>When speed is not critical, <code>Objects.hash(f1, f2, ...)</code> gives a clean one-liner. For slow, unchangeable (immutable) classes, you can compute or cache <code>hashCode</code> once.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -87,14 +87,14 @@
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>Objects.hash(...)</code> is concise and matches the recipe's distribution quality, <strong>but carries a performance caveat</strong>: it allocates a varargs <code>Object[]</code> array on every call and autoboxes/unboxes any primitive arguments, so use it only where performance is not critical.</li>
-            <li><strong>When NOT to use:</strong> Do not cache <code>hashCode</code> lazily on mutable classes (or without thread-safe publication, Item 83), and do not document the exact numeric hash formula in your public API (like <code>String</code> did), which locks you out of improving it later.</li>
-            <li><strong>How it breaks:</strong> Omitting significant fields to "speed up" hashing causes catastrophic collisions on inputs differing only in ignored regions (such as URLs under pre-Java 2 <code>String.hashCode</code>), degrading hash tables from linear to quadratic time.</li>
+            <li><strong>Cost / Trade-off:</strong> <code>Objects.hash(...)</code> is short and spreads hashes well, <strong>but has a speed cost</strong>: it creates a variable-argument (varargs) <code>Object[]</code> array on every call and wraps primitive numbers into objects (autoboxing). Use it only when top speed does not matter.</li>
+            <li><strong>When NOT to use:</strong> Do not cache <code>hashCode</code> lazily on classes that can change (or without thread-safe visibility, Item 83). Also do not promise the exact hash formula in your public docs (like <code>String</code> did), or you can never improve it later.</li>
+            <li><strong>How it breaks:</strong> Skipping significant fields to "save time" causes huge hash collisions when inputs only differ in the skipped fields (like URLs in old Java <code>String.hashCode</code>). That slows hash tables down from fast O(1) lookups to slow O(n) scans.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Implement an allocation-free <code>hashCode()</code> (without <code>Objects.hash</code>) for an immutable class with fields <code>private final String name;</code> (nullable), <code>private final double score;</code>, and <code>private final int[] tags;</code>, all significant in <code>equals</code>.</p>
+          <p>Write a fast <code>hashCode()</code> with no extra object allocations (do not use <code>Objects.hash</code>) for an unchangeable (immutable) class with fields <code>private final String name;</code> (may be <code>null</code>), <code>private final double score;</code>, and <code>private final int[] tags;</code>, all used in <code>equals</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -110,15 +110,15 @@
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You put <code>new PhoneNumber(707, 867, 5309)</code> into a <code>HashMap</code> and immediately call <code>m.get(new PhoneNumber(707, 867, 5309))</code>. Suppose by pure luck both objects hash to the same bucket. Why does <code>get()</code> still almost certainly return <code>null</code> if you forgot to override <code>hashCode()</code>?</summary>
+            <summary>Scenario: You put <code>new PhoneNumber(707, 867, 5309)</code> into a <code>HashMap</code> and call <code>m.get(new PhoneNumber(707, 867, 5309))</code>. Even if both objects happen to land in the same bucket by pure luck, why does <code>get()</code> still return <code>null</code> when you forget to override <code>hashCode()</code>?</summary>
             <div class="qa-answer">
-              <code>HashMap</code> caches the computed hash code on each entry node and checks <code>entry.hash == keyHash</code> before bothering to call <code>equals()</code>. Because the two instances inherited distinct <code>Object.hashCode()</code> integers, <code>HashMap</code> skips <code>equals()</code> even inside the same bucket!
+              <code>HashMap</code> saves the hash code on each stored entry and checks <code>entry.hash == keyHash</code> before calling <code>equals()</code>. Because the two objects get different default <code>Object.hashCode()</code> values, <code>HashMap</code> skips <code>equals()</code> even inside the same bucket!
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A teammate caches <code>hashCode</code> in a field initialized to <code>0</code>: <code>if (result == 0) { ... hashCode = result; }</code>. What subtle edge case hurts performance if an instance's real computed hash happens to be <code>0</code>?</summary>
+            <summary>Scenario: A teammate caches <code>hashCode</code> in a field that starts at <code>0</code>: <code>if (result == 0) { ... hashCode = result; }</code>. What rare case hurts speed if an object's real hash code happens to be <code>0</code>?</summary>
             <div class="qa-answer">
-              If a commonly created instance genuinely hashes to <code>0</code>, the check <code>if (result == 0)</code> triggers recalculation on every single call. Choose an initial sentinel unlikely to occur for common instances (or ensure non-zero when caching). Also ensure thread-safe visibility if accessed concurrently (Item 83).
+              If a common object actually hashes to <code>0</code>, <code>if (result == 0)</code> runs the calculation again on every single call. Pick a different starting value or make sure the cached hash is non-zero. Also make sure multiple threads can safely read it (Item 83).
             </div>
           </details>
         </section>

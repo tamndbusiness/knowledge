@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>In a single-threaded console app, an uncaught <code>RuntimeException</code> crashes the process and prints an obvious stack trace. In a concurrent application, a worker thread, GUI event-dispatch thread, or <code>Timer</code> thread can die silently—leaving the rest of the process running in a degraded or frozen state ("thread leakage") while nobody watches <code>System.err</code>.</p>
+          <p>In a single-threaded app, an uncaught <code>RuntimeException</code> crashes the program and prints a clear error trace. In a multi-threaded app, a pool worker, GUI event thread, or <code>Timer</code> thread can die quietly. The rest of the app keeps running in a broken or frozen state ("thread leakage") while nobody reads <code>System.err</code>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A thread pool worker is like a stunt driver running tracks built by strangers (<code>Runnable</code>s): you must install a roll cage (<code>try-catch</code> / <code>try-finally</code> around task execution) so a blown tire in one stunt doesn't kill the driver or take the whole track offline, <em>plus</em> a black-box recorder (<code>UncaughtExceptionHandler</code>) so if a crash still happens, the control tower logs exactly which thread died and why.</p>
+          <p>A pool worker is like a stunt driver running courses built by strangers (<code>Runnable</code> tasks). First, install a roll cage (<code>try-catch</code> / <code>try-finally</code> around each task) so one bad crash does not kill the driver or shut down the track. Second, add a black-box recorder (<code>UncaughtExceptionHandler</code>, a callback Java runs when a thread dies from an uncaught error) so the control tower always logs which thread crashed and why.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>In task-processing frameworks (worker threads, event loops, plugin runners), wrap arbitrary <code>Runnable</code> invocations in a <code>try-catch</code> or <code>try-finally</code> block (Listing 7.23) so the framework is notified via <code>threadExited(this, thrown)</code> and can replace the thread if the pool is not shutting down.</li>
-            <li>Attach a <code>Thread.UncaughtExceptionHandler</code> (such as <code>UEHLogger</code>, Listing 7.25) to all threads—via a custom <code>ThreadFactory</code> for thread pools or <code>Thread.setDefaultUncaughtExceptionHandler</code>—so uncaught exceptions reach your structured logger rather than vanishing on <code>System.err</code>.</li>
-            <li>Know the <code>execute</code> vs. <code>submit</code> distinction: exceptions thrown by tasks submitted with <code>execute()</code> reach the thread's <code>UncaughtExceptionHandler</code>; exceptions thrown by tasks submitted with <code>submit()</code> are captured as part of the task's result and rethrown wrapped in <code>ExecutionException</code> when calling <code>Future.get()</code> (or inspected via <code>ThreadPoolExecutor.afterExecute</code>).</li>
+            <li>In task frameworks (worker threads, event loops, plugin runners), wrap arbitrary <code>Runnable</code> calls in <code>try-catch</code> or <code>try-finally</code> (Listing 7.23). Call <code>threadExited(this, thrown)</code> so the pool can replace the dead thread if it is not shutting down.</li>
+            <li>Attach a <code>Thread.UncaughtExceptionHandler</code> (such as <code>UEHLogger</code>, Listing 7.25) to all threads. Set it via a custom <code>ThreadFactory</code> for pools or <code>Thread.setDefaultUncaughtExceptionHandler</code> so uncaught errors go to your logger instead of vanishing on <code>System.err</code>.</li>
+            <li>Know the difference between <code>execute</code> and <code>submit</code>. Errors from tasks sent with <code>execute()</code> go to the thread's <code>UncaughtExceptionHandler</code>. Errors from tasks sent with <code>submit()</code> are saved inside the <code>Future</code> and rethrown inside <code>ExecutionException</code> when you call <code>Future.get()</code> (or checked inside <code>ThreadPoolExecutor.afterExecute</code>).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -91,18 +91,18 @@ public void run() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Catching <code>RuntimeException</code> around untrusted tasks keeps a pool or event thread alive, though critics note an unchecked bug could leave application-wide state corrupted; in practice, crashing the whole server on a single bad request is rarely acceptable.</li>
-            <li><strong>When NOT to rely on <code>UncaughtExceptionHandler</code> alone:</strong> When tasks are submitted via <code>executor.submit(...)</code>—their exceptions are swallowed into the <code>Future</code> and <em>never</em> invoke <code>UncaughtExceptionHandler</code>. If you fire-and-forget a <code>submit()</code> without calling <code>Future.get()</code> or overriding <code>afterExecute()</code>, failures disappear completely.</li>
-            <li><strong>How it breaks:</strong> Only the thread's owner should modify its <code>UncaughtExceptionHandler</code> (via <code>ThreadFactory</code>); mutating a borrowed pool thread's handler inside a task breaks pool invariants. Also note JVM handler lookup order: per-thread handler &rarr; <code>ThreadGroup</code> hierarchy &rarr; default uncaught exception handler.</li>
+            <li><strong>Cost / Trade-off:</strong> Catching <code>RuntimeException</code> around tasks keeps a pool or event thread alive. Some worry an unchecked bug might leave shared data broken, yet crashing an entire server over one bad request is rarely acceptable.</li>
+            <li><strong>When NOT to rely on <code>UncaughtExceptionHandler</code> alone:</strong> Tasks sent with <code>executor.submit(...)</code> never trigger <code>UncaughtExceptionHandler</code>. Their exceptions are caught and stored inside the <code>Future</code>. If you call <code>submit()</code> and ignore the <code>Future</code> without overriding <code>afterExecute()</code>, errors disappear completely.</li>
+            <li><strong>How it breaks:</strong> Only the thread's owner should set its <code>UncaughtExceptionHandler</code> (via <code>ThreadFactory</code>). Changing a borrowed pool thread's handler inside a task breaks pool rules. Also know the JVM lookup order: per-thread handler &rarr; <code>ThreadGroup</code> chain &rarr; default uncaught exception handler.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A developer configures a custom <code>ThreadFactory</code> with <code>UEHLogger</code> on a <code>ThreadPoolExecutor</code>, calls <code>exec.submit(badRunnable)</code>, and never calls <code>get()</code> on the returned <code>Future</code>. When <code>badRunnable</code> throws <code>NullPointerException</code>, why is nothing logged?</p>
+          <p>You configure a custom <code>ThreadFactory</code> with <code>UEHLogger</code> on a <code>ThreadPoolExecutor</code>, call <code>exec.submit(badRunnable)</code>, and never call <code>get()</code> on the returned <code>Future</code>. When <code>badRunnable</code> throws <code>NullPointerException</code>, why is nothing logged?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Tasks submitted with <code>submit()</code> are wrapped in a <code>FutureTask</code>, which treats any thrown exception (checked or unchecked) as part of the task's return status and stores it to be rethrown as <code>ExecutionException</code> by <code>Future.get()</code>. Because <code>FutureTask.run()</code> catches the exception internally, it never propagates out to the worker thread's <code>UncaughtExceptionHandler</code>. Use <code>execute()</code>, check <code>Future.get()</code>, or override <code>ThreadPoolExecutor.afterExecute()</code>.
+              <code>submit()</code> wraps the task in a <code>FutureTask</code>. <code>FutureTask.run()</code> catches any thrown exception as part of the task's result and saves it to rethrow as <code>ExecutionException</code> in <code>Future.get()</code>. Because the exception never escapes <code>FutureTask.run()</code>, the worker thread's <code>UncaughtExceptionHandler</code> never runs. Use <code>execute()</code>, call <code>Future.get()</code>, or override <code>ThreadPoolExecutor.afterExecute()</code>.
             </div>
           </details>
         </section>
@@ -111,13 +111,13 @@ public void run() {
           <details class="qa">
             <summary>Scenario: You set both <code>Thread.setDefaultUncaughtExceptionHandler(h1)</code> and a <code>ThreadGroup</code> handler <code>h2</code>, with no per-thread handler on thread <code>T</code>. Which handler runs when <code>T</code> throws an uncaught <code>RuntimeException</code>?</summary>
             <div class="qa-answer">
-              The <code>ThreadGroup</code> chain runs (<code>h2</code>), and the default <code>ThreadGroup</code> implementation delegates up to the top-level group, which delegates to the default system handler (<code>h1</code>) only if no <code>ThreadGroup</code> handled it. Only <em>one</em> handler is invoked (per-thread handler takes highest priority, then <code>ThreadGroup</code>, then default handler).
+              The <code>ThreadGroup</code> handler runs (<code>h2</code>). The default <code>ThreadGroup</code> passes errors up to the top-level group, which calls the default handler (<code>h1</code>) only if no <code>ThreadGroup</code> handled it. Only <em>one</em> handler runs: per-thread first, then <code>ThreadGroup</code>, then the default handler.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Losing 1 worker out of a 50-thread pool is barely noticeable, whereas losing the Swing EDT or a <code>Timer</code> thread is fatal. Why?</summary>
+            <summary>Scenario: Losing 1 worker out of a 50-thread pool is barely noticed, while losing the Swing EDT or a <code>Timer</code> thread breaks the app. Why?</summary>
             <div class="qa-answer">
-              In a 50-thread pool, throughput drops slightly (or the pool's <code>try-finally</code> replaces the thread). In a single-threaded subsystem without automatic thread replacement (like <code>Timer</code>), losing the lone thread permanently halts all event/task processing.
+              In a 50-thread pool, speed drops a bit until the pool's <code>try-finally</code> replaces the thread. In a single-threaded system without automatic replacement (like <code>Timer</code>), losing the only thread stops all future tasks forever.
             </div>
           </details>
         </section>

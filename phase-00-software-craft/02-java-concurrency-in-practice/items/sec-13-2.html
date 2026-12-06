@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>In Java 5.0, intrinsic locking suffered severe throughput collapse under multi-thread contention compared to <code>ReentrantLock</code>, leading some developers to treat <code>ReentrantLock</code> as universally faster. Understanding why contended lock performance depends on JVM and hardware implementation—fewer system calls, fewer context switches, and less memory-bus synchronization traffic—prevents locking in risky complexity for temporary JVM microbenchmark wins.</p>
+          <p>In Java 5.0, built-in <code>synchronized</code> locks slowed down badly under contention compared to <code>ReentrantLock</code>. That led many coders to assume <code>ReentrantLock</code> is always faster. Knowing what actually controls busy-lock speed—fewer OS calls, fewer thread switches, and less memory-bus traffic—keeps you from adding risky complexity for an old benchmark win.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Choosing a lock solely because a 2005 benchmark said it was faster is like buying a manual-transmission race car because automatic transmissions slipped ten years ago. By the next model year (Java 6), the automatic transmission got the exact same shift logic under the hood—and now both cars post nearly identical lap times on the same track, except the manual car stalls if you ever forget to release the clutch in <code>finally</code>.</p>
+          <p>Picking <code>ReentrantLock</code> only because a 2005 chart said it was faster is like buying a stick-shift race car because automatic transmissions slipped ten years ago. By the next model year (Java 6), the automatic got the exact same shifting logic under the hood. Now both cars finish laps at nearly the same speed, except the stick-shift stalls if you ever forget to release the clutch in <code>finally</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>What makes a lock fast under contention:</strong> Minimizing OS system calls, avoiding thread suspension/context switches, and reducing cache-coherence traffic on the shared memory bus.</li>
-            <li><strong>Java 5.0 vs. Java 6 shift:</strong> On Java 5.0, intrinsic lock throughput plummeted going from 1 thread to 2+ threads while <code>ReentrantLock</code> scaled smoothly. Java 6 upgraded intrinsic monitor management to use an algorithm similar to <code>ReentrantLock</code>, closing most of the scalability gap.</li>
-            <li><strong>Benchmarking lesson:</strong> "X is faster than Y" is short-lived and sensitive to CPU architecture, core count, cache size, and JVM release.</li>
+            <li><strong>What makes a busy lock fast:</strong> Cutting OS system calls, avoiding sleeping threads and context switches, and lowering memory-bus cache traffic.</li>
+            <li><strong>Java 5.0 vs. Java 6 change:</strong> On Java 5.0, <code>synchronized</code> throughput crashed from 1 thread to 2+ threads while <code>ReentrantLock</code> scaled smoothly. Java 6 rebuilt <code>synchronized</code> using a design very close to <code>ReentrantLock</code>, erasing most of the speed gap.</li>
+            <li><strong>Speed claims expire fast:</strong> "X beats Y" depends heavily on your CPU, core count, cache size, and exact JVM version.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ public synchronized V get(K k) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Prematurely replacing <code>synchronized</code> with <code>ReentrantLock</code> trades automatic JVM cleanup and lock elision/coarsening opportunities for manual <code>finally</code> risk with negligible gain on modern JVMs.</li>
-            <li><strong>When NOT to use:</strong> Do not switch from <code>synchronized</code> to <code>ReentrantLock</code> for performance reasons without profiling on your actual production JVM and workload (unless stuck on Java 5.0 with proven monitor contention).</li>
-            <li><strong>How it breaks:</strong> Measuring single-threaded or outdated-JVM lock benchmarks leads teams to adopt verbose explicit locking across codebases where lock contention isn't even the bottleneck—or where reducing lock scope/granularity (e.g., <code>ConcurrentHashMap</code>) is what actually fixes scalability.</li>
+            <li><strong>Cost / Trade-off:</strong> Swapping <code>synchronized</code> for <code>ReentrantLock</code> too early gives up automatic unlocks and JIT lock optimizations for manual <code>finally</code> risk, with almost no speed win on modern JVMs.</li>
+            <li><strong>When NOT to use:</strong> Do not switch from <code>synchronized</code> to <code>ReentrantLock</code> for speed without profiling your real app on your real JVM (unless you are stuck on Java 5.0 with proven lock traffic).</li>
+            <li><strong>How it breaks:</strong> Trusting old or single-thread tests leads teams to add verbose explicit locks where locks are not even the bottleneck—or where splitting locks (like <code>ConcurrentHashMap</code>) is the real fix.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain the three low-level resource costs that determine contended lock scalability, and why Java 5.0's gap between <code>synchronized</code> and <code>ReentrantLock</code> largely disappeared in Java 6.</p>
+          <p>Explain the three low-level costs that control how well a busy lock scales, and why Java 5.0's gap between <code>synchronized</code> and <code>ReentrantLock</code> mostly vanished in Java 6.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Contended lock overhead comes from (1) OS system calls, (2) thread suspension and context switches, and (3) memory-synchronization traffic on the shared memory bus. In Java 5.0, <code>ReentrantLock</code> minimized these far better than intrinsic monitors, whereas Java 6 adopted an improved intrinsic-lock management algorithm similar to <code>ReentrantLock</code>'s, closing the scalability gap.
+              Busy-lock overhead comes from (1) OS system calls, (2) thread sleeping and context switches, and (3) memory-sync traffic on the shared bus. In Java 5.0, <code>ReentrantLock</code> kept these costs much lower than built-in locks. In Java 6, built-in locks switched to a similar lock algorithm, closing the gap.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: During a code review on Java 17, an engineer proposes replacing all <code>synchronized</code> blocks in a service with <code>ReentrantLock</code> citing JCIP Figure 13.1's 4x speedup. How do you respond?</summary>
+            <summary>Scenario: In a Java 17 code review, a teammate wants to replace all <code>synchronized</code> blocks with <code>ReentrantLock</code>, pointing to JCIP Figure 13.1's 4&times; speedup. How do you answer?</summary>
             <div class="qa-answer">
-              Point out that Figure 13.1 showed that speedup only on <strong>Java 5.0</strong>; even by Java 6 the two curves converged, and modern JVMs further optimize intrinsic locks (biased/adaptive locking, lock coarsening, lock elision). Without a profiler showing lock-feature needs or monitor contention, keep <code>synchronized</code>.
+              Explain that Figure 13.1 showed that gap only on <strong>Java 5.0</strong>. Even by Java 6 both lines matched closely, and modern JVMs optimize built-in locks further (adaptive locking, lock coarsening, lock elision). Unless a profiler proves a problem or you need <code>Lock</code> features, keep <code>synchronized</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A 4-thread benchmark of a synchronized <code>HashMap</code> saturates on a 4-core server. Why is switching to <code>ReentrantLock</code> rarely the right architectural fix?</summary>
+            <summary>Scenario: A 4-thread test of a synchronized <code>HashMap</code> maxes out on a 4-core server. Why is switching to <code>ReentrantLock</code> rarely the right fix?</summary>
             <div class="qa-answer">
-              Both still serialize all threads onto a single mutual-exclusion lock. Real scalability comes from reducing lock contention (lock striping/splitting as in <code>ConcurrentHashMap</code>, shorter hold times, or non-blocking algorithms), not swapping one single mutex for another.
+              Both still force every thread through one single lock. Real scaling comes from cutting lock traffic (lock striping like <code>ConcurrentHashMap</code>, shorter lock holds, or lock-free code), not swapping one single lock for another.
             </div>
           </details>
         </section>

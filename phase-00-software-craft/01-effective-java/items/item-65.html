@@ -47,30 +47,30 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><code>java.lang.reflect</code> trades compile-time type and exception checking for runtime string/method lookups, producing verbose, fragile code that fails only at runtime and invokes methods dramatically slower than normal calls.</p>
+          <p>Reflection (<code>java.lang.reflect</code>) lets you look up classes and call methods by name at runtime instead of checking types at compile time. That makes code long, fragile, and much slower, and turns compile errors into runtime crashes.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Full reflection is like assembling and operating a car purely by shouting part names over the phone in the dark: you have no compiler checking if the part exists, every turn takes 25 lines of awkward instructions, and every command runs ~11&times; slower. Instead, use the phone call <em>only once</em> at the factory door to build the car, immediately park it in a standard driver's seat (a compile-time interface like <code>Set</code>), and drive normally from there.</p>
+          <p>Using full reflection is like building and driving a car by shouting part names over the phone in the dark. No compiler checks if a part exists, every step takes 25 lines of awkward code, and every call runs ~11&times; slower. Instead, use the phone call <em>just once</em> at the factory door to create the car, put it behind a normal steering wheel (an interface like <code>Set</code>), and drive normally from there.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Avoid reflection altogether in normal application code; reserve full reflection for specialized tools (code analyzers, DI frameworks) or optional runtime compatibility with newer library versions.</li>
-            <li>When you must load an unknown class by name at runtime (plugins, drivers, generic testers), use reflection <strong>only to instantiate it</strong> via <code>Class.forName(...)</code> and <code>getDeclaredConstructor().newInstance()</code>.</li>
-            <li>Cast the newly created instance immediately to a compile-time interface or superclass (<code>Set&lt;String&gt;</code>) and perform all subsequent calls normally through that interface.</li>
-            <li>Handle reflection failures cleanly (in Java 7+, <code>ReflectiveOperationException</code> groups the checked reflective exceptions, alongside <code>ClassCastException</code>).</li>
+            <li>Skip reflection in normal app code. Save full reflection for special tools (code analyzers, dependency injection frameworks) or optional support for newer library versions.</li>
+            <li>When you must load an unknown class by name at runtime (such as plugins or drivers), use reflection <strong>only to create the object</strong> via <code>Class.forName(...)</code> and <code>getDeclaredConstructor().newInstance()</code>.</li>
+            <li>Cast the new object right away to a compile-time interface or parent class (like <code>Set&lt;String&gt;</code>). Make all method calls normally through that interface.</li>
+            <li>Handle reflection errors cleanly. Since Java 7, <code>ReflectiveOperationException</code> catches all checked reflection exceptions in one block, along with <code>ClassCastException</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Invoking methods reflectively throughout the program:
+              <pre><code>// Calling methods via reflection across the program:
 Method addMethod = setClass.getMethod("add", Object.class);
-addMethod.invoke(instance, "hello"); // Slow, verbose, unchecked!</code></pre>
+addMethod.invoke(instance, "hello"); // Slow, long, unchecked!</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Reflect only to instantiate, then access via Set interface:
+              <pre><code>// Reflect only to create it, then use the Set interface:
 Class&lt;? extends Set&lt;String&gt;&gt; cl =
     (Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName(className);
 Constructor&lt;? extends Set&lt;String&gt;&gt; cons = cl.getDeclaredConstructor();
@@ -82,34 +82,34 @@ s.addAll(Arrays.asList(args).subList(1, args.length));</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Reflective instantiation still needs ~25 lines (or fewer with <code>ReflectiveOperationException</code>) and emits an unchecked cast warning on <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName(...)</code>, but confines all ugliness to object creation while method calls stay full-speed and type-safe.</li>
-            <li><strong>When NOT to use:</strong> If the target class is known at compile time, never use reflection; conversely, if you must support older JDK/library runtimes while opportunistically calling newer APIs, compile against the oldest baseline and access newer classes/methods reflectively with fallback logic.</li>
-            <li><strong>How it breaks:</strong> The reflective instantiation snippet can throw six distinct runtime exceptions (<code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, <code>InvocationTargetException</code>, <code>ClassCastException</code>)—all of which would have been caught at compile time without reflection; note that the unchecked cast to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> succeeds at cast time and only throws <code>ClassCastException</code> at instantiation/assignment if the class is not a <code>Set</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Reflective creation still takes ~25 lines (or fewer with <code>ReflectiveOperationException</code>) and gives one unchecked cast warning on <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName(...)</code>. Yet all messy code stays at object creation, and every method call runs at full speed with type checks.</li>
+            <li><strong>When NOT to use:</strong> If you know the class at compile time, never use reflection. If you must support older Java versions while optionally calling newer APIs, compile against the oldest version and use reflection with a fallback for newer methods.</li>
+            <li><strong>How it breaks:</strong> Reflective creation can throw six runtime exceptions (<code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, <code>InvocationTargetException</code>, and <code>ClassCastException</code>) that the compiler would normally catch. Also, the unchecked cast to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> does not fail on that line; <code>ClassCastException</code> happens later when <code>cons.newInstance()</code> is assigned to <code>Set&lt;String&gt;</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>List the three major disadvantages of reflection highlighted in Item 65, and explain why the cast <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName("java.lang.String")</code> does not throw <code>ClassCastException</code> on that line.</p>
+          <p>Name the 3 main downsides of reflection from Item 65. Then explain why <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName("java.lang.String")</code> does not throw <code>ClassCastException</code> on that line.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>Three disadvantages: (1) loss of compile-time type and exception checking; (2) clumsy, verbose code; (3) much slower performance (11&times; slower for a no-arg <code>int</code>-returning method in the book's test).</p>
-              <p>Because generics are erased at runtime, casting <code>Class&lt;?&gt;</code> to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> is an unchecked cast to <code>Class</code>, which succeeds immediately; <code>ClassCastException</code> only occurs later when <code>cons.newInstance()</code> is assigned to <code>Set&lt;String&gt; s</code>.</p>
+              <p>Three downsides: (1) you lose compile-time type and exception checking; (2) the code is clumsy and long; (3) calls run much slower (11&times; slower for a no-arg <code>int</code> method in the book's test).</p>
+              <p>Because Java erases generic types at runtime, casting <code>Class&lt;?&gt;</code> to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> only checks the raw <code>Class</code> type and succeeds. <code>ClassCastException</code> happens later when <code>cons.newInstance()</code> is assigned to <code>Set&lt;String&gt; s</code>.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>What rare legitimate use of reflection requires reflective <em>method</em> access rather than just reflective instantiation?</summary>
+            <summary>Scenario: What rare valid use of reflection needs reflective <em>method</em> calls instead of just reflective object creation?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Managing optional dependencies on classes, methods, or fields added in newer versions of a library/platform while compiling against the minimal supported version and falling back gracefully if absent at runtime (alongside specialized tools like DI frameworks and code analyzers).
+              <strong>Answer:</strong> Handling optional dependencies on classes, methods, or fields added in newer library versions while compiling against the oldest supported version and falling back safely if missing (alongside special tools like DI frameworks and code analyzers).
             </div>
           </details>
           <details class="qa">
-            <summary>In Java 7+, how can you simplify catching <code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, and <code>InvocationTargetException</code>?</summary>
+            <summary>Scenario: In Java 7+, how can you catch <code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, and <code>InvocationTargetException</code> together?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Catch their common superclass <code>ReflectiveOperationException</code> (introduced in Java 7), though remember <code>ClassCastException</code> is an unchecked <code>RuntimeException</code> handled separately.
+              <strong>Answer:</strong> Catch their shared parent class <code>ReflectiveOperationException</code> (added in Java 7). Just remember that <code>ClassCastException</code> is an unchecked <code>RuntimeException</code> handled separately.
             </div>
           </details>
         </section>

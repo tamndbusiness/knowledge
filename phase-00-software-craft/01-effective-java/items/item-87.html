@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Java's default serialized form blindly encodes the entire physical object graph—including linked-list nodes, back-pointers, and hash-bucket topology. When physical layout differs from logical data, default serialization locks in throwaway internals forever, bloats payloads, wastes CPU, causes <code>StackOverflowError</code> on moderately deep lists, and corrupts hash-based invariants.</p>
+          <p>Java's default saved format blindly writes the whole memory layout—including linked-list nodes, back pointers, and hash buckets. When physical layout differs from logical data, default serialization freezes throwaway internals forever, bloats saved bytes, wastes CPU, crashes with <code>StackOverflowError</code> on long lists, and breaks hash-table rules.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Default serialization of a doubly linked list is like shipping a bookcase by gluing every shelf, dowel, and wooden peg together onto a flatbed truck instead of packing the list of books into a neat box. Not only is the truck huge and slow, a tall bookcase snaps the crane (<code>StackOverflowError</code>). With a custom serialized form, you write down only the logical content—how many books and each title in order—and rebuild the shelves cleanly on arrival.</p>
+          <p>Default serialization of a doubly linked list is like shipping a bookcase by gluing every shelf, nail, and peg onto a flatbed truck instead of packing the books neatly into a box. Not only is the truck huge and slow, a tall bookcase snaps the crane (<code>StackOverflowError</code>). With a custom format, you write down only the logical content—how many books and each title in order—and rebuild the shelves cleanly on arrival.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Accept the default serialized form <em>only</em> when physical representation mirrors logical content (e.g., <code>Name</code> with <code>lastName</code>, <code>firstName</code>, <code>middleName</code>), documenting private fields with <code>@serial</code>.</li>
-            <li>Otherwise, mark physical, derived, or JVM-specific fields <code>transient</code>, declare an explicit <code>serialVersionUID</code>, and implement custom <code>writeObject</code> (documented with <code>@serialData</code>) and <code>readObject</code> writing only the logical state.</li>
-            <li>Always call <code>s.defaultWriteObject()</code> and <code>s.defaultReadObject()</code> as the first line of <code>writeObject</code>/<code>readObject</code>—even if every field is <code>transient</code>—to preserve forward/backward compatibility.</li>
-            <li>If the class is thread-safe via synchronized methods and uses default serialization, declare <code>writeObject</code> <code>synchronized</code> following lock-ordering rules.</li>
+            <li>Accept the default saved form <em>only</em> when the fields match the logical meaning (like <code>Name</code> with <code>lastName</code>, <code>firstName</code>, <code>middleName</code>). Document private fields with <code>@serial</code>.</li>
+            <li>Otherwise, mark internal, computed, or JVM-specific fields as <code>transient</code>, declare an explicit <code>serialVersionUID</code>, and write custom <code>writeObject</code> (documented with <code>@serialData</code>) and <code>readObject</code> methods that save only logical data.</li>
+            <li>Always call <code>s.defaultWriteObject()</code> and <code>s.defaultReadObject()</code> on the first line of <code>writeObject</code> and <code>readObject</code>—even if every field is <code>transient</code>—to keep old and new versions compatible.</li>
+            <li>If the class is thread-safe using synchronized methods and uses default serialization, mark <code>writeObject</code> <code>synchronized</code> too, following lock-order rules.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Default form serializes every Entry node, prev/next links, &amp; overflows stack
+              <pre><code>// Default form writes every Entry node, links, &amp; overflows stack
 public final class StringList implements Serializable {
     private int size = 0;
     private Entry head = null;
@@ -96,36 +96,36 @@ public final class StringList implements Serializable {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Writing and documenting custom <code>writeObject</code>/<code>readObject</code> takes upfront design effort, but cuts stream size/time dramatically (often 2x+ faster) and eliminates stack-depth limits.</li>
-            <li><strong>When NOT to use:</strong> Never use the default serialized form for hash tables or any structure whose invariants depend on per-JVM or per-run hash codes or memory addresses—deserialized keys will land in the wrong buckets and break lookups.</li>
-            <li><strong>How it breaks:</strong> Skipping <code>s.defaultWriteObject()</code> / <code>s.defaultReadObject()</code> when all fields are <code>transient</code> causes <code>StreamCorruptedException</code> if a future version adds a non-transient field and an older version tries to read it.</li>
+            <li><strong>Cost / Trade-off:</strong> Writing and documenting custom <code>writeObject</code> and <code>readObject</code> takes extra upfront work, but shrinks data size, speeds up saving/loading (often 2x+ faster), and removes stack-depth crashes.</li>
+            <li><strong>When NOT to use:</strong> Never use the default format for hash tables or any structure that depends on per-JVM hash codes or memory locations. Loaded keys will land in the wrong buckets and break lookups.</li>
+            <li><strong>How it breaks:</strong> Skipping <code>s.defaultWriteObject()</code> or <code>s.defaultReadObject()</code> when all fields are <code>transient</code> causes <code>StreamCorruptedException</code> if a future version adds a non-transient field and an older version reads it.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A synchronized class uses the default serialized form, and one derived field <code>private transient int cachedHash;</code> should not be serialized. Write the thread-safe <code>writeObject</code> and explain what happens to <code>cachedHash</code> on deserialization.</p>
+          <p>Without looking at your notes, suppose a synchronized class uses default serialization and has one derived field <code>private transient int cachedHash;</code>. Write the thread-safe <code>writeObject</code> method and explain what happens to <code>cachedHash</code> when loaded back.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <pre><code>private synchronized void writeObject(ObjectOutputStream s) throws IOException {
     s.defaultWriteObject();
 }</code></pre>
-              <strong>Check:</strong> Synchronizing <code>writeObject</code> ensures a consistent snapshot of the object. On deserialization, <code>transient</code> field <code>cachedHash</code> is initialized to <code>0</code> (the JVM default for numeric primitives)—so either recompute it in <code>readObject</code> or compute it lazily on first access.
+              <strong>Check:</strong> Marking <code>writeObject</code> <code>synchronized</code> saves a clean snapshot of the object. When loaded back, the <code>transient</code> field <code>cachedHash</code> resets to <code>0</code> (the Java default for numbers), so recompute it in <code>readObject</code> or compute it lazily when needed.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why can serializing a 1,500-element doubly linked list with Java's default serialized form crash with a <code>StackOverflowError</code>?</summary>
+            <summary>Scenario: Why can saving a 1,500-item doubly linked list with Java's default format crash with <code>StackOverflowError</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Default serialization performs a recursive traversal of the object graph along every <code>Entry.next</code>/<code>previous</code> link, exhausting the call stack on moderately long chains. Serializing count + elements iteratively removes the recursion limit completely.
+              <strong>Answer:</strong> Default serialization walks the object links recursively along every <code>Entry.next</code> and <code>previous</code> pointer, running out of call-stack space on medium-length lists. Writing the count and items in a simple loop removes that recursion limit.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You mark every field of a custom-serialized class <code>transient</code>. Why must <code>writeObject</code> and <code>readObject</code> still call <code>defaultWriteObject()</code> and <code>defaultReadObject()</code> first?</summary>
+            <summary>Scenario: You mark every field in a custom-serialized class as <code>transient</code>. Why must <code>writeObject</code> and <code>readObject</code> still call <code>defaultWriteObject()</code> and <code>defaultReadObject()</code> first?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The serialization spec requires both calls so future releases can add non-transient fields while preserving forward and backward compatibility; omitting them causes older readers to fail with <code>StreamCorruptedException</code>.
+              <strong>Answer:</strong> Java's serialization rules require both calls so later releases can add non-transient fields while staying compatible with older releases. Skipping them makes older readers fail with <code>StreamCorruptedException</code>.
             </div>
           </details>
         </section>

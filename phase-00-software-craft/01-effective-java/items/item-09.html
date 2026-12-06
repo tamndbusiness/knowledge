@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Closing multiple resources with nested <code>try-finally</code> blocks is deeply nested, error-prone (historically most JDK uses were subtly wrong), and suffers from exception masking: if both the <code>try</code> body and <code>finally</code>'s <code>close()</code> throw, the second exception completely obliterates the root-cause first exception. Java 7's <code>try-with-resources</code> closes everything cleanly in reverse order while preserving the primary exception.</p>
+          <p>Closing two or more files using nested <code>try-finally</code> blocks is ugly, easy to get wrong, and hides real errors. If the code inside <code>try</code> fails and then <code>close()</code> inside <code>finally</code> also fails, the second error overwrites and erases the first error. Java 7's <code>try-with-resources</code> closes everything automatically in reverse order while keeping the real first error on top.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using <code>try-finally</code> for two files is like locking two security doors manually on your way out during a fire alarm: you have to nest one checklist inside another, and if you trip on the stairs (first exception) and then the door handle breaks while you're shutting it (second exception), the incident report erases the fact that there was a fire and only mentions the broken handle. With <code>try-with-resources</code>, automatic door closers shut every door in reverse order when you leave, and the incident report keeps the fire on page one while attaching the broken handle as a suppressed side note.</p>
+          <p>Using <code>try-finally</code> for two files is like locking two doors by hand during a fire alarm. You have to follow one checklist inside another, and if you trip on the stairs (first error) and then break the doorknob while locking up (second error), the report erases the fire and only talks about the broken doorknob. With <code>try-with-resources</code>, automatic door closers shut every door in reverse order when you leave, and the report keeps the fire on page one while attaching the broken doorknob as an extra note.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Ensure your resource class implements <code>AutoCloseable</code> (whose sole method is <code>void close() throws Exception</code>).</li>
-            <li>Declare one or more resources inside the parentheses of <code>try (...)</code> separated by semicolons.</li>
-            <li>On normal exit or exception, Java automatically invokes <code>close()</code> in reverse declaration order; if both the body and <code>close()</code> throw, the <code>close()</code> exception is attached via <code>addSuppressed</code> and accessible via <code>Throwable.getSuppressed()</code>.</li>
-            <li>Attach optional <code>catch</code> or <code>finally</code> clauses directly to the <code>try-with-resources</code> block without extra nesting.</li>
+            <li>Make sure your resource class implements <code>AutoCloseable</code> (which has one method: <code>void close() throws Exception</code>).</li>
+            <li>Open one or more resources inside the parentheses of <code>try (...)</code>, separated by semicolons.</li>
+            <li>When the block finishes (normally or with an error), Java calls <code>close()</code> on each resource in reverse order. If both the body and <code>close()</code> throw errors, the <code>close()</code> error is attached quietly and can be read later with <code>Throwable.getSuppressed()</code>.</li>
+            <li>Add <code>catch</code> or <code>finally</code> blocks right after <code>try (...) { ... }</code> without extra nesting.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Verbose, nested, and close() masks primary exception!
+              <pre><code>// Hard to read, nested, and close() hides the first error!
 static void copy(String src, String dst) throws IOException {
   InputStream in = new FileInputStream(src);
   try {
@@ -84,7 +84,7 @@ static void copy(String src, String dst) throws IOException {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Concise, closes in reverse order, preserves primary exception
+              <pre><code>// Short, closes in reverse order, keeps the first error
 static void copy(String src, String dst) throws IOException {
   try (InputStream  in  = new FileInputStream(src);
        OutputStream out = new FileOutputStream(dst)) {
@@ -100,14 +100,14 @@ static void copy(String src, String dst) throws IOException {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Requires the resource type to implement <code>AutoCloseable</code> (or its subinterface <code>Closeable</code>).</li>
-            <li><strong>When NOT to use:</strong> Cleanup logic that is not tied to an <code>AutoCloseable</code> resource (for example, restoring a non-<code>AutoCloseable</code> flag or lock pattern without a wrapper—though wrapping locks in a small <code>AutoCloseable</code> helper is often cleaner).</li>
-            <li><strong>How it breaks:</strong> Opening a resource outside the <code>try (...)</code> header (e.g., <code>new BufferedReader(new FileReader(path))</code> is fine inside, but assigning <code>InputStream in = ...;</code> before <code>try</code> without Java 9 effectively-final resource syntax or forgetting to declare the inner stream separately) can leak if the second constructor throws before the <code>try</code> block begins.</li>
+            <li><strong>Cost / Trade-off:</strong> Works only with classes that implement <code>AutoCloseable</code> (or its child interface <code>Closeable</code>).</li>
+            <li><strong>When NOT to use:</strong> Cleanup tasks that are not tied to an <code>AutoCloseable</code> resource (for example, resetting a normal boolean flag—though even locks can be wrapped in a tiny <code>AutoCloseable</code> helper).</li>
+            <li><strong>How it breaks:</strong> Opening a stream <em>before</em> the <code>try (...)</code> parentheses instead of inside them can leak the first stream if opening the second stream fails before <code>try</code> even starts.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a method <code>static String firstLineOfFile(String path, String defaultVal)</code> using <code>try-with-resources</code> with a <code>catch (IOException e)</code> clause that returns <code>defaultVal</code> if opening or reading fails.</p>
+          <p>Write a method <code>static String firstLineOfFile(String path, String defaultVal)</code> using <code>try-with-resources</code> and a <code>catch (IOException e)</code> block that returns <code>defaultVal</code> if opening or reading the file fails.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -124,15 +124,15 @@ static void copy(String src, String dst) throws IOException {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A disk fails mid-read so <code>br.readLine()</code> throws <code>IOException("read error")</code>, and then <code>br.close()</code> also throws <code>IOException("close error")</code>. Compare what your caller catches under <code>try-finally</code> vs. <code>try-with-resources</code>.</summary>
+            <summary>Scenario: A disk fails mid-read so <code>br.readLine()</code> throws <code>IOException("read error")</code>, and then <code>br.close()</code> also throws <code>IOException("close error")</code>. What does your caller catch under <code>try-finally</code> vs. <code>try-with-resources</code>?</summary>
             <div class="qa-answer">
-              Under <code>try-finally</code>, the <code>"close error"</code> completely overwrites and erases <code>"read error"</code> from the stack trace. Under <code>try-with-resources</code>, the caller catches the primary <code>"read error"</code>, and <code>"close error"</code> is preserved as a suppressed exception retrievable via <code>e.getSuppressed()</code>.
+              With <code>try-finally</code>, <code>"close error"</code> overwrites and hides <code>"read error"</code> completely. With <code>try-with-resources</code>, the caller catches the real <code>"read error"</code>, and <code>"close error"</code> is saved as a suppressed error inside <code>e.getSuppressed()</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Someone writes <code>InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst); try { ... } finally { in.close(); out.close(); }</code>. Identify two subtle bugs.</summary>
+            <summary>Scenario: Someone writes <code>InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst); try { ... } finally { in.close(); out.close(); }</code>. Find two bugs.</summary>
             <div class="qa-answer">
-              Bug 1: If <code>new FileOutputStream(dst)</code> throws, <code>in</code> is never closed! Bug 2: Inside <code>finally</code>, if <code>in.close()</code> throws an exception, <code>out.close()</code> is skipped and leaks the output stream handle. Declaring both inside <code>try (InputStream in = ...; OutputStream out = ...)</code> eliminates both bugs.
+              Bug 1: If creating <code>out</code> fails, <code>in</code> is never closed! Bug 2: Inside <code>finally</code>, if <code>in.close()</code> throws an error, <code>out.close()</code> never runs and leaks the file handle. Opening both inside <code>try (InputStream in = ...; OutputStream out = ...)</code> fixes both bugs.
             </div>
           </details>
         </section>

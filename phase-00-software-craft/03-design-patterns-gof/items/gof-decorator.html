@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Attach additional responsibilities to an object dynamically. Decorators provide a flexible alternative to subclassing for extending functionality. Using inheritance to combine optional features (borders, scrolling, compression, encryption) across objects triggers a combinatorial subclass explosion (<code>BorderedScrollableTextView</code>, <code>CompressedEncryptedFileStream</code>), applies statically to the entire class instead of individual instances, and cannot be stacked twice (like a double border) or added/removed at runtime.</p>
+          <p><strong>GoF Intent:</strong> Add new behaviors to a single object dynamically at runtime. Decorators give you a flexible alternative to subclassing when you want to add features. Using inheritance for optional extras (borders, scrolling, zipping, encryption) triggers a huge explosion of subclasses like <code>BorderedScrollableTextView</code>. Inheritance also applies to a whole class at once, and you cannot stack two borders or peel a feature off at runtime.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of dressing for winter weather. You (the core <code>ConcreteComponent</code>) wear a base shirt, then layer on a sweater, a rain shell, and a reflective vest. Each outer layer still answers to "person walking down the street" (same <code>Component</code> interface), forwards movement to the layer underneath, and adds warmth or waterproofing before/after delegating. You can stack layers in any order, even wear two sweaters, and peel layers off whenever you walk indoors—without genetically mutating into a <code>SweaterRainShellPerson</code> subclass.</p>
+          <p>Think of dressing for cold rain. You (the core <code>ConcreteComponent</code>) wear a base shirt, then put on a sweater, a rain jacket, and a bright vest. Each outer layer still answers to "person walking down the street" (the same <code>Component</code> interface), passes steps down to the layer inside, and adds warmth or rain cover around it. You can stack layers in any order, wear two sweaters, or take layers off indoors without turning into a fixed <code>SweaterRainJacketPerson</code> subclass.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Component</code> (<code>VisualComponent</code> / <code>InputStream</code>) defines the lightweight shared interface; <code>ConcreteComponent</code> (<code>TextView</code> / <code>FileInputStream</code>) provides the base behavior; <code>Decorator</code> (optional abstract base when multiple decorators exist, e.g., <code>FilterInputStream</code>) holds a <code>Component</code> reference and forwards requests; <code>ConcreteDecorator</code> (<code>BorderDecorator</code>, <code>ScrollDecorator</code>, <code>BufferedInputStream</code>) executes extra work before and/or after delegating.</li>
-            <li><strong>Transparent Enclosure &amp; Lightweight Component:</strong> Because <code>Decorator</code> implements <code>Component</code>, clients remain unaware of wrapping and can nest decorators recursively. Keep <code>Component</code> focused on interface, not heavy data fields—otherwise every decorator pays the memory cost of unused base state.</li>
-            <li><strong>JDK Examples:</strong> Java I/O is the textbook Decorator stack: <code>new BufferedInputStream(new GZIPInputStream(new FileInputStream(path)))</code> and <code>BufferedReader</code> wrapping <code>Reader</code>. Also <code>Collections.synchronizedList(list)</code> / <code>Collections.checkedList(list, type)</code>.</li>
+            <li><strong>Participants:</strong> <code>Component</code> (<code>VisualComponent</code> / <code>InputStream</code>) sets the lightweight shared interface. <code>ConcreteComponent</code> (<code>TextView</code> / <code>FileInputStream</code>) does the base work. <code>Decorator</code> (an optional shared parent like <code>FilterInputStream</code>) holds a <code>Component</code> field and forwards calls. <code>ConcreteDecorator</code> (<code>BorderDecorator</code>, <code>ScrollDecorator</code>, <code>BufferedInputStream</code>) runs extra steps before or after forwarding.</li>
+            <li><strong>Transparent Enclosure &amp; Lightweight Component:</strong> Since every <code>Decorator</code> implements <code>Component</code>, callers do not notice the wrapper and can nest wrappers deeply. Keep <code>Component</code> free of heavy data fields—otherwise every wrapper wastes memory on unused base fields.</li>
+            <li><strong>JDK Examples:</strong> Java I/O streams are built this way: <code>new BufferedInputStream(new GZIPInputStream(new FileInputStream(path)))</code> and <code>BufferedReader</code> wrapping a <code>Reader</code>. See also <code>Collections.synchronizedList(list)</code> and <code>Collections.checkedList(list, type)</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -102,14 +102,14 @@ ByteSink sink = new BufferingSink(new CompressingSink(new FileByteSink(path)));<
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Pay-as-you-go functionality (avoids feature-laden base classes), runtime mix-and-match, and even repeated application (two <code>BorderDecorator</code>s).</li>
-            <li><strong>Object Identity Trap (GoF p. 178):</strong> A decorator and its wrapped component are <em>not identical</em> (<code>decorated != component</code>). Never rely on <code>==</code> reference equality or <code>instanceof ConcreteComponent</code> when objects may be decorated.</li>
-            <li><strong>Lots of Little Objects &amp; Skin vs. Guts:</strong> Deep decorator chains complicate debugging ("lots of little objects" looking identical). When the base <code>Component</code> is intrinsically heavyweight, GoF advises using <strong>Strategy</strong> instead—changing the component's "guts" (e.g., passing an adorner/border strategy list inside) rather than wrapping its "skin."</li>
+            <li><strong>Consequences:</strong> You pay only for the features you add, mix and match wrappers at runtime, and even stack the same wrapper twice (like two <code>BorderDecorator</code>s).</li>
+            <li><strong>Object Identity Trap (GoF p. 178):</strong> A decorator and its inner object are <em>not the same instance</em> (<code>decorated != component</code>). Never check <code>==</code> or <code>instanceof ConcreteComponent</code> when an object may be wrapped.</li>
+            <li><strong>Lots of Little Objects &amp; Skin vs. Guts:</strong> Deep wrapper stacks create many small look-alike objects that are harder to debug. If the base <code>Component</code> is heavy with state, GoF suggests <strong>Strategy</strong> instead—changing the component's "guts" (holding a list of border/adorner strategies inside) rather than wrapping its "skin."</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Using Java's standard I/O decorators, write a one-line pipeline that reads UTF-8 lines efficiently from a gzipped file, and explain which classes play <code>Component</code>, <code>ConcreteComponent</code>, <code>Decorator</code>, and <code>ConcreteDecorator</code>.</p>
+          <p>Using Java's standard I/O decorators, write a short try-with-resources block that reads UTF-8 lines efficiently from a gzipped file. Name which classes play <code>Component</code>, <code>ConcreteComponent</code>, <code>Decorator</code>, and <code>ConcreteDecorator</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -121,7 +121,7 @@ ByteSink sink = new BufferingSink(new CompressingSink(new FileByteSink(path)));<
               <ul>
                 <li><strong>Byte level:</strong> <code>InputStream</code> (Component), <code>FileInputStream</code> (ConcreteComponent), <code>FilterInputStream</code> (Decorator), <code>GZIPInputStream</code> (ConcreteDecorator).</li>
                 <li><strong>Bridge/Adapter:</strong> <code>InputStreamReader</code> adapts <code>InputStream</code> to <code>Reader</code>.</li>
-                <li><strong>Char level:</strong> <code>Reader</code> (Component), <code>BufferedReader</code> (ConcreteDecorator adding buffering + <code>readLine()</code>).</li>
+                <li><strong>Char level:</strong> <code>Reader</code> (Component), <code>BufferedReader</code> (ConcreteDecorator adding buffering and <code>readLine()</code>).</li>
               </ul>
             </div>
           </details>
@@ -129,15 +129,15 @@ ByteSink sink = new BufferingSink(new CompressingSink(new FileByteSink(path)));<
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your <code>HeavyView</code> class carries 30 fields of layout, font, and event state. Adding borders via a <code>BorderDecorator</code> (subclassing <code>HeavyView</code>) duplicates all 30 unused fields in every wrapper. What GoF guidance applies?</summary>
+            <summary>Scenario: Your <code>HeavyView</code> class holds 30 fields for layout, fonts, and events. Extending it for <code>BorderDecorator</code> copies all 30 unused fields into every wrapper. What does GoF advise?</summary>
             <div class="qa-answer">
-              First, keep <code>Component</code> lightweight (pure interface/minimal state). If <code>HeavyView</code> cannot be made lightweight, switch from <strong>Decorator ("changing the skin")</strong> to <strong>Strategy ("changing the guts")</strong>: let <code>HeavyView</code> hold a list of lightweight <code>Adorner</code>/<code>BorderStrategy</code> objects with a focused interface.
+              First, keep <code>Component</code> as a slim interface with almost no fields. If <code>HeavyView</code> must stay heavy, switch from <strong>Decorator ("changing the skin")</strong> to <strong>Strategy ("changing the guts")</strong> by letting <code>HeavyView</code> hold a list of small <code>Adorner</code> or <code>BorderStrategy</code> objects.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: How does ordering matter when composing <code>new BorderDecorator(new ScrollDecorator(textView))</code> vs. <code>new ScrollDecorator(new BorderDecorator(textView))</code>?</summary>
+            <summary>Scenario: How does wrapper order change behavior between <code>new BorderDecorator(new ScrollDecorator(textView))</code> and <code>new ScrollDecorator(new BorderDecorator(textView))</code>?</summary>
             <div class="qa-answer">
-              Order changes behavior! Wrapping <code>ScrollDecorator</code> inside <code>BorderDecorator</code> puts a fixed border around the scrollable viewport; putting <code>BorderDecorator</code> inside <code>ScrollDecorator</code> makes the border scroll along with the text inside the viewport (just as compressing then encrypting differs from encrypting then compressing).
+              Order changes the result! Putting <code>ScrollDecorator</code> inside <code>BorderDecorator</code> draws a fixed border around the scroll box. Putting <code>BorderDecorator</code> inside <code>ScrollDecorator</code> makes the border scroll along with the text inside—just as compressing before encrypting differs from encrypting before compressing.
             </div>
           </details>
         </section>

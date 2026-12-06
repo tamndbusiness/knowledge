@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Hard-coding an arbitrary thread pool size fails across different hardware and workloads: too few threads leave CPU cores idle while work sits in the queue; too many threads cause excessive memory consumption, context switching, and resource contention. Optimal pool size depends directly on CPU count, target CPU utilization, task wait-to-compute ratio, and scarce external resources.</p>
+          <p>Hard-coding a random thread pool size fails across different machines and workloads. Too few threads leave CPU cores idle while work piles up. Too many threads waste memory, slow down thread switching, and fight over locks. The right pool size depends on CPU count, target CPU usage, wait-to-compute ratio, and scarce external resources.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Sizing a pool is like staffing checkout lanes at a grocery store. If cashiers never wait for anything (pure CPU compute), having more cashiers than registers (<code>N_cpu + 1</code>) only makes them elbow each other for register space. But if cashiers spend 4 minutes waiting on price checks for every 1 minute of scanning (wait-to-compute ratio <code>W / C = 4</code>), you need 5 cashiers sharing each register so while 4 are waiting on the phone, the 5th keeps the scanner busy at 100%.</p>
+          <p>Sizing a pool is like staffing checkout lanes at a grocery store. If cashiers never wait (pure CPU math), having more cashiers than registers (<code>N_cpu + 1</code>) only makes them bump into each other. Now suppose cashiers spend 4 minutes waiting on phone price checks for every 1 minute of scanning (wait-to-compute ratio <code>W / C = 4</code>). Then you need 5 cashiers per register: while 4 wait on the phone, the 5th keeps the scanner busy 100% of the time.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Avoid hard-coding pool sizes; read them from configuration or derive them dynamically from <code>Runtime.getRuntime().availableProcessors()</code> (<code>N_cpu</code>).</li>
-            <li>For pure <strong>compute-intensive</strong> tasks (no I/O or shared locks), size the pool to <code>N_cpu + 1</code> threads—the extra thread keeps the CPU busy if another thread pauses on a page fault.</li>
-            <li>For <strong>I/O-bound or blocking</strong> tasks, apply Goetz's sizing formula using target CPU utilization <code>U_cpu</code> (between 0 and 1) and measured wait-to-compute ratio <code>W / C</code>:
+            <li>Do not hard-code pool sizes. Read them from config files or calculate them from <code>Runtime.getRuntime().availableProcessors()</code> (<code>N_cpu</code>).</li>
+            <li>For pure <strong>CPU-heavy</strong> tasks (no I/O or shared locks), use <code>N_cpu + 1</code> threads. That one extra thread keeps the CPU busy if another thread pauses briefly on a memory page miss.</li>
+            <li>For <strong>I/O or waiting</strong> tasks, use Goetz's sizing formula with target CPU usage <code>U_cpu</code> (between 0 and 1) and measured wait-to-compute ratio <code>W / C</code>:
               <code>N_threads = N_cpu &times; U_cpu &times; (1 + W / C)</code>
             </li>
-            <li>Compute upper bounds from scarce resources (memory, file descriptors, sockets, JDBC connections) by dividing total available budget by per-task consumption, and use separate pools when task workloads differ sharply.</li>
+            <li>Find the upper limit for scarce resources (memory, file handles, sockets, JDBC connections) by dividing your total budget by what one task uses. Use separate pools when tasks have very different behaviors.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -86,33 +86,33 @@ ExecutorService ioPool = Executors.newFixedThreadPool(ioThreads);</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Larger I/O pools keep CPUs utilized during blocking waits, but increase stack memory footprint, cache thrashing, and pressure on downstream services.</li>
-            <li><strong>When NOT to blindly maximize <code>N_threads</code>:</strong> When tasks share a downstream bottleneck (like a 20-connection DB pool or single disk)—adding threads beyond the bottleneck capacity only shifts queuing into lock/connection waits.</li>
-            <li><strong>How it breaks:</strong> Measuring <code>W / C</code> in an idle dev environment yields tiny numbers compared to production network latency, whereas sizing solely by <code>W / C</code> without checking per-task memory (say 50 MB buffer per task on a 2 GB heap) causes <code>OutOfMemoryError</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Bigger I/O pools keep CPUs busy while tasks wait, but they use more stack memory, hurt CPU caches, and push harder on downstream servers.</li>
+            <li><strong>When NOT to blindly grow <code>N_threads</code>:</strong> Never add more threads when tasks hit a shared bottleneck (like a 20-connection database pool or one disk). Extra threads only pile up waiting for that lock or connection.</li>
+            <li><strong>How it breaks:</strong> Measuring <code>W / C</code> on a quiet dev laptop gives much smaller numbers than real production network delays. Worse, picking a pool size from <code>W / C</code> without checking per-task memory (say 50 MB per task on a 2 GB heap) causes <code>OutOfMemoryError</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>On an 8-CPU machine targeting 100% CPU utilization, tasks spend 10 ms computing and 40 ms waiting on remote RPCs. Each task allocates 32 MB of working memory out of a 1 GB task memory budget. Using Goetz's formula and resource constraints, what pool size should you pick?</p>
+          <p>On an 8-CPU host aiming for 100% CPU usage, tasks spend 10 ms computing and 40 ms waiting on remote calls. Each task uses 32 MB of memory out of a 1 GB task budget. Using Goetz's formula and resource limits, what pool size should you choose?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              From CPU/wait formula: <code>W / C = 40 / 10 = 4</code>, so <code>N_threads = 8 &times; 1.0 &times; (1 + 4) = 40</code> threads. However, from the memory budget: <code>1024 MB / 32 MB = 32</code> concurrent tasks maximum. Because the memory constraint is tighter, cap the pool at <strong>32 threads</strong> (not 40).
+              From the CPU/wait formula: <code>W / C = 40 / 10 = 4</code>, so <code>N_threads = 8 &times; 1.0 &times; (1 + 4) = 40</code> threads. From the memory budget: <code>1024 MB / 32 MB = 32</code> concurrent tasks max. Since memory is the tighter limit, cap the pool at <strong>32 threads</strong> (not 40).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why does Goetz recommend <code>N_cpu + 1</code> rather than <code>N_cpu</code> threads for purely compute-intensive workloads?</summary>
+            <summary>Scenario: Why does Goetz advise <code>N_cpu + 1</code> threads instead of <code>N_cpu</code> for pure CPU-heavy work?</summary>
             <div class="qa-answer">
-              Even compute-intensive threads occasionally stall briefly (e.g., on a page fault or cache miss). Having one extra runnable thread ensures a CPU core does not sit idle during those brief pauses without introducing significant context-switching overhead.
+              Even CPU-heavy threads pause briefly now and then (for example, on a page fault or cache miss). One extra runnable thread keeps the CPU core busy during those pauses without adding heavy thread-switching cost.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your server handles both 5 ms in-memory cache lookups and 2-second report PDF generations. Should they share one sized pool?</summary>
+            <summary>Scenario: Your server handles both 5 ms memory cache lookups and 2-second PDF report builds. Should they share one sized pool?</summary>
             <div class="qa-answer">
-              No. Their <code>W / C</code> ratios, resource footprints, and latency requirements differ sharply. Use separate thread pools so each can be sized and tuned independently and long report tasks cannot clog fast cache lookups.
+              No. Their <code>W / C</code> ratios, memory needs, and speed targets are completely different. Use separate pools so you can tune each one and keep slow PDF tasks from blocking fast cache lookups.
             </div>
           </details>
         </section>

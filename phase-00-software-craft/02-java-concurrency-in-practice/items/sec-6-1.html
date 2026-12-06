@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Processing tasks sequentially in one thread (<code>SingleThreadWebServer</code>) stalls all waiting clients whenever a single request blocks on socket or disk I/O, wasting CPU cycles and hurting responsiveness. Spawning an unbounded <code>new Thread(task).start()</code> per request fixes sequential blocking, but hands control over thread count to external traffic: thread creation/teardown overhead adds latency, idle runnable threads tie up heap and GC, and exceeding OS/JVM address-space stack limits (around half a megabyte per thread by default) triggers a fatal <code>OutOfMemoryError</code> under load.</p>
+          <p>Running requests one by one on a single thread (<code>SingleThreadWebServer</code>) freezes every waiting client while one request waits for network or disk I/O. That wastes CPU time and hurts response speed. Starting an unlimited <code>new Thread(task).start()</code> per request avoids waiting in line, but lets outside traffic pick your thread count. Creating and ending threads takes time, idle threads eat memory and slow garbage collection, and passing OS stack limits (around 500 KB per thread by default) crashes the JVM with <code>OutOfMemoryError</code> under heavy load.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Sequential execution is a single-lane tollbooth where one driver fumbling for change freezes every car behind them. Unbounded thread-per-task is hiring a brand-new toll collector from scratch for every car that pulls up: during rush hour, the toll plaza fills with thousands of collectors bumping into each other until the plaza runs out of oxygen and collapses. Good task boundaries chop work into small, independent units (like individual client requests) so a bounded team of workers can process them safely without starving or crashing the station.</p>
+          <p>One-by-one execution is a single-lane tollbooth where one driver looking for change stops every car behind them. Unlimited thread-per-task is hiring a brand-new toll worker for every single car. During rush hour, thousands of workers crowd the plaza until it runs out of room and collapses. Good task design splits work into small, separate pieces (like one client request) so a fixed team of workers can handle them without crashing.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Identify natural, independent task boundaries (such as an individual client request in a web, mail, or database server) so tasks do not depend on the state, result, or side effects of concurrent tasks.</li>
-            <li>Size each task as a small fraction of total server capacity to enable flexible scheduling and load balancing.</li>
-            <li>Offload task processing from the acceptor loop so the main thread returns to <code>socket.accept()</code> quickly, keeping task-handling code thread-safe.</li>
-            <li>Place an explicit bound on thread creation rather than letting remote request rates dictate thread count.</li>
+            <li>Pick clear, independent task units (like one client request in a web, mail, or database server) so tasks do not depend on the state, result, or side effects of other running tasks.</li>
+            <li>Keep each task small compared to total server power so the scheduler can balance work easily.</li>
+            <li>Move task work off the accept loop so the main thread jumps right back to <code>socket.accept()</code>, and keep your task code thread-safe.</li>
+            <li>Set a clear cap on thread count instead of letting incoming traffic create threads without limit.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -95,33 +95,33 @@ class TaskExecutionWebServer {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Sequential execution has zero synchronization complexity and no context-switching overhead, making it viable only when tasks are few, tiny, or strictly serialized for safety (as in GUI event loops).</li>
-            <li><strong>When NOT to use thread-per-task:</strong> Any production server exposed to bursty or untrusted external request rates—it works during low-load prototyping and fails catastrophically in production.</li>
-            <li><strong>How it breaks:</strong> On 32-bit JVMs (or memory-constrained containers), each thread allocates both a Java stack and a native stack; once thread count crosses the OS or <code>-Xss</code> address-space limit, <code>new Thread(...).start()</code> throws <code>OutOfMemoryError</code>, from which recovery is risky.</li>
+            <li><strong>Cost / Trade-off:</strong> Single-thread execution needs no locks and zero thread-switching cost. Still, it fits only tiny workloads or code that must run one step at a time (like GUI event loops).</li>
+            <li><strong>When NOT to use thread-per-task:</strong> Never use it in a production server facing bursty or untrusted traffic. It looks fine in light testing and fails badly under real load.</li>
+            <li><strong>How it breaks:</strong> On 32-bit JVMs or tight containers, each thread reserves both a Java stack and a native OS stack. Once thread count passes the OS or <code>-Xss</code> limit, <code>new Thread(...).start()</code> throws <code>OutOfMemoryError</code>, and recovery is risky.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Identify the two failure modes of <code>SingleThreadWebServer</code> (Listing 6.1) and the three distinct production hazards of <code>ThreadPerTaskWebServer</code> (Listing 6.2).</p>
+          <p>Without looking at your notes, name the two problems with <code>SingleThreadWebServer</code> (Listing 6.1) and the three real-world dangers of <code>ThreadPerTaskWebServer</code> (Listing 6.2).</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Sequential server:</strong> (1) Poor responsiveness—a single blocking I/O call stalls <code>accept()</code> and all queued clients; (2) Poor resource utilization—CPU sits idle during synchronous I/O. <strong>Unbounded thread-per-task:</strong> (1) Thread lifecycle overhead on frequent lightweight requests; (2) Resource consumption &amp; context-switching/GC pressure once runnable threads exceed CPU cores; (3) Stability failure—hitting platform/stack limits causes <code>OutOfMemoryError</code> under heavy or malicious load.
+              <strong>Single-thread server:</strong> (1) Slow response times—one blocking I/O call stops <code>accept()</code> and every waiting client; (2) Poor hardware use—the CPU sits idle during blocking I/O. <strong>Unlimited thread-per-task:</strong> (1) Thread start and stop overhead on small, frequent jobs; (2) Heavy memory, GC, and thread-switching overhead once runnable threads outnumber CPU cores; (3) Crash risk—hitting OS or stack limits throws <code>OutOfMemoryError</code> under heavy traffic or attacks.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A microservice handles 50 req/s in staging using <code>new Thread(() -&gt; handle(req)).start()</code> without issues. During a traffic spike to 5,000 req/s where downstream DB calls slow to 2s, the JVM crashes with <code>OutOfMemoryError: unable to create new native thread</code>. Why?</summary>
+            <summary>Scenario: A service handles 50 req/s in testing using <code>new Thread(() -&gt; handle(req)).start()</code> with no trouble. Under a 5,000 req/s spike where database calls slow to 2s, the JVM crashes with <code>OutOfMemoryError: unable to create new native thread</code>. Why?</summary>
             <div class="qa-answer">
-              Arrival rate (5,000/s) times latency (2s) requires ~10,000 simultaneous live threads, each reserving Java + native stack memory and OS kernel thread resources. Unbounded thread creation gives remote callers direct control over process memory until thread limits or address space are exhausted.
+              5,000 requests per second times a 2-second wait creates ~10,000 live threads at once. Each thread reserves Java and OS stack memory plus kernel space. Unlimited thread creation lets outside traffic burn through memory until the OS or address space runs out.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You already have enough runnable threads to saturate all CPU cores on a compute-bound service, yet latency is rising. Will spawning 4x more threads improve throughput?</summary>
+            <summary>Scenario: Enough runnable threads are already keeping all CPU cores 100% busy on a math-heavy service, yet latency is rising. Will starting 4x more threads make it faster?</summary>
             <div class="qa-answer">
-              No. Once CPUs are kept busy by runnable threads, adding more threads yields zero extra compute capacity and degrades throughput via memory pressure, GC overhead, and CPU scheduling contention.
+              No. Once every CPU core is already busy, adding more threads gives zero extra compute power. Instead, it hurts speed through extra memory use, GC work, and CPU switching overhead.
             </div>
           </details>
         </section>

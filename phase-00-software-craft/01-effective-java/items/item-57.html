@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Declaring local variables at the top of a method or outside the loop that uses them keeps them alive too early and too late—turning simple copy-paste edits into silent bugs that compile and run against exhausted state.</p>
+          <p>If you declare local variables at the top of a method or outside a loop, they stay visible too early and too late. Simple copy-paste edits can then touch old, used-up variables by mistake. The code still compiles and runs, creating silent bugs.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of surgical instruments on an operating tray: you only take out a scalpel at the exact moment you need it and put it away immediately after that step. Leaving yesterday's used syringe lying on the table next to a fresh patient makes it dangerously easy to grab the wrong one by mistake. In code, a <code>for</code> loop builds a sealed disposable room around its counter or iterator so the compiler physically stops the next loop from touching it.</p>
+          <p>Think of tools on a surgery tray. You pick up a tool only when you need it, and you put it away right after that step. Leaving a used tool on the table makes it easy to grab the wrong one later. A <code>for</code> loop acts like a sealed box around its counter or iterator, so the compiler stops the next loop from touching it.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Declare every local variable at the exact point where it is first used, and initialize it right there in the declaration.</li>
-            <li>Prefer <code>for</code> loops (or <code>for-each</code> loops) over <code>while</code> loops whenever the loop variable is not needed afterward, so the variable's scope ends at the closing brace.</li>
-            <li>Cache invariant loop bounds inside the <code>for</code> header using two loop variables: <code>for (int i = 0, n = expensiveComputation(); i &lt; n; i++)</code>.</li>
-            <li>Keep methods small and focused so variables belonging to one activity are never in scope during a second activity.</li>
+            <li>Declare each local variable right where you first use it, and give it a starting value on the same line.</li>
+            <li>Use <code>for</code> loops (or <code>for-each</code> loops) instead of <code>while</code> loops when you do not need the loop variable afterward. Its scope ends at the closing brace.</li>
+            <li>Save a fixed loop limit inside the <code>for</code> header using two variables: <code>for (int i = 0, n = expensiveComputation(); i &lt; n; i++)</code>.</li>
+            <li>Keep methods short and focused. Then variables from one task are never visible during a second task.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -68,7 +68,7 @@
 while (i.hasNext()) { doSomething(i.next()); }
 ...
 Iterator&lt;Element&gt; i2 = c2.iterator();
-while (i.hasNext()) { // BUG: i is still in scope &amp; exhausted!
+while (i.hasNext()) { // BUG: i is still in scope &amp; empty!
     doSomethingElse(i2.next());
 }</code></pre>
             </div>
@@ -79,7 +79,7 @@ while (i.hasNext()) { // BUG: i is still in scope &amp; exhausted!
     doSomething(e, i);
 }
 for (Iterator&lt;Element&gt; i = c2.iterator(); i.hasNext(); ) {
-    Element e = i.next(); // Reuse name safely; i1 is out of scope
+    Element e = i.next(); // Safe to reuse name; first i is out of scope
     doSomethingElse(e, i);
 }</code></pre>
             </div>
@@ -88,36 +88,36 @@ for (Iterator&lt;Element&gt; i = c2.iterator(); i.hasNext(); ) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> None at runtime—narrowing scope costs zero CPU cycles and boosts readability while catching copy-paste errors at compile time.</li>
-            <li><strong>When NOT to use:</strong> If a variable is initialized by an expression that throws a checked exception and its value is needed <em>outside</em> the <code>try</code> block, you must declare it before the <code>try</code> block without a full initializer (or let the method propagate the exception).</li>
-            <li><strong>How it breaks:</strong> Copy-pasting a <code>while</code> loop and forgetting to update <code>while (i.hasNext())</code> to <code>i2.hasNext()</code> compiles cleanly, terminates immediately because <code>i</code> is exhausted, and makes <code>c2</code> appear empty.</li>
+            <li><strong>Cost / Trade-off:</strong> Narrowing variable scope has zero runtime cost. It makes code easier to read and turns copy-paste bugs into compile errors.</li>
+            <li><strong>When NOT to use:</strong> Sometimes a variable is set inside a <code>try</code> block because it can throw a checked exception. If you need its value <em>after</em> the <code>try</code> block, you must declare it before the <code>try</code> block without a full value (or let the method throw the exception).</li>
+            <li><strong>How it breaks:</strong> If you copy-paste a <code>while</code> loop and forget to change <code>while (i.hasNext())</code> to <code>i2.hasNext()</code>, the code still compiles. Since <code>i</code> is already at the end, the second loop skips all work and makes <code>c2</code> look empty.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a <code>for</code> loop iterating from <code>0</code> up to <code>expensiveComputation()</code> that calls <code>expensiveComputation()</code> only once while keeping the limit variable scoped strictly to the loop.</p>
+          <p>Write a <code>for</code> loop from <code>0</code> up to <code>expensiveComputation()</code>. Call <code>expensiveComputation()</code> only once, and keep the limit variable inside the loop's scope.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <pre><code>for (int i = 0, n = expensiveComputation(); i &lt; n; i++) {
     // Do something with i
 }</code></pre>
-              <p>Both <code>i</code> and <code>n</code> live strictly inside the <code>for</code> header and body.</p>
+              <p>Both <code>i</code> and <code>n</code> exist only inside the <code>for</code> header and body.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>A developer splits a 200-line method's two phases by declaring <code>List&lt;Item&gt; batch;</code> at line 1 and reusing it in Phase 2. Why does Item 57 warn against this?</summary>
+            <summary>Scenario: A developer splits a 200-line method into two steps by declaring <code>List&lt;Item&gt; batch;</code> on line 1 and reusing it in step 2. Why does Item 57 warn against this?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Leaving <code>batch</code> in scope across both phases invites accidental reuse of stale Phase 1 state and clutters reading. Better: declare it where first used, or extract Phase 1 and Phase 2 into two separate small methods.
+              <strong>Answer:</strong> Keeping <code>batch</code> in scope across both steps invites accidental reuse of old data from step 1 and makes the code harder to read. Declare it where you first use it, or split step 1 and step 2 into two small methods.
             </div>
           </details>
           <details class="qa">
-            <summary>Why does converting two consecutive <code>while (i.hasNext())</code> loops into traditional <code>for</code> loops turn a silent runtime bug into a compile error?</summary>
+            <summary>Scenario: Why does changing two <code>while (i.hasNext())</code> loops into <code>for</code> loops turn a silent runtime bug into a compile error?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> In a <code>for</code> loop, the iterator variable is scoped strictly to that loop's header and body. Referencing the first loop's iterator inside a copy-pasted second loop fails to compile with "cannot find symbol" instead of silently iterating zero times.
+              <strong>Answer:</strong> In a <code>for</code> loop, the iterator variable lives only inside that loop's header and body. Using the first loop's iterator inside a copy-pasted second loop fails to compile with "cannot find symbol" instead of silently doing zero iterations.
             </div>
           </details>
         </section>

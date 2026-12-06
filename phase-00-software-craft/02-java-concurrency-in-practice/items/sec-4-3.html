@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When a class's state consists solely of thread-safe components (such as <code>ConcurrentHashMap</code> or <code>CopyOnWriteArrayList</code>), adding an extra layer of synchronization can be redundant—<em>provided</em> those components are independent and have no invalid compound transitions. Understanding exactly when delegation works (and when cross-variable invariants cause delegation to fail) lets us build scalable lock-free-at-the-outer-layer classes safely.</p>
+          <p>When a class holds only thread-safe fields (like <code>ConcurrentHashMap</code> or <code>CopyOnWriteArrayList</code>), it can often hand off (delegate) thread safety to them instead of adding its own locks. This works as long as those fields are independent and have no multi-step rules linking them. Knowing when delegation works—and when shared rules break it—helps you build faster classes safely.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Delegating thread safety is like hiring certified fireproof filing cabinets instead of guarding the room with a single bouncer. Two separate filing cabinets—mouse listeners and key listeners in <code>VisualComponent</code>—work concurrently because there is no rule connecting them. But in <code>NumberRange</code>, two thread-safe counters (<code>lower</code> and <code>upper</code>) are linked by the rule <code>lower &le; upper</code>: checking one cabinet and writing to the other without locking both together lets two threads produce <code>(5, 4)</code>!</p>
+          <p>Delegating thread safety is like using fireproof filing cabinets instead of putting one guard at the room door. Two separate cabinets—mouse listeners and key listeners in <code>VisualComponent</code>—can be used at the same time because no rule ties them together. But in <code>NumberRange</code>, two thread-safe counters (<code>lower</code> and <code>upper</code>) share the rule <code>lower &le; upper</code>. Checking one cabinet and changing the other without locking both lets two threads leave behind <code>(5, 4)</code>!</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Single-component delegation (<code>DelegatingVehicleTracker</code>):</strong> Store immutable <code>Point</code>s inside a <code>ConcurrentHashMap</code> and wrap it in <code>Collections.unmodifiableMap</code> (returning a live, concurrent view—or copy via <code>new HashMap&lt;&gt;(locations)</code> for a static snapshot).</li>
-            <li><strong>Multiple independent components (<code>VisualComponent</code>):</strong> Delegates independently to two <code>CopyOnWriteArrayList</code>s (<code>keyListeners</code> and <code>mouseListeners</code>) because no invariant couples them.</li>
-            <li><strong>When delegation fails (<code>NumberRange</code>):</strong> Two <code>AtomicInteger</code>s coupled by <code>lower &le; upper</code> fail under unsynchronized check-then-act (<code>setLower(5)</code> vs <code>setUpper(4)</code> from <code>(0, 10)</code> produces <code>(5, 4)</code>); requires locking both with a common lock.</li>
-            <li><strong>Publishing underlying mutable thread-safe state (<code>PublishingVehicleTracker</code> + <code>SafePoint</code>):</strong> Thread-safe mutable <code>SafePoint</code> (using <code>synchronized int[] get()</code> and the private constructor capture idiom <code>private SafePoint(int[] a)</code>) can be published inside a <code>ConcurrentHashMap</code> <em>only</em> if the tracker imposes no extra constraints or veto logic on point values.</li>
+            <li><strong>Single-field delegation (<code>DelegatingVehicleTracker</code>):</strong> Store unchangeable (immutable) <code>Point</code> objects inside a <code>ConcurrentHashMap</code> and expose it via <code>Collections.unmodifiableMap</code>. That gives callers a live concurrent view (or copy with <code>new HashMap&lt;&gt;(locations)</code> for a fixed snapshot).</li>
+            <li><strong>Independent fields (<code>VisualComponent</code>):</strong> Delegates safely to two separate <code>CopyOnWriteArrayList</code>s (<code>keyListeners</code> and <code>mouseListeners</code>) because no rule connects them.</li>
+            <li><strong>Where delegation fails (<code>NumberRange</code>):</strong> Two <code>AtomicInteger</code> fields share the rule <code>lower &le; upper</code>. Running check-then-act without a shared lock (<code>setLower(5)</code> vs. <code>setUpper(4)</code> starting from <code>(0, 10)</code>) can end at <code>(5, 4)</code>. You must guard both fields with one lock.</li>
+            <li><strong>Publishing thread-safe changeable state (<code>PublishingVehicleTracker</code> + <code>SafePoint</code>):</strong> A thread-safe changeable <code>SafePoint</code> (using <code>synchronized int[] get()</code> and <code>private SafePoint(int[] a)</code>) can live inside a public <code>ConcurrentHashMap</code> <em>only</em> if the tracker adds no extra rules or checks on point values.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -104,33 +104,33 @@ public class DelegatingVehicleTracker {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>DelegatingVehicleTracker</code> achieves high concurrency via <code>ConcurrentHashMap</code>, but its <code>unmodifiableMap</code> returns a <em>live</em> view whose entries reflect subsequent updates (potentially inconsistent across vehicles if iterated while moving).</li>
-            <li><strong>When NOT to use:</strong> Never delegate when invariants span multiple state variables, when operations are compound actions not supported atomically by the delegate, or when the class must veto/react to state changes of published components.</li>
-            <li><strong>How it breaks:</strong> Publishing a mutable component that has state constraints (e.g., <code>Counter.value</code> must be &ge; 0) or non-atomic multi-field getters (separate <code>getX()</code>/<code>getY()</code> on <code>SafePoint</code>) breaks invariants and lets callers see impossible coordinates.</li>
+            <li><strong>Cost / Trade-off:</strong> <code>DelegatingVehicleTracker</code> scales well because it uses <code>ConcurrentHashMap</code>. However, its <code>unmodifiableMap</code> is a <em>live</em> view, so looping over it while vehicles move can show vehicles at slightly different times.</li>
+            <li><strong>When NOT to use:</strong> Never delegate when a rule spans multiple fields, when a multi-step action is not atomic on the inner class, or when your class must block or check changes to a published field.</li>
+            <li><strong>How it breaks:</strong> Publishing a changeable field that has rules (like <code>Counter.value &ge; 0</code>), or splitting multi-field reads (separate <code>getX()</code> and <code>getY()</code> on <code>SafePoint</code>), breaks invariants and shows impossible pairs like a half-updated coordinate.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, state the exact condition under which a composite class can safely delegate thread safety to multiple underlying thread-safe state variables, and explain why <code>SafePoint</code> uses a private <code>SafePoint(int[] a)</code> constructor.</p>
+          <p>Without looking at your notes, state when a class can safely delegate thread safety to several inner thread-safe fields. Also explain why <code>SafePoint</code> uses a private <code>SafePoint(int[] a)</code> constructor.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Delegation works when a class is composed of multiple <strong>independent</strong> thread-safe state variables and has <strong>no operations with invalid state transitions</strong> (no multi-variable invariants or un-delegated compound actions). <code>SafePoint(SafePoint p)</code> delegates to <code>private SafePoint(int[] a) { this(a[0], a[1]); }</code> via <code>this(p.get())</code> (the <em>private constructor capture idiom</em>) to avoid the race condition of calling <code>this(p.x, p.y)</code> without holding <code>p</code>'s lock across both reads.
+              Delegation works when a class has <strong>independent</strong> thread-safe fields and <strong>no invalid multi-step changes</strong> (no rules linking two fields and no unprotected multi-step actions). <code>SafePoint(SafePoint p)</code> calls <code>this(p.get())</code>, which runs <code>private SafePoint(int[] a) { this(a[0], a[1]); }</code> (the <em>private constructor capture idiom</em>). This reads both <code>x</code> and <code>y</code> under <code>p</code>'s lock in one call instead of reading <code>p.x</code> and <code>p.y</code> separately without a lock.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Compare <code>DelegatingVehicleTracker.getLocations()</code> returning <code>unmodifiableMap</code> vs. <code>Collections.unmodifiableMap(new HashMap&lt;&gt;(locations))</code>.</summary>
+            <summary>Scenario: Compare <code>DelegatingVehicleTracker.getLocations()</code> returning <code>unmodifiableMap</code> versus <code>Collections.unmodifiableMap(new HashMap&lt;&gt;(locations))</code>.</summary>
             <div class="qa-answer">
-              Returning <code>unmodifiableMap</code> gives callers a <strong>live view</strong> of moving vehicles (up-to-date, zero copy cost, but possibly inconsistent across vehicles during iteration). Copying into a new <code>HashMap</code> gives a <strong>static shallow snapshot</strong> (consistent point-in-time view since <code>Point</code> is immutable, at the cost of copying the map structure).
+              Returning <code>unmodifiableMap</code> gives callers a <strong>live view</strong> of moving vehicles. It stays fresh with no copy cost, but iterating over it can mix locations from different moments. Copying into a new <code>HashMap</code> gives a <strong>fixed shallow snapshot</strong>. Since <code>Point</code> cannot change, it shows one consistent moment in time at the cost of copying the map.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why can <code>VisualComponent</code> safely make <code>keyListeners</code> and <code>mouseListeners</code> public, whereas <code>NumberRange</code> cannot safely publish <code>lower</code> and <code>upper</code>?</summary>
+            <summary>Scenario: Why can <code>VisualComponent</code> safely make <code>keyListeners</code> and <code>mouseListeners</code> public, while <code>NumberRange</code> cannot publish <code>lower</code> and <code>upper</code>?</summary>
             <div class="qa-answer">
-              A state variable can only be published if it is thread-safe, participates in no invariants constraining its value, and has no prohibited state transitions. <code>VisualComponent</code> imposes zero constraints on its listener lists; <code>NumberRange</code> enforces <code>lower &le; upper</code>.
+              You can only publish a state field if it is thread-safe, has no rules limiting its values, and has no forbidden state changes. <code>VisualComponent</code> puts no rules on its listener lists, while <code>NumberRange</code> enforces <code>lower &le; upper</code>.
             </div>
           </details>
         </section>

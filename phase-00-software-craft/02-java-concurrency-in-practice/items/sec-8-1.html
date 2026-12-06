@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Although <code>Executor</code> aims to decouple task submission from execution policy, not every task works safely under every pool configuration. If tasks wait on subtasks queued to the same bounded pool (<code>ThreadDeadlock</code>, Listing 8.1), rely on single-threaded confinement, store cross-task state in <code>ThreadLocal</code>, or mix long blocking tasks with latency-sensitive short tasks, changing the pool breaks liveness, safety, or responsiveness.</p>
+          <p>Even though <code>Executor</code> separates task submission from how tasks run, not every task fits every thread pool. Some tasks wait on subtasks in the same small pool (<code>ThreadDeadlock</code>, Listing 8.1). Others assume one thread runs them one by one, save data across tasks in <code>ThreadLocal</code>, or block for a long time next to fast tasks. Changing the pool in those cases breaks speed, safety, or liveness.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine an emergency room with 4 doctors (a bounded pool) and a waiting room (work queue). If Doctor #1 examines a patient, puts a lab-order ticket in the waiting room for another doctor to run, and refuses to leave the exam room until that lab ticket comes back—while Doctors #2, #3, and #4 do the exact same thing—all 4 exam rooms are occupied by waiting doctors and nobody is left to pick up the lab tickets in the queue. That is <strong>thread starvation deadlock</strong>.</p>
+          <p>Picture an emergency room with 4 doctors (a fixed-size pool) and a waiting room (work queue). Doctor #1 sees a patient, drops a lab-order ticket in the waiting room for another doctor, and refuses to leave the exam room until the result comes back. Now suppose Doctors #2, #3, and #4 all do the exact same thing. All 4 rooms are stuck holding waiting doctors, so nobody is free to run the lab tickets in the queue. That freeze is <strong>thread starvation deadlock</strong> (when all pool threads block waiting for queued tasks that need a free pool thread to run).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Submit only <strong>independent</strong> tasks to bounded thread pools; if a task submits dependent subtasks and blocks waiting for their <code>Future.get()</code> (or coordinates with peers via a <code>CyclicBarrier</code>), either use an unbounded pool (<code>newCachedThreadPool</code>) or a bounded pool with <code>SynchronousQueue</code> and <code>CallerRunsPolicy</code>, or split parent/child tasks across distinct pools.</li>
-            <li>Recognize implicit resource bounds: if each task holds one JDBC connection from a 10-connection pool, the effective concurrency is capped at 10 regardless of thread pool size.</li>
-            <li>Never rely on <code>ThreadLocal</code> in pool threads to pass state <em>across</em> tasks (workers are reaped, replaced, or reused arbitrarily); use <code>ThreadLocal</code> only when the value's lifetime is bounded to a single task.</li>
-            <li>Mitigate pool clogging from long-running tasks by using timed waits (<code>join</code>, <code>await</code>, <code>poll</code>) or isolating long-running and short-running tasks in separate pools; document any single-threaded confinement requirements explicitly.</li>
+            <li>Put only <strong>independent</strong> tasks in a bounded thread pool. If a task submits child tasks and waits on <code>Future.get()</code> (or uses a <code>CyclicBarrier</code> with peer tasks), use an unbounded pool (<code>newCachedThreadPool</code>), a bounded pool with <code>SynchronousQueue</code> and <code>CallerRunsPolicy</code>, or two separate pools for parents and children.</li>
+            <li>Watch for hidden resource limits. If every task holds one JDBC connection from a 10-connection pool, only 10 tasks can make progress at once, no matter how big your thread pool is.</li>
+            <li>Never use <code>ThreadLocal</code> in pool threads to pass data <em>between</em> tasks. Pools reuse, drop, and replace worker threads freely. Only use <code>ThreadLocal</code> for data that lives and dies inside one single task.</li>
+            <li>Keep long tasks from blocking fast ones by using timed waits (<code>join</code>, <code>await</code>, <code>poll</code>) or putting slow and fast tasks in separate pools. Write clear docs whenever tasks need single-threaded execution.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -88,33 +88,33 @@ return header.get() + page + footer.get();</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Maintaining separate thread pools per task class (e.g., short vs. long, parent vs. leaf) prevents starvation and clogging, at the cost of slightly more threads and configuration to tune.</li>
-            <li><strong>When NOT to use a bounded pool:</strong> When tasks coordinate via barriers or recursively submit subtasks and block on <code>Future.get()</code> within the same pool—any pool smaller than the active dependency fan-in deadlocks deterministically under load.</li>
-            <li><strong>How it breaks:</strong> Swapping a <code>newSingleThreadExecutor</code> for a multi-thread pool silently breaks thread-safety for tasks that omitted synchronization by assuming sequential execution; conversely, shrinking an unbounded pool to a fixed pool turns working dependent tasks into a production deadlock.</li>
+            <li><strong>Cost / Trade-off:</strong> Using separate pools for different task types (such as fast vs. slow, or parent vs. child) stops starvation and slowdowns, though you have a few more threads and pools to manage.</li>
+            <li><strong>When NOT to use a bounded pool:</strong> Never use one when tasks wait at barriers or submit child tasks and block on <code>Future.get()</code> in the same pool. Any pool smaller than the number of waiting tasks will deadlock under load.</li>
+            <li><strong>How it breaks:</strong> Replacing <code>newSingleThreadExecutor</code> with a multi-thread pool breaks tasks that skipped locks because they assumed one thread ran everything in order. Likewise, shrinking an unbounded pool to a fixed pool turns working dependent tasks into a production deadlock.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the four categories of tasks from Section 8.1 that have implicit couplings to execution policy, and explain why <code>ThreadLocal</code> is unsafe for sharing state across tasks in a thread pool.</p>
+          <p>Name the four kinds of tasks from Section 8.1 that quietly depend on pool rules, and explain why <code>ThreadLocal</code> is unsafe for passing data between tasks in a pool.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The four categories are: (1) <strong>Dependent tasks</strong> (risk thread starvation deadlock in bounded pools); (2) <strong>Tasks exploiting thread confinement</strong> (require single-threaded sequential execution); (3) <strong>Response-time-sensitive tasks</strong> (degrade when mixed with long-running tasks in small pools); (4) <strong>Tasks using <code>ThreadLocal</code></strong>. <code>ThreadLocal</code> is unsafe across tasks because pools freely reuse worker threads across unrelated callers, reap idle threads, and replace threads that die on uncaught exceptions—so values neither stay isolated per caller nor survive reliably across tasks.
+              The four kinds are: (1) <strong>Dependent tasks</strong> (can cause thread starvation deadlock in bounded pools); (2) <strong>Tasks using thread confinement</strong> (need one thread running tasks one at a time); (3) <strong>Response-time-sensitive tasks</strong> (slow down when mixed with long tasks in small pools); (4) <strong>Tasks using <code>ThreadLocal</code></strong>. Sharing state across tasks with <code>ThreadLocal</code> fails because pools reuse worker threads for different callers, remove idle threads, and replace threads that crash.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A 4-thread pool runs 4 parent tasks concurrently. Each parent submits 2 child tasks to the same pool and calls <code>childFuture.get()</code>, while 20 other parent tasks wait in the queue. What happens?</summary>
+            <summary>Scenario: A 4-thread pool runs 4 parent tasks at once. Each parent submits 2 child tasks to the same pool and calls <code>childFuture.get()</code>, while 20 more parent tasks sit in the queue. What happens?</summary>
             <div class="qa-answer">
-              <strong>Thread starvation deadlock.</strong> All 4 worker threads are blocked inside <code>childFuture.get()</code> waiting for child tasks sitting behind 20 queued requests in the FIFO work queue, so no thread is ever freed to run the children.
+              <strong>Thread starvation deadlock.</strong> All 4 worker threads block inside <code>childFuture.get()</code> waiting for child tasks stuck behind 20 queued requests in the FIFO queue. No thread is left to run the children.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A service configures a 100-thread pool, but every task holds a connection from a 10-connection JDBC pool for 90% of its runtime. Why does throughput plateau at 10 concurrent tasks?</summary>
+            <summary>Scenario: A service uses a 100-thread pool, yet each task holds a connection from a 10-connection JDBC pool for 90% of its run. Why does throughput stop growing past 10 concurrent tasks?</summary>
             <div class="qa-answer">
-              Scarcity of a pooled downstream resource creates an implicit pool bound: up to 90 threads simply block waiting for a JDBC connection, making the effective pool size 10 while wasting 90 threads' worth of stack memory.
+              A scarce shared resource sets a hidden pool limit. Up to 90 threads just sit waiting for a database connection, so real concurrency stays at 10 while 90 threads waste stack memory.
             </div>
           </details>
         </section>

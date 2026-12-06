@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When client code declares variables, parameters, and return types using concrete classes (e.g., <code>ArrayList</code> or <code>MySqlOrderRepo</code>), every caller becomes coupled to a specific internal representation and implementation. Changing data structures, swapping a test double, or adding a new variant forces cascading edits across clients. GoF emphasizes that objects should only be known by their <strong>interface</strong>—the set of operation signatures they accept—so dynamic binding and polymorphism let different implementations be substituted transparently at run-time.</p>
+          <p>When your code declares variables, inputs, and return types as concrete classes (like <code>ArrayList</code> or <code>MySqlOrderRepo</code>), every caller depends on how that class works inside. Swapping a data structure, adding a test fake, or supporting a new option forces edits in many files. GoF says you should know objects only by their <strong>interface</strong>—the list of methods they accept. Then <strong>polymorphism</strong> (letting different classes answer the same method call in their own way) lets you swap implementations smoothly at run-time.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a wall electrical outlet as an <strong>interface</strong> (a type) and a power plant (coal, solar, nuclear) as a <strong>class</strong> (an implementation). Your laptop charger doesn't wire directly into a specific solar inverter; it expects the standard outlet interface. Because the outlet defines the contract—not how the electrons are generated—you can swap power sources seamlessly. GoF draws a sharp line between <strong>class</strong> (how an object stores state and implements operations) and <strong>type</strong> (the interface a client can send requests to). In Java, <code>interface</code> inheritance gives pure subtyping without tying you to a parent's internal fields.</p>
+          <p>Think of a wall power outlet as an <strong>interface</strong> (a type) and a power plant (coal, solar, wind) as a <strong>class</strong> (an implementation). Your phone charger does not wire straight into a solar panel; it plugs into the standard outlet contract. Because the outlet defines the plug shape—not how power is made—you can swap power sources without changing your charger. GoF separates an object's <strong>class</strong> (its fields and code) from its <strong>type</strong> (the interface callers use). In Java, <code>interface</code> inheritance gives pure subtyping without tying you to a parent's fields.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Interface vs. Implementation Inheritance:</strong> <em>Class inheritance</em> defines an object's implementation in terms of another's (code and representation sharing). <em>Interface inheritance</em> (subtyping) specifies when one object can be used in place of another. In Java, prefer <code>interface</code> (or pure <code>abstract</code> types with no representation) to define subtypes, and ensure subclasses never hide or break parent operations.</li>
-            <li><strong>Two Core Benefits:</strong> (1) Clients remain unaware of the specific concrete types of objects they use, as long as objects adhere to the expected interface; (2) Clients remain unaware of the concrete classes implementing those objects—they depend solely on the abstract interface.</li>
-            <li><strong>Creational Indirection:</strong> Somewhere in the system a concrete class must still be instantiated (<code>new</code>). Creational patterns (<code>Abstract Factory</code>, <code>Builder</code>, <code>Factory Method</code>, <code>Prototype</code>, <code>Singleton</code>) isolate <code>new</code> so clients receive an interface reference without naming the concrete class.</li>
-            <li><strong>Interface Design Granularity:</strong> Patterns also shape what goes <em>into</em> or stays <em>out</em> of an interface—for example, <code>Facade</code> wraps a whole subsystem behind one object, <code>Flyweight</code> supports massive numbers of fine-grained objects, and <code>Memento</code> splits into a narrow opaque interface for caretakers and a privileged interface for the originator.</li>
+            <li><strong>Interface vs. Class Inheritance:</strong> <em>Class inheritance</em> shares code and internal fields from a parent class. <em>Interface inheritance</em> (subtyping) means one object can stand in for another. In Java, prefer <code>interface</code> (or pure <code>abstract</code> types with no fields) for subtypes, and never let a child class break a parent method's promise.</li>
+            <li><strong>Two Key Gains:</strong> (1) Callers do not care about the exact concrete types of objects they use, as long as those objects match the interface. (2) Callers do not care which concrete classes implement those objects; they depend only on the abstract interface.</li>
+            <li><strong>Hiding <code>new</code> Behind Factories:</strong> Somewhere, your program must still create concrete objects with <code>new</code>. Creational patterns (<code>Abstract Factory</code>, <code>Builder</code>, <code>Factory Method</code>, <code>Prototype</code>, <code>Singleton</code>) isolate <code>new</code> so callers get an interface reference without naming a concrete class.</li>
+            <li><strong>Shaping Interfaces with Patterns:</strong> Patterns also control what an interface shows or hides. <code>Facade</code> puts one simple object in front of a whole subsystem, <code>Flyweight</code> lets you share huge numbers of tiny objects, and <code>Memento</code> splits into a narrow hidden-data type for caretakers and a full type for the owner.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Locks callers and fields to concrete implementations
+              <pre><code>// Locks callers and fields to concrete classes
 public class CheckoutService {
   private final StripePaymentClient gateway = new StripePaymentClient();
 
@@ -79,8 +79,8 @@ public class CheckoutService {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Variables, parameters, and dependencies use interfaces;
-// concrete instantiation is delegated to a factory/injector.
+              <pre><code>// Fields, inputs, and return types use interfaces;
+// a factory or injector creates the concrete object.
 public interface PaymentGateway {
   Receipt charge(long amountCents);
 }
@@ -104,33 +104,33 @@ public class CheckoutService {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Over-Abstraction (Speculative Interfaces):</strong> Creating an <code>IFoo</code> interface for every single concrete class (like <code>OrderDto</code> or a simple value record) adds navigation noise without buying substitutability.</li>
-            <li><strong>Leaky Interfaces:</strong> Exposing implementation details in method signatures (e.g., returning <code>HashMap</code> or throwing <code>SQLException</code> from a domain repository interface) defeats programming to an interface.</li>
-            <li><strong>Concrete Creation Leak:</strong> Declaring <code>PaymentGateway g = new StripeGateway();</code> inside business logic still hard-couples the caller to <code>StripeGateway</code>—pair interface types with dependency injection or a creational pattern.</li>
+            <li><strong>Too Many Pointless Interfaces:</strong> Making an <code>IFoo</code> interface for every simple class (like <code>OrderDto</code> or a plain data record) clutters navigation without adding real flexibility.</li>
+            <li><strong>Leaky Interfaces:</strong> Putting implementation details in method signatures (like returning <code>HashMap</code> or throwing <code>SQLException</code> from a domain interface) breaks the rule.</li>
+            <li><strong>Hidden Concrete <code>new</code>:</strong> Writing <code>PaymentGateway g = new StripeGateway();</code> inside business logic still ties that code to <code>StripeGateway</code>. Pair interface types with dependency injection or a creational pattern.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain the exact difference between an object's <strong>class</strong> and its <strong>type</strong>, and explain why Creational patterns are essential to upholding "Program to an interface, not an implementation."</p>
+          <p>Explain the exact difference between an object's <strong>class</strong> and its <strong>type</strong>. Why do you need Creational patterns to follow "Program to an interface, not an implementation"?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              An object's <strong>class</strong> defines its internal state and implementation; its <strong>type</strong> refers solely to its interface (the requests it can respond to). One object can have many types, and unrelated classes can share a type. Because calling <code>new ConcreteClass()</code> still names an implementation, Creational patterns (<code>Abstract Factory</code>, <code>Factory Method</code>, <code>Builder</code>, <code>Prototype</code>, <code>Singleton</code>) abstract instantiation so the rest of the codebase deals exclusively with interfaces.
+              An object's <strong>class</strong> defines its internal fields and code. Its <strong>type</strong> is just its interface (the calls it accepts). One object can have many types, and unrelated classes can share one type. Because calling <code>new ConcreteClass()</code> still names an implementation, Creational patterns (<code>Abstract Factory</code>, <code>Factory Method</code>, <code>Builder</code>, <code>Prototype</code>, <code>Singleton</code>) wrap object creation so the rest of your code uses only interfaces.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A C++ colleague says "inheritance and subtyping are the same thing." How does GoF Section 1.6 distinguish them, and how does Java express that distinction?</summary>
+            <summary>Scenario: A C++ teammate says, "Inheritance and subtyping mean the same thing." How does GoF Section 1.6 separate them, and how does Java show the difference?</summary>
             <div class="qa-answer">
-              GoF distinguishes <strong>class inheritance</strong> (reusing another object's internal representation and code) from <strong>interface inheritance / subtyping</strong> (guaranteeing one object can substitute for another polymorphically). In C++, both are approximated via public/private inheritance from classes; in Java, <code>implements Interface</code> expresses pure subtyping, while <code>extends ConcreteClass</code> brings implementation inheritance.
+              GoF separates <strong>class inheritance</strong> (reusing another class's internal fields and code) from <strong>interface inheritance / subtyping</strong> (promising one object can replace another via polymorphism). C++ mimics both through public or private class inheritance. Java splits them cleanly: <code>implements Interface</code> gives pure subtyping, while <code>extends ConcreteClass</code> pulls in parent implementation.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You design a <code>GameEngine</code> snapshot feature where a <code>HistoryManager</code> holds snapshots without reading or mutating internal player coordinates. How does GoF's interface advice apply?</summary>
+            <summary>Scenario: You build a <code>GameEngine</code> save feature where a <code>HistoryManager</code> holds snapshots without reading or editing player coordinates. How does GoF's interface rule help?</summary>
             <div class="qa-answer">
-              Apply the <strong>Memento</strong> dual-interface rule: expose a narrow marker/opaque interface to <code>HistoryManager</code> (so it can store and pass snapshots around) while keeping the state-reading interface visible only to <code>GameEngine</code> (the originator).
+              Use the <strong>Memento</strong> two-interface rule: give <code>HistoryManager</code> a narrow, opaque interface so it can store and pass snapshots around, while keeping the full state-reading interface visible only to <code>GameEngine</code> (the originator).
             </div>
           </details>
         </section>

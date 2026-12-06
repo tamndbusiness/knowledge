@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Every intrinsic lock has at most one intrinsic condition queue, forcing unrelated condition predicates (like "not full" and "not empty") onto the same wait set—which prevents safe single notification and causes thundering-herd <code>notifyAll()</code> wakeups. <code>java.util.concurrent.locks.Condition</code> generalizes intrinsic condition queues just as <code>Lock</code> generalizes intrinsic locks, letting a single <code>Lock</code> create multiple dedicated wait sets.</p>
+          <p>Every built-in lock (<code>synchronized</code>) has only one condition queue. That forces unrelated wait rules (like "not full" and "not empty") onto the same waiting list, which blocks safe single signals and causes noisy <code>notifyAll()</code> storms. <code>java.util.concurrent.locks.Condition</code> extends explicit <code>Lock</code> objects so one lock can have multiple dedicated wait queues.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Instead of wiring your toaster and coffee maker to one shared kitchen bell, <code>Lock.newCondition()</code> gives you two distinct chimes: a <code>notFull</code> chime for producers and a <code>notEmpty</code> chime for consumers. When a consumer empties a slot, it rings only the <code>notFull</code> chime once (<code>signal()</code>), waking a single waiting producer directly without startling a single sleeping consumer.</p>
+          <p>Instead of wiring your toaster and coffee maker to one shared kitchen bell, <code>Lock.newCondition()</code> gives you two separate chimes: a <code>notFull</code> chime for producers and a <code>notEmpty</code> chime for consumers. When a consumer frees a slot, it rings only the <code>notFull</code> chime once (<code>signal()</code>). One waiting producer wakes up, while sleeping consumers stay undisturbed.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Creation &amp; binding:</strong> Call <code>lock.newCondition()</code> on an explicit <code>Lock</code>; the <code>Condition</code> inherits the lock's fairness setting (FIFO wakeup for fair locks) and requires holding that <code>Lock</code> when testing predicates, calling <code>await()</code>, or calling <code>signal()</code>/<code>signalAll()</code>.</li>
-            <li><strong>Rich API (Listing 14.10):</strong> Supports <code>await()</code>, timed <code>await(time, unit)</code> / <code>awaitNanos(nanos)</code>, deadline <code>awaitUntil(Date)</code>, uninterruptible <code>awaitUninterruptibly()</code>, and notifications <code>signal()</code> / <code>signalAll()</code>.</li>
-            <li><strong>Separate wait sets enable single <code>signal()</code>:</strong> In <code>ConditionBoundedBuffer</code> (Listing 14.11), <code>put</code> awaits <code>notFull</code> and calls <code>notEmpty.signal()</code>; <code>take</code> awaits <code>notEmpty</code> and calls <code>notFull.signal()</code>—satisfying uniform waiters and one-in-one-out cleanly.</li>
+            <li><strong>Creating and binding:</strong> Call <code>lock.newCondition()</code> on an explicit <code>Lock</code>. The <code>Condition</code> inherits the lock's fairness policy (FIFO wakeups for fair locks). You must hold that <code>Lock</code> when testing predicates, calling <code>await()</code>, or calling <code>signal()</code> or <code>signalAll()</code>.</li>
+            <li><strong>Rich waiting API (Listing 14.10):</strong> Supports <code>await()</code>, timed <code>await(time, unit)</code> and <code>awaitNanos(nanos)</code>, calendar deadline <code>awaitUntil(Date)</code>, uninterruptible <code>awaitUninterruptibly()</code>, and wakeups via <code>signal()</code> and <code>signalAll()</code>.</li>
+            <li><strong>Separate queues allow single <code>signal()</code>:</strong> In <code>ConditionBoundedBuffer</code> (Listing 14.11), <code>put</code> awaits <code>notFull</code> and calls <code>notEmpty.signal()</code>, while <code>take</code> awaits <code>notEmpty</code> and calls <code>notFull.signal()</code>. This cleanly satisfies uniform waiters and one-in, one-out.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -91,33 +91,33 @@ public void put(T x) throws InterruptedException {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Requires using explicit <code>Lock</code> (with manual <code>try</code>/<code>finally</code> release), so prefer intrinsic <code>wait</code>/<code>notifyAll</code> if you don't need multiple wait sets, fair condition queuing, deadline waiting, or uninterruptible waits.</li>
-            <li><strong>When NOT to use:</strong> Simple classes with a single condition predicate already using <code>synchronized</code>.</li>
-            <li><strong>How it breaks:</strong> Accidentally calling <code>cond.wait()</code> or <code>cond.notify()</code> instead of <code>cond.await()</code> / <code>cond.signal()</code> compiles silently because <code>Condition</code> inherits <code>Object</code>'s methods, failing at runtime with <code>IllegalMonitorStateException</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Needs an explicit <code>Lock</code> with a manual <code>try</code>/<code>finally</code> unlock. Prefer built-in <code>wait</code> and <code>notifyAll</code> unless you need multiple wait queues, fair wakeups, calendar deadlines, or uninterruptible waits.</li>
+            <li><strong>When NOT to use:</strong> Simple classes with one wait rule that already use <code>synchronized</code>.</li>
+            <li><strong>How it breaks:</strong> Calling <code>cond.wait()</code> or <code>cond.notify()</code> instead of <code>cond.await()</code> and <code>cond.signal()</code> compiles silently because <code>Condition</code> inherits <code>Object</code> methods. At runtime, it crashes with <code>IllegalMonitorStateException</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is <code>notEmpty.signal()</code> (single signal) safe in <code>ConditionBoundedBuffer</code> (Listing 14.11), whereas <code>notify()</code> was unsafe in <code>BoundedBuffer</code> (Listing 14.6)?</p>
+          <p>Why is single <code>notEmpty.signal()</code> safe in <code>ConditionBoundedBuffer</code> (Listing 14.11), while single <code>notify()</code> was unsafe in <code>BoundedBuffer</code> (Listing 14.6)?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              In <code>ConditionBoundedBuffer</code>, producers and consumers wait on separate <code>Condition</code> objects (<code>notFull</code> vs. <code>notEmpty</code>). Every thread waiting on <code>notEmpty</code> shares the exact same condition predicate (<code>count &gt; 0</code>) and logic (uniform waiters), and each <code>put</code> adds one element enabling at most one waiting <code>take</code> (one-in, one-out), eliminating hijacked signals.
+              In <code>ConditionBoundedBuffer</code>, producers and consumers wait on separate <code>Condition</code> objects (<code>notFull</code> and <code>notEmpty</code>). Every thread waiting on <code>notEmpty</code> shares the same rule (<code>count &gt; 0</code>) and logic (uniform waiters). Each <code>put</code> adds one item, enabling at most one waiting <code>take</code> (one-in, one-out), so signals cannot be hijacked.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You create a fair lock <code>Lock lock = new ReentrantLock(true); Condition ready = lock.newCondition();</code>. In what order are threads released from <code>ready.await()</code> when <code>ready.signal()</code> is called?</summary>
+            <summary>Scenario: You create a fair lock <code>Lock lock = new ReentrantLock(true); Condition ready = lock.newCondition();</code>. In what order do threads leave <code>ready.await()</code> when <code>ready.signal()</code> runs?</summary>
             <div class="qa-answer">
-              <code>Condition</code> objects inherit the fairness setting of their associated <code>Lock</code>; for a fair lock, threads are released from <code>Condition.await()</code> in <strong>FIFO order</strong>.
+              <code>Condition</code> objects inherit the fairness setting of their parent <code>Lock</code>. With a fair lock, threads wake up from <code>Condition.await()</code> in <strong>FIFO order</strong>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You need a blocking wait on a condition predicate that must NOT abort on thread interruption, plus a separate wait with an exact wall-clock <code>Date</code> deadline. Which <code>Condition</code> methods handle these?</summary>
+            <summary>Scenario: You need a blocking wait that ignores thread interruption, plus another wait with an exact calendar <code>Date</code> deadline. Which <code>Condition</code> methods handle these?</summary>
             <div class="qa-answer">
-              Use <code>awaitUninterruptibly()</code> (does not throw <code>InterruptedException</code>) for the uninterruptible wait, and <code>awaitUntil(Date deadline)</code> for the calendar-deadline wait.
+              Use <code>awaitUninterruptibly()</code> (never throws <code>InterruptedException</code>) for the uninterruptible wait, and <code>awaitUntil(Date deadline)</code> for the calendar-deadline wait.
             </div>
           </details>
         </section>

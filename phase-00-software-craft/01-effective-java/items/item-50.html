@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Storing or returning a reference to a caller-accessible mutable object (like <code>java.util.Date</code> or an array) lets callers mutate your internal state behind your back, breaking class invariants and corrupting collections like <code>Set</code> or <code>Map</code>.</p>
+          <p>Saving or returning a reference to a changeable (mutable) object like <code>java.util.Date</code> or an array lets callers change your private data behind your back. That breaks your class rules and corrupts collections like <code>Set</code> or <code>Map</code>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine signing an immutable legal contract on a shared Google Doc that the other party still has edit rights to. Even if you verify every word before signing, they can change the numbers five seconds later—or even while you are reading the page. To make the contract truly fixed, you print your own photocopy first, verify the words on your photocopy, and only ever hand back fresh photocopies when someone asks to see it. Better yet, write it with immutable stone tablets like <code>Instant</code> so nobody can edit them at all.</p>
+          <p>Imagine signing a contract on a shared Google Doc where the other person still has edit access. Even if you check every word before signing, they can change the numbers five seconds later—or while you are reading. To keep the contract safe, you print your own photocopy first, check the words on your copy, and hand out fresh copies when someone asks to read it. Even better, use unchangeable (immutable) types like <code>Instant</code> so nobody can edit them at all.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Prefer immutable component types (such as <code>Instant</code>, <code>LocalDateTime</code>, or <code>ZonedDateTime</code> instead of obsolete <code>Date</code>) so defensive copying is unnecessary.</li>
-            <li>When a constructor or method must accept a mutable parameter and retain it, make a defensive copy <em>before</em> validating it, and validate the copy—not the original—to defeat TOCTOU (time-of-check/time-of-use) race attacks.</li>
-            <li>Avoid <code>clone()</code> when copying parameters whose type can be subclassed by untrusted callers; use a constructor or static factory (e.g., <code>new Date(d.getTime())</code>).</li>
-            <li>In accessors, return defensive copies of mutable internal fields (and remember nonzero-length arrays are always mutable) or return an immutable view.</li>
+            <li>Use unchangeable (immutable) field types like <code>Instant</code>, <code>LocalDateTime</code>, or <code>ZonedDateTime</code> instead of old <code>Date</code> so you do not need defensive copies.</li>
+            <li>When a constructor or method must take a mutable object and store it, make a copy <em>before</em> checking its rules. Check the copy, not the original, to block TOCTOU (time-of-check/time-of-use) race bugs.</li>
+            <li>Do not call <code>clone()</code> to copy parameters whose type an untrusted caller can subclass. Use a constructor or static factory instead (such as <code>new Date(d.getTime())</code>).</li>
+            <li>In getter methods, return copies of mutable private fields (remember non-empty arrays are always mutable) or return an unmodifiable view.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -67,17 +67,17 @@
               <pre><code>public Period(Date start, Date end) {
     if (start.compareTo(end) &gt; 0) // Checked BEFORE copy!
         throw new IllegalArgumentException();
-    this.start = start; // Caller can mutate later
+    this.start = start; // Caller can change it later
     this.end   = end;
 }
-public Date end() { return end; } // Exposes internal field</code></pre>
+public Date end() { return end; } // Exposes private field</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
               <pre><code>public Period(Date start, Date end) {
     this.start = new Date(start.getTime()); // Copy FIRST
     this.end   = new Date(end.getTime());
-    if (this.start.compareTo(this.end) &gt; 0) // Validate copy
+    if (this.start.compareTo(this.end) &gt; 0) // Check the copy
         throw new IllegalArgumentException();
 }
 public Date end() { return new Date(end.getTime()); }</code></pre>
@@ -87,18 +87,18 @@ public Date end() { return new Date(end.getTime()); }</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Defensive copying allocates extra objects and copies data on construction and access, which may be noticeable on hot paths or large arrays.</li>
-            <li><strong>When NOT to use:</strong> Skip defensive copies when the copy cost is prohibitive and the caller is trusted (e.g., package-private partners) or when the API specifies an explicit handoff/transfer of ownership (such as wrapper classes), provided the contract documents that callers must not mutate the object.</li>
-            <li><strong>How it breaks:</strong> Calling <code>param.clone()</code> on a nonfinal type like <code>Date</code> lets a malicious subclass record a static reference to the returned object and mutate it later; validating before copying leaves a TOCTOU window open to concurrent threads.</li>
+            <li><strong>Cost / Trade-off:</strong> Defensive copies create extra objects on construction and reads, which can slow down fast loops or large arrays.</li>
+            <li><strong>When NOT to use:</strong> Skip copying when the copy cost is too high and the caller is trusted (like helpers in the same package), or when the API clearly hands over ownership (like wrapper classes) and documents that callers must not change the object.</li>
+            <li><strong>How it breaks:</strong> Calling <code>param.clone()</code> on a non-final type like <code>Date</code> lets a tricky subclass save a pointer to the copy and change it later. Checking rules before copying leaves a timing window open to other threads.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Spot the two vulnerabilities in: <code>public Period(Date start, Date end) { if (start.after(end)) throw new IllegalArgumentException(); this.start = (Date) start.clone(); this.end = (Date) end.clone(); }</code> and rewrite it safely.</p>
+          <p>Find the two safety bugs in: <code>public Period(Date start, Date end) { if (start.after(end)) throw new IllegalArgumentException(); this.start = (Date) start.clone(); this.end = (Date) end.clone(); }</code> and rewrite it safely.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>1) Validation occurs <em>before</em> copying (TOCTOU race window). 2) <code>Date</code> is nonfinal, so a malicious subclass could override <code>clone()</code> to retain a reference.</p>
+              <p>1) It checks rules <em>before</em> copying (TOCTOU race window). 2) <code>Date</code> is not final, so a subclass can override <code>clone()</code> and keep a reference to mutate later.</p>
               <pre><code>public Period(Date start, Date end) {
     this.start = new Date(start.getTime());
     this.end   = new Date(end.getTime());
@@ -111,15 +111,15 @@ public Date end() { return new Date(end.getTime()); }</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Why is <code>clone()</code> safe inside <code>Period.end()</code>'s accessor even though it is unsafe inside <code>Period</code>'s constructor?</summary>
+            <summary>Why is <code>clone()</code> safe inside <code>Period.end()</code> even though it is unsafe inside <code>Period</code>'s constructor?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Because the constructor already replaced any untrusted subclass with a genuine <code>java.util.Date</code> via <code>new Date(d.getTime())</code>, so the internal field's runtime class is guaranteed not to be a malicious subclass (though <code>new Date(end.getTime())</code> is still clearer).
+              The constructor already replaced any untrusted subclass with a real <code>java.util.Date</code> via <code>new Date(d.getTime())</code>, so the private field cannot hold a sneaky subclass (though <code>new Date(end.getTime())</code> is still clearer).
             </div>
           </details>
           <details class="qa">
-            <summary>A class inserts a caller-provided mutable object into an internal <code>HashSet</code> without copying it, even though the class itself is not immutable. What breaks?</summary>
+            <summary>A class puts a caller's mutable object straight into a private <code>HashSet</code> without copying it. What breaks?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> If the caller mutates the object after insertion, its <code>hashCode</code>/<code>equals</code> behavior changes while inside the <code>HashSet</code>, corrupting the set's invariants and making lookups fail.
+              If the caller changes the object later, its <code>hashCode</code> and <code>equals</code> results change while it sits inside the <code>HashSet</code>. That breaks the set's buckets and makes lookups fail.
             </div>
           </details>
         </section>

@@ -47,20 +47,20 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Full-fledged architectural boundaries are expensive to build and maintain: they demand reciprocal polymorphic Boundary interfaces (Input + Output ports), separate Input/Output data structures, and independent compilation/deployment pipelines (separate JARs, versioning, release management). Agile's <strong>YAGNI</strong> ("You Aren't Going to Need It") warns against paying that full price speculatively. Yet architects often think, <em>"Yeah, but I might need it later."</em> <strong>Partial boundaries</strong> hold a clean structural place for a future full boundary at a fraction of the cost.</p>
+          <p>Full boundaries cost a lot to build and maintain. They need two-way boundary interfaces (Input and Output ports), separate Input and Output data objects, and separate build and release pipelines (like separate JAR files and versions). Agile's <strong>YAGNI</strong> rule ("You Aren't Going to Need It") warns against paying that high price too early. Still, you often think, <em>"I might need this split later."</em> <strong>Partial boundaries</strong> reserve a clean spot for a future full boundary at a much lower cost.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of framing an interior wall in a house with a doorway header already built into the studs, even though you leave it drywalled over for now. A <strong>full boundary</strong> is two detached buildings with separate utility meters and postal addresses. A <strong>partial boundary</strong> is keeping everything under one roof (one JAR) or hanging a single one-way curtain (Strategy or Facade) so that if you ever need to split the rooms apart later, you already know where to saw—without paying for two separate utility bills today.</p>
+          <p>Think of building a house with a door frame already placed inside a wall, then covering it with drywall for now. A <strong>full boundary</strong> is like two separate houses with their own utility meters and street addresses. A <strong>partial boundary</strong> keeps both rooms under one roof (one JAR) or hangs a simple one-way curtain (a Strategy or Facade). If you ever need to split them later, you know exactly where to cut—without paying for two utility bills today.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Strategy 1 — Skip the Last Step:</strong> Build the full reciprocal interfaces and I/O data structures, but compile and deploy both sides inside the <em>same</em> component (single JAR). You pay the code cost, but zero multi-artifact versioning or release overhead (used early in FitNesse's "download and go" single-JAR web server + wiki).</li>
-            <li><strong>Strategy 2 — One-Dimensional Boundaries (Strategy Pattern):</strong> Keep dependency inversion in one direction only—<code>Client</code> calls a <code>ServiceBoundary</code> interface implemented by <code>ServiceImpl</code>—without reciprocal output ports. Lower setup cost, but relies on developer discipline to prevent "backchannel" imports.</li>
-            <li><strong>Strategy 3 — Facades:</strong> Drop even dependency inversion. A <code>Facade</code> class exposes service methods and delegates to concrete internal classes that clients are not supposed to call directly. Simplest placeholder, but creates a transitive compile-time dependency from clients to every concrete service class.</li>
+            <li><strong>Method 1 — Skip the Last Step:</strong> Build the full two-way interfaces and I/O data objects, but compile and ship both sides in the <em>same</em> component (one JAR). You pay the coding work, yet skip multi-JAR versioning and release work (used early in FitNesse's single-JAR server and wiki).</li>
+            <li><strong>Method 2 — One-Dimensional Boundaries (Strategy Pattern):</strong> Invert dependencies in one direction only. <code>Client</code> calls a <code>ServiceBoundary</code> interface implemented by <code>ServiceImpl</code>, with no return Output Port. It costs less to set up, though developers must avoid "backchannel" imports.</li>
+            <li><strong>Method 3 — Facades:</strong> Skip dependency inversion altogether. A <code>Facade</code> class exposes clean service methods and forwards calls to private concrete classes. It is the simplest placeholder, but clients still recompile whenever hidden classes change.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -104,21 +104,21 @@ public final class BillingFacade {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Each step down from full boundary &rarr; Skip the Last Step &rarr; One-Dimensional Strategy &rarr; Facade trades away physical isolation and compile-time protection for lower ceremony.</li>
-            <li><strong>Transitive Recompilation (Facade):</strong> In statically typed languages like Java, if a hidden class behind a <code>Facade</code> changes source code, clients depending on the <code>Facade</code> must still recompile because there is no polymorphic interface breaking the transitive dependency.</li>
-            <li><strong>How it breaks (Boundary Decay):</strong> As happened in FitNesse once it became clear the web component would never ship separately, developers gradually bypass partial boundaries via "backchannel" dependencies crossing in the wrong direction—making future separation painful unless actively policed.</li>
+            <li><strong>Cost / Trade-off:</strong> Moving down from a full boundary &rarr; Skip the Last Step &rarr; One-Dimensional Strategy &rarr; Facade lowers setup work, yet gives up physical separation and compiler protection.</li>
+            <li><strong>Extra Recompiles (Facade):</strong> In compiled languages like Java, if a hidden class behind a <code>Facade</code> changes, clients using the <code>Facade</code> must still recompile. No interface breaks that chain of source dependencies.</li>
+            <li><strong>How it breaks (Boundary Decay):</strong> In FitNesse, once it became clear the web part would never ship alone, developers let "backchannel" imports cross the wall in the wrong direction. Without active checks, partial boundaries slowly rot and make later splitting hard.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, compare the three partial boundary techniques from Chapter 24—<strong>Skip the Last Step</strong>, <strong>One-Dimensional (Strategy)</strong>, and <strong>Facade</strong>—across (a) whether Dependency Inversion is preserved and (b) their main failure mode.</p>
+          <p>Without looking at your notes, compare the three partial boundaries from Chapter 24—<strong>Skip the Last Step</strong>, <strong>One-Dimensional (Strategy)</strong>, and <strong>Facade</strong>. For each one, state (a) whether Dependency Inversion stays intact and (b) its main risk.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              1. <strong>Skip the Last Step:</strong> Full reciprocal DIP preserved, compiled in one component (saves release/version overhead). Failure mode: boundary erodes over time when teams realize it will stay one component (as in FitNesse).<br>
-              2. <strong>One-Dimensional (Strategy):</strong> Single-direction DIP preserved (<code>Client &rarr; Interface &larr; Impl</code>). Failure mode: without reciprocal interfaces, developers can accidentally introduce backchannel dependencies.<br>
-              3. <strong>Facade:</strong> DIP is <em>sacrificed</em>; client depends on concrete <code>Facade</code>. Failure mode: transitive compile-time dependency on all underlying service classes (recompilation on change) plus easy backchannels.
+              1. <strong>Skip the Last Step:</strong> Keeps full two-way DIP inside one component (no multi-JAR release work). Risk: the boundary decays over time when teams assume it will never split (like in FitNesse).<br>
+              2. <strong>One-Dimensional (Strategy):</strong> Keeps one-way DIP (<code>Client &rarr; Interface &larr; Impl</code>). Risk: without a return interface, developers can sneak in wrong-way backchannel imports.<br>
+              3. <strong>Facade:</strong> Gives up DIP; clients depend on a concrete <code>Facade</code> class. Risk: clients inherit compile-time links to every hidden service class, plus easy backchannels.
             </div>
           </details>
         </section>
@@ -126,15 +126,15 @@ public final class BillingFacade {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your team wants "download-and-go" single-JAR deployment today, yet thinks the reporting engine might eventually become a separate library. Which partial boundary fits best, and what discipline must you enforce during code reviews?</summary>
+            <summary>Scenario: Your team wants a single-JAR "download and run" release today, yet thinks the reporting engine might become its own library later. Which partial boundary fits best, and what must you guard during code reviews?</summary>
             <div class="qa-answer">
-              Use <strong>Skip the Last Step</strong> (reciprocal interfaces + I/O DTOs kept inside one JAR, avoiding multi-artifact version management) or a <strong>One-Dimensional Strategy boundary</strong>. During code reviews (or via ArchUnit/package rules), enforce that no reverse imports or backchannels cross the package boundary in the wrong direction.
+              Use <strong>Skip the Last Step</strong> (two-way interfaces and I/O DTOs inside one JAR, avoiding multi-JAR versioning) or a <strong>One-Dimensional Strategy boundary</strong>. In code reviews (or with ArchUnit rules), block any reverse imports or backchannels that cross the package line the wrong way.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does a <code>Facade</code> partial boundary still cause Java clients to recompile when an internal <code>ServiceB</code> class changes, even though the client never names <code>ServiceB</code>?</summary>
+            <summary>Scenario: Why does a <code>Facade</code> partial boundary still force Java clients to recompile when an internal <code>ServiceB</code> class changes, even though clients never mention <code>ServiceB</code>?</summary>
             <div class="qa-answer">
-              Because a <code>Facade</code> gives up Dependency Inversion: <code>Client</code> depends directly on <code>Facade</code>, which depends directly on concrete <code>ServiceA</code> and <code>ServiceB</code>. In statically compiled languages, that creates a <strong>transitive source-code dependency</strong> from <code>Client</code> to <code>ServiceB</code>.
+              A <code>Facade</code> drops Dependency Inversion. The <code>Client</code> depends directly on <code>Facade</code>, and <code>Facade</code> depends directly on concrete <code>ServiceA</code> and <code>ServiceB</code>. In compiled languages, that creates a <strong>chain of source-code dependencies</strong> from <code>Client</code> down to <code>ServiceB</code>.
             </div>
           </details>
         </section>

@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Public constructors force every call to share the exact class name, allocate a brand-new instance, and return that exact concrete type—even when parameters are ambiguous or a cached/subtype instance is better. Without static factory methods, APIs cannot express intent clearly, reuse immutable flyweights, or hide implementation classes behind interfaces.</p>
+          <p>A normal constructor must always have the same name as its class. Every time you call it, it creates a brand-new object of that exact class. Without static factory methods, your API cannot give clear names to how an object is made, reuse ready-made objects, or return a smaller hidden helper class.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a constructor like a vending machine with only one unlabeled button: every press drops a brand-new generic item of the exact model stamped on the machine. A static factory method is like ordering at a staffed service counter: you can ask by a descriptive name ("give me a probable prime"), the clerk can hand you a pre-made reusable token instead of forging a new one, and the clerk can quietly hand you a compact or heavy-duty model behind the scenes as long as it fits the contract you asked for. Better yet, the service counter can even fulfill requests for plugins that didn't exist when the counter was built.</p>
+          <p>Think of a constructor like a vending machine with only one button that has no label. Every push gives you a brand-new item of the exact same model. A static factory method is like ordering at a coffee counter with a real person. You can ask for what you want by name ("give me a probable prime"), the worker can hand you a reusable cup that is already ready, or quietly pick a better size behind the counter that still fits what you ordered. Even better, the counter can serve new types added later as plugins.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Declare the constructor <code>private</code> (or package-private) if you want full instance control, and expose a <code>public static</code> method named with a standard convention (<code>from</code>, <code>of</code>, <code>valueOf</code>, <code>getInstance</code>, <code>newInstance</code>, <code>getType</code>, <code>newType</code>, or <code>type</code>).</li>
-            <li>Inside the factory, inspect arguments and either return a cached/preconstructed instance (flyweight, like <code>Boolean.valueOf</code>) or select an optimal subtype (like <code>EnumSet.of</code> choosing <code>RegularEnumSet</code> vs. <code>JumboEnumSet</code>).</li>
-            <li>Expose only the interface or abstract supertype as the return type so implementation classes remain nonpublic and swappable across releases.</li>
-            <li>For extensible service-provider frameworks, use a static factory as the service access API backed by registration or <code>java.util.ServiceLoader</code>.</li>
+            <li>Make the constructor <code>private</code> (or package-private) if you want full control over how objects are created. Then add a <code>public static</code> method using a common name (<code>from</code>, <code>of</code>, <code>valueOf</code>, <code>getInstance</code>, <code>newInstance</code>, <code>getType</code>, <code>newType</code>, or <code>type</code>).</li>
+            <li>Inside the method, check the inputs. You can return a saved object that never changes (like <code>Boolean.valueOf</code>), or choose the best subtype for the input size (like <code>EnumSet.of</code> picking <code>RegularEnumSet</code> vs. <code>JumboEnumSet</code>).</li>
+            <li>Use an interface or parent type as the return type. This keeps the real implementation classes hidden so you can swap them in future updates.</li>
+            <li>For plugin systems, a static factory works as the entry point that finds and loads implementations (for example, using <code>java.util.ServiceLoader</code>).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Ambiguous signature; always allocates a new object;
-// locks callers to concrete class
+              <pre><code>// Unclear inputs; always builds a new object;
+// ties callers to one fixed class
 public class BigIntHelper {
   public BigIntHelper(int bitLen, int certainty, Random rnd) { ... }
 }
@@ -73,7 +73,7 @@ BigInteger p = new BigInteger(256, 100, rnd);</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Descriptive name; can cache or vary subtype
+              <pre><code>// Clear name; can reuse objects or return a subtype
 BigInteger p = BigInteger.probablePrime(256, rnd);
 
 public static Boolean valueOf(boolean b) {
@@ -85,33 +85,33 @@ public static Boolean valueOf(boolean b) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Static factories do not stand out in Javadoc like constructors, so callers may struggle to discover how to instantiate the class unless you follow standard naming conventions and document them clearly.</li>
-            <li><strong>When NOT to use:</strong> When clients legitimately need to subclass your class via inheritance (classes without <code>public</code> or <code>protected</code> constructors cannot be subclassed), though this often usefully nudges toward composition.</li>
-            <li><strong>How it breaks:</strong> Overloading constructors with reordered parameter types (to bypass the one-signature-per-type-list rule) causes silent call-site bugs; conversely, inventing nonstandard factory names hides instantiation entry points.</li>
+            <li><strong>Cost / Trade-off:</strong> Static factory methods do not show up in a special "Constructors" section in Javadoc. Callers may have trouble finding them if you do not use standard names and clear docs.</li>
+            <li><strong>When NOT to use:</strong> When other developers really need to extend your class using <code>extends</code> (a class with no <code>public</code> or <code>protected</code> constructor cannot be subclassed). However, blocking inheritance often pushes people toward composition, which is usually safer anyway.</li>
+            <li><strong>How it breaks:</strong> Writing two constructors with the same parameter types in a different order makes code confusing and buggy. At the same time, inventing strange static factory names hides how to create the object.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, refactor a public <code>ConnectionConfig</code> class that currently has two confusing constructors <code>ConnectionConfig(int timeoutMillis)</code> and <code>ConnectionConfig(long timeoutSeconds)</code>, and return an unmodifiable singleton when timeout is zero.</p>
+          <p>Without looking at your notes, redesign a <code>ConnectionConfig</code> class that now has two confusing constructors: <code>ConnectionConfig(int timeoutMillis)</code> and <code>ConnectionConfig(long timeoutSeconds)</code>. Make it return one shared, unchangeable (immutable) object when the timeout is zero.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Make the constructor <code>private</code>, declare a cached <code>private static final ConnectionConfig ZERO = new ConnectionConfig(0L);</code>, and provide two clearly named static factories: <code>public static ConnectionConfig ofMillis(long millis)</code> and <code>public static ConnectionConfig ofSeconds(long seconds)</code>, both returning <code>ZERO</code> when the normalized duration is <code>0</code>.
+              Make the constructor <code>private</code>. Create one shared constant: <code>private static final ConnectionConfig ZERO = new ConnectionConfig(0L);</code>. Then add two clear static factory methods: <code>public static ConnectionConfig ofMillis(long millis)</code> and <code>public static ConnectionConfig ofSeconds(long seconds)</code>. Have both return <code>ZERO</code> when the timeout is <code>0</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You migrate an interface's static factory helpers from a companion class <code>Collections2</code> into the interface itself in Java 8, but one helper needs a large private lookup table. What breaks if you try to make that helper field private in Java 8/9?</summary>
+            <summary>Scenario: You move static helper methods from a helper class <code>Collections2</code> directly into an interface in Java 8. One helper needs a large private lookup table. What goes wrong if you try to make that table <code>private</code> in Java 8 or Java 9?</summary>
             <div class="qa-answer">
-              In Java 8, all static members of an interface must be <code>public</code>. Java 9 allows <code>private static</code> methods on interfaces, but <strong>static fields and static member classes on interfaces must still be public</strong>. Keep nonpublic static fields/implementation classes in a separate package-private companion class.
+              In Java 8, everything static inside an interface must be <code>public</code>. Java 9 lets you write <code>private static</code> methods on an interface, <strong>but static fields and nested classes on an interface must still be public</strong>. Keep private static fields and helper classes inside a package-private companion class instead.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A library returns <code>RegularEnumSet</code> for enums with &le; 64 constants and <code>JumboEnumSet</code> for &ge; 65 constants from <code>EnumSet.noneOf()</code>. A caller writes <code>if (set instanceof RegularEnumSet)</code> or tries to subclass <code>EnumSet</code>. Why does this fail?</summary>
+            <summary>Scenario: <code>EnumSet.noneOf()</code> returns <code>RegularEnumSet</code> when an enum has 64 or fewer items, and <code>JumboEnumSet</code> when it has 65 or more. A caller writes <code>if (set instanceof RegularEnumSet)</code> or tries <code>class MySet extends EnumSet</code>. Why does this fail?</summary>
             <div class="qa-answer">
-              Both concrete subclasses are package-private (nonpublic), and <code>EnumSet</code> exposes no public/protected constructors. Callers can neither reference the hidden implementation classes nor subclass <code>EnumSet</code>, allowing the JDK to replace or remove <code>RegularEnumSet</code> in a future release with zero binary/source breakage.
+              Both helper classes are package-private (hidden outside their package), and <code>EnumSet</code> has no public or protected constructors. Callers cannot name those hidden classes or extend <code>EnumSet</code>. Because of this, the Java team can change or remove <code>RegularEnumSet</code> later without breaking anyone's code.
             </div>
           </details>
         </section>

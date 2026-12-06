@@ -47,66 +47,66 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Calling C/C++ code via the Java Native Interface (JNI) forfeits Java's memory safety and portability, defeats garbage-collector tracking of native allocations, adds cross-boundary overhead, and lets a single C bug corrupt the entire JVM process.</p>
+          <p>Calling C or C++ code through JNI (Java Native Interface) gives up Java's memory safety and cross-platform portability. The garbage collector cannot track native memory, crossing into native code adds call overhead, and a single C bug can crash the entire JVM.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of Java as a padded, climate-controlled cleanroom where the JVM watches every pointer and sweeps up memory automatically. Opening a JNI trapdoor into C/C++ removes all safety rails: if the C function scribbles past one buffer, the whole cleanroom crashes, your code stops working on other OSes, and every trip across the border wears heavy customs glue-code overhead.</p>
+          <p>Think of Java as a safe, clean workshop where the JVM checks every pointer and sweeps up unused memory. Opening a JNI trapdoor to C/C++ removes all safety guards. If the C code writes one byte past an array, the whole workshop crashes, your app stops working on other OSes, and every trip across the border pays heavy glue-code overhead.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Never reach for JNI merely for general-purpose speedups; modern JVMs match or beat C on most logic (e.g., <code>BigInteger</code> moved from C to pure Java in Java 3 and ran faster).</li>
-            <li>Before writing JNI for OS features, check modern JDK APIs (such as Java 9's process API) to see if Java already exposes them portably.</li>
-            <li>Reserve JNI strictly for true platform-specific facilities unavailable in Java or high-value existing native libraries with no Java equivalent (such as GMP for extreme multiprecision arithmetic).</li>
-            <li>When JNI is unavoidable, keep the native surface area minimal, write clean glue code, and test it exhaustively.</li>
+            <li>Never use JNI just to speed up normal Java logic. Modern JVMs match or beat C on most tasks (for example, <code>BigInteger</code> moved from C to pure Java in Java 3 and ran faster).</li>
+            <li>Before writing JNI for OS tasks, check modern JDK APIs (like Java 9's process API) to see if Java already supports them portably.</li>
+            <li>Use JNI only when you truly need platform-only features or an existing native library with no Java equal (such as GMP for huge-number math).</li>
+            <li>When you must use JNI, keep the native code as small as possible, write clean glue code, and test it thoroughly.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Custom C/JNI glue just to spawn/inspect OS processes
-// or speed up ordinary business arithmetic:
+              <pre><code>// Custom C/JNI glue just to check OS processes
+// or speed up normal math:
 private static native int getOsPidNative();</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
               <pre><code>// Portable, memory-safe Java 9 Process API:
 long pid = ProcessHandle.current().pid();
-// Only use JNI when wrapping specialized native libs (e.g., GMP)</code></pre>
+// Use JNI only for specialized native libs (e.g., GMP)</code></pre>
             </div>
           </div>
         </section>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> JNI adds call-boundary transition cost and tedious glue code, and native memory is invisible to the garbage collector (requiring careful manual cleanup).</li>
-            <li><strong>When NOT to use:</strong> Ordinary performance tuning, algorithms, or OS tasks already covered by modern JDK APIs.</li>
-            <li><strong>How it breaks:</strong> A single buffer overrun or wild pointer inside native C/C++ code silently corrupts JVM memory or segfaults the entire application, and binaries break across architectures/operating systems.</li>
+            <li><strong>Cost / Trade-off:</strong> JNI adds call-boundary overhead and messy glue code. Also, the garbage collector cannot see native memory, so you must clean it up by hand.</li>
+            <li><strong>When NOT to use:</strong> Do not use JNI for normal performance tuning, algorithms, or OS features already offered by modern JDK APIs.</li>
+            <li><strong>How it breaks:</strong> One buffer overflow or bad pointer in C/C++ code can corrupt JVM memory or crash the whole app. Compiled native code also breaks when you move to a different CPU or operating system.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>What are the three historical uses of JNI native methods, and which one is rarely advisable today (along with the notable GMP exception)?</p>
+          <p>Name the three historical uses of JNI native methods. Which one is rarely a good idea today, and what is the notable GMP exception?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>Three historical uses: (1) accessing platform-specific facilities (increasingly replaced by JDK APIs like Java 9's process API); (2) calling existing native/legacy libraries; (3) performance-critical code.</p>
-              <p>Using JNI for performance is rarely advisable because modern JVMs match or beat C on most tasks (as <code>BigInteger</code> did in Java 3)—except when specialized native libraries like GNU Multiple Precision (GMP) have seen decades of dedicated native tuning.</p>
+              <p>Three historical uses: (1) reaching platform-specific features (now mostly replaced by JDK APIs like Java 9's process API); (2) calling existing legacy libraries; (3) writing performance-critical code.</p>
+              <p>Using JNI for speed is rarely wise today because modern JVMs match or beat C on most tasks (as <code>BigInteger</code> proved in Java 3). An exception is a specialized native library like GNU Multiple Precision (GMP), which has decades of low-level tuning.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Why can moving a hot loop to JNI actually <em>reduce</em> performance instead of improving it?</summary>
+            <summary>Scenario: Why can moving a fast loop into JNI actually <em>slow down</em> your program instead of speeding it up?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Crossing the Java-to-native JNI boundary incurs marshaling/transition overhead on every call, inhibits JVM JIT inlining/optimizations, and hides native allocations from the garbage collector.
+              <strong>Answer:</strong> Crossing between Java and native code adds extra work on every call, stops the JVM's JIT compiler from optimizing across the call, and hides native memory from the garbage collector.
             </div>
           </details>
           <details class="qa">
-            <summary>If your team must wrap a legacy C library via JNI, what two engineering rules from Item 66 limit the blast radius?</summary>
+            <summary>Scenario: If your team must wrap an old C library with JNI, what two rules from Item 66 limit the risk?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Keep the amount of native code as small as possible and test it thoroughly, because a single memory bug in native code can corrupt the entire JVM process.
+              <strong>Answer:</strong> Keep the native code as small as possible and test it thoroughly, because a single memory bug in C can corrupt the entire JVM process.
             </div>
           </details>
         </section>

@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Edsger Dijkstra recognized early that programs contain too many details for human brains to manage reliably. He originally set out to build a Euclidean hierarchy of formal mathematical proofs for programs, but found that arbitrary <code>goto</code> statements prevented modules from being recursively decomposed into small provable units. Böhm and Jacopini had proved that all programs can be constructed from just three control structures—<strong>sequence, selection, and iteration</strong>—which happened to be the exact structures amenable to proof by enumeration and induction. Although formal Euclidean proofs proved impractical and never caught on, structured programming survived for a deeper reason: <strong>software is like a science, driven by falsifiability</strong>. Small decomposed units built from sequence, selection, and iteration are <em>testable</em> (falsifiable), whereas spaghetti jumps are not.</p>
+          <p>Edsger Dijkstra saw early on that large programs hold too many details for a human mind to track safely. He wanted to build strict math proofs for code, step by step like geometry. However, wild <code>goto</code> jumps stopped him from breaking big programs into small, provable pieces. Böhm and Jacopini proved that every program only needs three blocks: <strong>sequence, selection, and iteration</strong>. Those three blocks worked well with math proofs, yet formal proofs still proved too slow for daily work. Even so, structured programming survived for a better reason: <strong>software works like science, built on falsifiability</strong> (trying to prove something wrong with tests). Small blocks made from sequence, selection, and iteration are easy to test; tangled jumps are not.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Mathematics proves statements <em>true</em>; science tries hard to prove statements <em>false</em> (like testing $F = ma$ until we deem it reliable enough to bet our lives on). As Dijkstra put it: <em>"Testing shows the presence, not the absence, of bugs."</em> No test suite can ever mathematically prove your program 100% bug-free, just like no experiment proves Newton's laws forever. Instead, we break a large problem into tiny, clean, single-entry/single-exit rooms (functional decomposition) and try to break each room with tests. If a function is tangled with arbitrary jumps or giant state machines, you cannot isolate a room to try to falsify it—so you can never trust it.</p>
+          <p>Math proves ideas <em>true</em>; science tries hard to prove ideas <em>false</em> (like testing <code>F = ma</code> until we trust it with our lives). As Dijkstra said: <em>"Testing shows the presence, not the absence, of bugs."</em> No test suite can prove your code 100% bug-free, just as no lab test proves a physics law forever. Instead, we break a large problem into tiny, clear, single-entry/single-exit rooms (functional decomposition) and try to break each room with tests. If a function is tangled with wild jumps or huge state flags, you cannot test a single piece—so you can never trust it.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Construct every algorithm strictly from the three Böhm–Jacopini structures: <strong>sequence</strong>, <strong>selection</strong> (<code>if/else</code>, <code>switch</code>), and <strong>iteration</strong> (<code>for</code>, <code>while</code>); avoid unrestricted jumps (Java's scoped labeled <code>break</code> and exceptions are disciplined compared to Fortran/COBOL <code>goto</code>, yet still require restraint).</li>
-            <li>Apply <strong>functional decomposition</strong> (Yourdon, Constantine, DeMarco, Page-Jones): recursively split high-level problems into small, cohesive functions with clear inputs and outputs.</li>
-            <li>Ensure every decomposed unit—and at the architectural level, every module, component, and service—is <strong>falsifiable</strong>: easy to exercise with targeted automated tests that try to prove it wrong.</li>
-            <li>When tests fail to disprove a small structured unit across edge cases, deem it "correct enough for our purposes."</li>
+            <li>Build every algorithm using only the three Böhm–Jacopini blocks: <strong>sequence</strong>, <strong>selection</strong> (<code>if/else</code>, <code>switch</code>), and <strong>iteration</strong> (<code>for</code>, <code>while</code>). Avoid wild jumps (even Java's labeled <code>break</code> and exceptions need careful restraint).</li>
+            <li>Use <strong>functional decomposition</strong> (Yourdon, Constantine, DeMarco, Page-Jones): split big problems step by step into small, clear functions with clear inputs and outputs.</li>
+            <li>Make every small function—and every larger module, component, and service—<strong>falsifiable</strong> (easy to check with focused automated tests that try to break it).</li>
+            <li>Once strong tests fail to break a small unit across edge cases, treat it as "correct enough for our needs."</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -102,19 +102,19 @@ private boolean hasCorruptItem(List&lt;Item&gt; items) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Functional decomposition produces more small helper methods and clear module boundaries rather than one compact inline routine, requiring thoughtful naming.</li>
-            <li><strong>When NOT to use:</strong> Do not over-fragment a trivial 4-line loop into five single-use one-liner functions that obscure linear readability; decompose where distinct sub-behaviors or testability boundaries exist.</li>
-            <li><strong>How it breaks:</strong> Overusing Java exceptions as hidden <code>goto</code> control flow across distant layers, or writing 300-line monolithic methods with deeply nested conditionals and shared flags, destroys falsifiability—making unit tests brittle or impossible.</li>
+            <li><strong>Cost / Trade-off:</strong> Breaking work into small functions creates more helper methods and module boundaries, so you must choose clear names.</li>
+            <li><strong>When NOT to use:</strong> Do not chop a simple 4-line loop into five tiny one-line functions that are harder to read. Split code where clear sub-tasks or test seams exist.</li>
+            <li><strong>How it breaks:</strong> Using Java exceptions as hidden <code>goto</code> jumps across distant layers, or writing 300-line methods with deep nesting and shared flags, ruins testability. Soon unit tests become slow, fragile, or impossible.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain why Dijkstra originally sought structured programming (what failed about that dream?) and how Karl Popper–style scientific falsifiability rescues the value of structured programming at both function and architectural levels.</p>
+          <p>Explain why Dijkstra first invented structured programming (and what part of his dream failed). Then explain how Karl Popper's idea of scientific falsifiability saves structured programming for both functions and system architecture.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Dijkstra wanted formal Euclidean proofs of every function using enumeration (sequence/selection) and induction (iteration), which arbitrary <code>goto</code> blocked. Formal proofs proved too laborious and never materialized. Instead, structured programming lets us decompose programs into small units that can be tested using the <strong>scientific method</strong>: tests cannot prove correctness, only try to prove incorrectness (falsifiability). Architects apply the same restrictive discipline to make modules, components, and services easily testable/falsifiable.
+              Dijkstra wanted formal math proofs for every function using sequence, selection, and iteration, which wild <code>goto</code> blocked. Formal proofs took too much work and never caught on. Instead, structured programming lets us split code into small pieces we can test like a <strong>science experiment</strong>: tests cannot prove code bug-free, only try to prove it wrong (falsifiability). Architects use the same rule to keep modules, components, and services easy to test.
             </div>
           </details>
         </section>
@@ -122,15 +122,15 @@ private boolean hasCorruptItem(List&lt;Item&gt; items) {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer says, "Java doesn't even have a working <code>goto</code> keyword, so Chapter 4's lesson about structured programming is obsolete history." What is the modern architectural takeaway they are missing?</summary>
+            <summary>Scenario: A developer says, "Java has no working <code>goto</code> keyword, so Chapter 4 is outdated history." What modern architecture lesson are they missing?</summary>
             <div class="qa-answer">
-              Even though modern languages removed unrestrained <code>goto</code>, the architectural goal of Chapter 4 is <strong>falsifiability via recursive decomposition</strong>. Monolithic services, untestable callbacks, or exception-driven control flow create un-falsifiable units just as surely as <code>goto</code> did—violating the core mandate to keep modules, components, and services testable.
+              Even without <code>goto</code>, Chapter 4's real goal is <strong>falsifiability through step-by-step splitting</strong>. Giant services, untestable callbacks, or exception-driven control flow create untestable blocks just like <code>goto</code> did—breaking the core rule to keep modules, components, and services testable.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your team celebrates "100% unit test pass rate" and claims, "Our billing engine is mathematically proven bug-free." How does Dijkstra's famous quote correct that assumption?</summary>
+            <summary>Scenario: Your team celebrates a "100% unit test pass rate" and says, "Our billing engine is mathematically proven bug-free." How does Dijkstra's quote fix that claim?</summary>
             <div class="qa-answer">
-              <em>"Testing shows the presence, not the absence, of bugs."</em> Tests operate like scientific experiments: they can only prove a program false, never prove it true. Passing tests simply means we failed to falsify the decomposed units after sufficient effort, so we deem them reliable enough for our purposes.
+              <em>"Testing shows the presence, not the absence, of bugs."</em> Tests work like science experiments: they can prove a program wrong, never mathematically right. Passing tests simply mean we tried hard to break the small units and failed, so we trust them enough to ship.
             </div>
           </details>
         </section>

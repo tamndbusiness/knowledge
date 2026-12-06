@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When an invariant spans multiple state variables—such as <code>lastNumber</code> and <code>lastFactors</code> in <code>UnsafeCachingFactorizer</code>, where the product of <code>lastFactors</code> must equal <code>lastNumber</code>—independent atomic variables fail because they cannot be updated or fetched together. Java's intrinsic locks (<code>synchronized</code>) provide mutual exclusion so multi-variable compound actions execute atomically, and <strong>reentrancy</strong> prevents a thread from deadlocking against itself in object-oriented hierarchies.</p>
+          <p>When a rule links two or more fields together, separate atomic fields cannot protect it. In <code>UnsafeCachingFactorizer</code>, the product of <code>lastFactors</code> must always equal <code>lastNumber</code>, yet two separate <code>AtomicReference</code> fields cannot be read or updated together. Java's built-in <strong>intrinsic locks</strong> (<code>synchronized</code>) enforce <em>mutual exclusion</em> (only one thread inside at a time) so multi-field actions run as one atomic block. <strong>Reentrancy</strong> prevents a thread from blocking on a lock it already holds.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>An intrinsic lock is a single-occupant bathroom key attached to every Java object: only one thread can hold the key at a time, guaranteeing nobody walks in mid-update. <strong>Reentrancy</strong> means the key is stamped with your name and a tally counter (per-thread, not per-method-call): if you are already inside <code>LoggingWidget.doSomething()</code> holding <code>this</code>'s key and call <code>super.doSomething()</code>, the door opens immediately and increments your tally from 1 to 2 instead of locking you out forever waiting for yourself.</p>
+          <p>An intrinsic lock is like a single bathroom key attached to every Java object. Only one thread can hold the key at a time, so nobody can walk in halfway through your update. <strong>Reentrancy</strong> means the key tracks your thread's name and a counter (per thread, not per call). If you are inside <code>LoggingWidget.doSomething()</code> holding the key for <code>this</code> and you call <code>super.doSomething()</code>, the door opens right away and bumps your count from 1 to 2 instead of locking you out forever waiting for yourself.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Multi-variable invariant failure:</strong> In <code>UnsafeCachingFactorizer</code>, using two <code>AtomicReference</code>s leaves a gap between <code>lastNumber.set(i)</code> and <code>lastFactors.set(factors)</code> (and between the two <code>get()</code> calls) where another thread observes mismatched number/factors.</li>
-            <li><strong>Intrinsic locks (monitor locks):</strong> Entering <code>synchronized (lock)</code> acquires <code>lock</code>'s mutex; exiting—normally or via exception—releases it. A <code>synchronized</code> instance method locks <code>this</code>; a <code>synchronized static</code> method locks the <code>Class</code> object.</li>
-            <li><strong>Atomicity via mutual exclusion:</strong> Blocks guarded by the same lock cannot overlap, making compound actions appear indivisible.</li>
-            <li><strong>Reentrancy tracking:</strong> The JVM tracks an owning thread and an acquisition count per lock: acquiring an already-held lock increments the count; exiting decrements it; at zero the lock is released (unlike non-reentrant POSIX pthreads default mutexes).</li>
+            <li><strong>Why two atomics fail:</strong> In <code>UnsafeCachingFactorizer</code>, updating <code>lastNumber.set(i)</code> and <code>lastFactors.set(factors)</code> in two separate calls leaves a gap where another thread can read the new number with the old factors.</li>
+            <li><strong>Intrinsic (monitor) locks:</strong> Entering <code>synchronized (lock)</code> grabs the lock on that object; leaving the block—normally or by throwing an exception—releases it. A <code>synchronized</code> instance method locks <code>this</code>, while a <code>synchronized static</code> method locks the <code>Class</code> object.</li>
+            <li><strong>Atomicity via mutual exclusion:</strong> Two blocks guarded by the same lock can never run at the same time, so all steps inside one block look like one single action to other threads.</li>
+            <li><strong>How reentrancy works:</strong> The JVM stores an owning thread and a count for each lock. When the owning thread enters again, the count goes up; when it exits, the count goes down; when the count hits <code>0</code>, the lock is free (unlike default POSIX pthreads locks, which are not reentrant).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -101,33 +101,33 @@ public class LoggingWidget extends Widget {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Making the whole <code>service</code> method <code>synchronized</code> (<code>SynchronizedFactorizer</code>) restores thread safety effortlessly, but serializes every client request and destroys concurrency.</li>
-            <li><strong>When NOT to use:</strong> Do not wrap an entire high-throughput service method in <code>synchronized</code> when expensive computations don't touch shared state; also never assume separate atomic fields preserve multi-field invariants.</li>
-            <li><strong>How it breaks:</strong> If Thread B holds a lock and never releases it, Thread A waits forever; if locks were non-reentrant, standard OOP inheritance (<code>LoggingWidget</code> calling <code>super.doSomething()</code>) would instantly self-deadlock.</li>
+            <li><strong>Cost / Trade-off:</strong> Putting <code>synchronized</code> on the entire <code>service</code> method (<code>SynchronizedFactorizer</code>) makes the class thread-safe right away. However, only one user can run at a time, which kills speed.</li>
+            <li><strong>When NOT to use:</strong> Do not put <code>synchronized</code> on a whole busy method when slow steps do not touch shared data. Also never trust separate atomic fields to keep multi-field rules intact.</li>
+            <li><strong>How it breaks:</strong> If Thread B grabs a lock and never gives it back, Thread A waits forever. Without reentrancy, normal Java inheritance (<code>LoggingWidget</code> calling <code>super.doSomething()</code>) would immediately deadlock against itself.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain the exact bug in <code>UnsafeCachingFactorizer</code> even though both fields are <code>AtomicReference</code>, and describe how the JVM implements intrinsic lock reentrancy.</p>
+          <p>Close your notes and explain the bug in <code>UnsafeCachingFactorizer</code> even though both fields are <code>AtomicReference</code>. Then explain how the JVM handles reentrant locks.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>UnsafeCachingFactorizer</code> has an invariant tying <code>lastNumber</code> and <code>lastFactors</code> together (the product of <code>lastFactors</code> equals <code>lastNumber</code>). Even though <code>set()</code> and <code>get()</code> are atomic on each reference individually, updating or reading both is not a single atomic operation, so concurrent threads can observe mismatched pairs. Reentrancy is implemented by associating an <strong>owning thread</strong> and an <strong>acquisition count</strong> with each lock: re-entering increments the count, exiting decrements it, and the lock is released when the count reaches <code>0</code>.
+              <code>UnsafeCachingFactorizer</code> has a rule tying <code>lastNumber</code> and <code>lastFactors</code> together (the factors must multiply to equal the number). Even though each <code>set()</code> and <code>get()</code> is atomic alone, reading or writing both is not one atomic step, so another thread can see mismatched values. The JVM supports reentrancy by tracking an <strong>owning thread</strong> and an <strong>acquisition count</strong> per lock: re-entering adds 1 to the count, exiting subtracts 1, and the lock opens only when the count reaches <code>0</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: What lock object is acquired by a <code>public static synchronized void reset()</code> method vs. a <code>public synchronized void update()</code> method?</summary>
+            <summary>Scenario: Which lock object does a <code>public static synchronized void reset()</code> method acquire compared to a <code>public synchronized void update()</code> method?</summary>
             <div class="qa-answer">
-              A <code>static synchronized</code> method acquires the lock on the <code>Class</code> object (e.g., <code>MyClass.class</code>), whereas an instance <code>synchronized</code> method acquires the lock on <code>this</code>. They are two completely different locks and do not exclude each other!
+              A <code>static synchronized</code> method locks the <code>Class</code> object (such as <code>MyClass.class</code>), while an instance <code>synchronized</code> method locks <code>this</code>. Those are two completely separate locks, so they do not block each other!
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does <code>LoggingWidget.doSomething()</code> calling <code>super.doSomething()</code> succeed in Java instead of deadlocking?</summary>
+            <summary>Scenario: Why does <code>LoggingWidget.doSomething()</code> calling <code>super.doSomething()</code> work in Java instead of hanging forever?</summary>
             <div class="qa-answer">
-              Because Java intrinsic locks are <strong>reentrant</strong> (granted per-thread, not per-invocation). Both methods lock <code>this</code>, and the JVM allows the owning thread to re-acquire the lock it already holds, incrementing the acquisition count from 1 to 2.
+              Because Java's built-in locks are <strong>reentrant</strong> (granted per thread, not per method call). Both methods lock <code>this</code>, and the JVM lets the thread that already owns the lock enter again, raising the lock count from 1 to 2.
             </div>
           </details>
         </section>

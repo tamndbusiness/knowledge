@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Separate the construction of a complex object from its representation so that the same construction process can create different representations. When an algorithm (such as an RTF document parser or a maze generator) drives step-by-step assembly, coupling it to one concrete output format forces you to duplicate the parsing or assembly algorithm for every new output representation.</p>
+          <p><strong>GoF Intent:</strong> Separate how a complex object is built from its final form so one build process can produce different results. Suppose an RTF reader or maze generator builds an object step by step. If you tie those build steps to one output format, you must copy the whole parsing loop for every new format.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine an architect reading a blueprint step by step: "place foundation, frame four walls, install two windows, add roof." The architect is the <em>Director</em>. If you pair that same architect with a <em>WoodHouseBuilder</em>, you get a cabin; pair them with a <em>BrickHouseBuilder</em>, you get a townhouse; pair them with a <em>CostEstimatorBuilder</em>, you get an invoice without building a single physical wall (just like GoF's <code>CountingMazeBuilder</code>). The step-by-step process stays identical while the resulting representation varies completely.</p>
+          <p>Picture an architect reading a plan in order: "lay foundation, build four walls, add two windows, put on roof." The architect is the <em>Director</em>. Pair the architect with a <em>WoodHouseBuilder</em> to get a cabin, or a <em>BrickHouseBuilder</em> to get a townhouse. Pair them with a <em>CostEstimatorBuilder</em> and you get a price sheet without laying one brick (like GoF's <code>CountingMazeBuilder</code>). The build steps stay the same, while the final output changes completely.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Builder</code> (<code>TextConverter</code> / <code>MazeBuilder</code>) declares step-by-step creation operations; <code>ConcreteBuilder</code> (<code>ASCIIConverter</code>, <code>TeXConverter</code> / <code>StandardMazeBuilder</code>, <code>CountingMazeBuilder</code>) assembles parts, tracks internal representation, and exposes a retrieval method (<code>getMaze()</code>, <code>getText()</code>); <code>Director</code> (<code>RTFReader</code> / <code>MazeGame</code>) orchestrates the steps; <code>Product</code> is the final result.</li>
-            <li><strong>Collaborations:</strong> The client creates the <code>Director</code> and configures it with a <code>ConcreteBuilder</code>, the director drives the build steps sequentially, and the client retrieves the finished product from the builder.</li>
-            <li><strong>Implementation &amp; JDK Examples:</strong> Unlike Abstract Factory, GoF Builders typically need <em>no common abstract Product class</em> (an ASCII string, a UI widget, and an integer room count share no useful interface) and often provide empty default methods so concrete builders override only the steps they care about. In modern Java, the pattern also appears as Bloch's fluent <code>Builder</code> for immutable objects. JDK examples: <code>java.lang.StringBuilder</code>, <code>java.util.stream.Stream.Builder</code>, <code>java.net.http.HttpRequest.newBuilder()</code>, and <code>Locale.Builder</code>.</li>
+            <li><strong>Participants:</strong> <code>Builder</code> (<code>TextConverter</code> / <code>MazeBuilder</code>) declares the step-by-step build methods. <code>ConcreteBuilder</code> (<code>ASCIIConverter</code>, <code>TeXConverter</code> / <code>StandardMazeBuilder</code>, <code>CountingMazeBuilder</code>) builds the parts, tracks its own state, and gives back the result via a method like <code>getMaze()</code> or <code>getText()</code>. <code>Director</code> (<code>RTFReader</code> / <code>MazeGame</code>) runs the build steps in order, and <code>Product</code> is the final result.</li>
+            <li><strong>Collaborations:</strong> The client creates a <code>Director</code> and passes in a <code>ConcreteBuilder</code>. The director calls each build step in sequence, and the client fetches the finished product from the builder.</li>
+            <li><strong>Implementation &amp; JDK Examples:</strong> Unlike Abstract Factory, GoF Builders usually need <em>no shared Product base class</em>. An ASCII string, a UI widget, and a room count have nothing in common. Builders also often define empty default methods so subclasses override only the steps they need. Modern Java also uses Bloch's fluent <code>Builder</code> to build immutable objects safely. JDK examples include <code>java.lang.StringBuilder</code>, <code>java.util.stream.Stream.Builder</code>, <code>java.net.http.HttpRequest.newBuilder()</code>, and <code>Locale.Builder</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -109,14 +109,14 @@ public final class RtfReader {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Lets you vary a product's internal representation, isolates construction code from representation code, and gives finer step-by-step control before returning the finished product.</li>
-            <li><strong>GoF vs. Fluent Builder Nuance:</strong> GoF Builder separates <em>Director</em> (algorithm) from <em>ConcreteBuilder</em> (representation) so products don't even need a common base type. Modern Java's fluent Builder merges Director into the caller to validate multi-field invariants and construct immutable objects without telescoping constructors.</li>
-            <li><strong>How it breaks:</strong> Reusing a stateful <code>ConcreteBuilder</code> instance across two builds without resetting internal state leaks parts from the first product into the second; also, forgetting to pass references to previously built parts (like rooms in <code>buildDoor(int r1, int r2)</code>) breaks non-linear assembly.</li>
+            <li><strong>Consequences:</strong> You can change a product's inner form without changing the build loop. It separates assembly steps from output formatting and gives you tight control before returning the finished product.</li>
+            <li><strong>GoF vs. Fluent Builder Nuance:</strong> GoF Builder splits <em>Director</em> (steps) from <em>ConcreteBuilder</em> (output) so outputs need no shared parent type. Modern Java's fluent Builder lets the caller drive the steps directly to check rules and avoid huge constructors.</li>
+            <li><strong>How it breaks:</strong> Reusing one stateful <code>ConcreteBuilder</code> across two builds without clearing its fields leaks parts from the first object into the second. Also, skipping references to earlier parts (like room numbers in <code>buildDoor(int r1, int r2)</code>) breaks out-of-order builds.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Using GoF's <code>MazeBuilder</code> example (PDF p. 121–125), implement a <code>MazeBuilder</code> interface with default no-op methods (<code>buildMaze</code>, <code>buildRoom</code>, <code>buildDoor</code>) and write a <code>CountingMazeBuilder</code> that counts rooms and doors without allocating any <code>Maze</code> object.</p>
+          <p>Using GoF's <code>MazeBuilder</code> example (PDF p. 121–125), write a <code>MazeBuilder</code> interface with empty default methods (<code>buildMaze</code>, <code>buildRoom</code>, <code>buildDoor</code>). Then write a <code>CountingMazeBuilder</code> that counts rooms and doors without creating any <code>Maze</code> object.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -134,23 +134,23 @@ public final class CountingMazeBuilder implements MazeBuilder {
   public int roomCount() { return rooms; }
   public int doorCount() { return doors; }
 }</code></pre>
-              Notice how <code>CountingMazeBuilder</code> returns counts—completely unrelated to a <code>Maze</code> object—illustrating why GoF Builders do not require a shared abstract Product class.
+              Notice that <code>CountingMazeBuilder</code> returns simple numbers instead of a <code>Maze</code> object. That shows why GoF Builders do not need a shared Product parent class.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An interviewer asks how Abstract Factory differs from GoF Builder when both create complex objects. What are the two decisive differences?</summary>
+            <summary>Scenario: An interviewer asks how Abstract Factory differs from GoF Builder when both build complex objects. What are the two main differences?</summary>
             <div class="qa-answer">
-              1. <strong>Granularity &amp; Timing:</strong> Abstract Factory creates a <em>family of related products</em> and returns each product immediately; Builder constructs <em>one complex product step by step</em> under a Director and returns it only as the final step.<br>
-              2. <strong>Product Hierarchy:</strong> Abstract Factory products share abstract product interfaces per family slot; GoF Builder products (like <code>String</code>, <code>JTextArea</code>, or counts) can have completely unrelated types retrieved via builder-specific methods.
+              1. <strong>Granularity &amp; Timing:</strong> Abstract Factory creates a <em>family of related parts</em> and returns each part right away. Builder builds <em>one complex product step by step</em> under a Director and returns it at the very end.<br>
+              2. <strong>Product Hierarchy:</strong> Abstract Factory products share abstract product interfaces per slot. GoF Builder products (like <code>String</code>, <code>JTextArea</code>, or integer counts) can have completely unrelated types fetched from each builder.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your <code>StandardMazeBuilder</code> has an interface method <code>buildWall()</code> declared pure abstract, and now a new <code>CountingMazeBuilder</code> only cares about rooms and doors. What GoF implementation advice prevents boilerplate no-op overrides?</summary>
+            <summary>Scenario: Your <code>StandardMazeBuilder</code> has an abstract method <code>buildWall()</code>, and a new <code>CountingMazeBuilder</code> only cares about rooms and doors. How does GoF suggest avoiding empty boilerplate methods?</summary>
             <div class="qa-answer">
-              Declare builder step methods with <strong>empty default implementations</strong> (in Java, <code>default void buildWall() {}</code> on the interface) rather than abstract methods, so concrete builders override only the construction steps relevant to their representation.
+              Give builder step methods <strong>empty default bodies</strong> (in Java, <code>default void buildWall() {}</code> on the interface) instead of pure abstract methods. That way, concrete builders only override the steps they actually use.
             </div>
           </details>
         </section>

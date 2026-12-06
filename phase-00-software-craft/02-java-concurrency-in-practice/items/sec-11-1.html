@@ -44,19 +44,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Threads always add coordination, scheduling, context-switching, and memory-synchronization overhead compared to single-threaded code. Without distinguishing <em>how fast</em> a single request finishes from <em>how much</em> total work scales across CPUs—and without measuring against concrete requirements—developers routinely sacrifice thread safety for "optimizations" (like broken double-checked locking) that deliver neither safety nor speed.</p>
+          <p>Threads always add extra work—coordination, scheduling, thread switching, and memory sync—that single-threaded code does not pay. You need to separate <em>how fast</em> one task finishes from <em>how much</em> work scales across CPUs. Without real numbers and clear goals, teams often trade thread safety for "speed tricks" (like broken double-checked locking) that give neither safety nor speed.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><strong>Performance</strong> (latency/service time) is how fast one sports car completes a lap; <strong>scalability</strong> (throughput/capacity) is how many cars per hour cross the finish line as you add more lanes to the highway. Adding tollbooths and highway ramps costs extra concrete per car (slightly worse single-car lap time than a private driveway), just as a three-tier server adds queuing and serialization overhead over a monolith—yet once a monolith hits capacity, only the scalable architecture can absorb more lanes (CPUs).</p>
+          <p><strong>Performance</strong> (latency or service time) is how fast one sports car finishes one lap. <strong>Scalability</strong> (throughput or capacity) is how many cars per hour cross the line as you add more highway lanes. Tollbooths and highway ramps add extra concrete per car (a slightly slower single lap than a private driveway), just as a three-tier server adds queuing over a single app. Yet once one lane hits its limit, only a scalable design can use more lanes (CPUs).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Safety first:</strong> First make your program right, then make it fast—and only tune if concrete requirements and realistic measurements prove it is too slow.</li>
-            <li><strong>Identify the bottleneck resource:</strong> Determine whether the workload is CPU-bound, I/O-bound, database-bound, or memory/network-bound. Adding threads to a CPU-bound workload on a single CPU only makes it slower.</li>
-            <li><strong>Separate performance vs. scalability goals:</strong> Traditional tuning cuts work per task (caching, O(n log n) vs O(n&sup2;)); scalability tuning parallelizes work so added hardware boosts throughput—often <em>increasing</em> total work per task (e.g., pipelining or thread-local buffers).</li>
-            <li><strong>Measure, don't guess:</strong> Establish concrete targets, benchmark under realistic configuration and load (e.g., watching CPU busyness with <code>perfbar</code>), tune, and re-measure to verify real gains.</li>
+            <li><strong>Safety first:</strong> Make your program right first, then make it fast. Only tune speed when clear goals and real measurements prove it is too slow.</li>
+            <li><strong>Find the real bottleneck:</strong> Check whether your app is limited by CPU, disk I/O, database, network, or memory. Adding more threads to CPU-heavy work on a one-CPU machine only slows it down.</li>
+            <li><strong>Separate speed vs. scale goals:</strong> Classic tuning cuts work per task (caching, O(n log n) instead of O(n&sup2;)). Scalability tuning splits work across CPUs so more hardware raises total output—often adding a bit more total work per task (like pipelines or per-thread buffers).</li>
+            <li><strong>Measure, don't guess:</strong> Set concrete targets, run tests with realistic data and setup (such as watching CPU busy time with <code>perfbar</code>), tune one thing, and measure again.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -90,33 +90,33 @@ public static Resource getResource() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Tricks that speed up single-threaded code (such as caching a global size counter or reusing mutable objects from a pool) often introduce shared state that cripples multicore scalability.</li>
-            <li><strong>When NOT to use:</strong> Do not optimize based on developer intuition before knowing what "faster" means (average latency, tail predictability, or peak throughput) and under what load/data-size conditions it matters.</li>
-            <li><strong>How it breaks:</strong> Trading safety or clean encapsulation for clever micro-optimizations introduces subtle race conditions—the hardest class of bugs to diagnose—while often failing to move the true bottleneck.</li>
+            <li><strong>Cost / Trade-off:</strong> Tricks that speed up single-threaded code—like caching a global size count or reusing objects from a shared pool—create shared state that hurts multi-core scaling.</li>
+            <li><strong>When NOT to use:</strong> Do not tune based on a hunch before you know what "faster" means (average latency, steady response times, or peak throughput) and which load or data size matters.</li>
+            <li><strong>How it breaks:</strong> Trading safety or clean boundaries for clever shortcuts creates subtle race bugs—the hardest bugs to track down—often without even fixing the real bottleneck.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A team builds a tunable thread pool for an almost entirely CPU-bound application targeting a single-CPU machine. After full load testing, what optimal thread pool size does JCIP's anecdote report, and why?</p>
+          <p>A team builds a tunable thread pool for an almost purely CPU-bound app running on a single-CPU server. After full load tests, what best pool size does JCIP's story report, and why?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> Optimal pool size = <strong>1</strong>. Because the workload was CPU-bound on a single processor, adding threads introduced context-switching and synchronization overhead without any additional CPU capacity to exploit.</p>
+              <p><strong>Check:</strong> Best pool size = <strong>1</strong>. Because the work used only the CPU on a one-CPU machine, extra threads added switching and sync overhead without adding any CPU power.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Moving from a single-process monolith to a three-tier architecture increased single-request latency by 4 ms, yet architects call it a scalability win. Explain the paradox.</summary>
+            <summary>Scenario: Moving from a single-process monolith to a three-tier system added 4 ms to each request, yet architects call it a scalability win. Explain why.</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Latency/service time measures "how fast" one unit finishes, while scalability measures "how much" total throughput can grow by adding resources. Inter-tier handoffs add per-request overhead, but separating tiers lets you add hardware independently to scale capacity beyond a monolith's ceiling.
+              <strong>Answer:</strong> Latency measures "how fast" one request finishes, while scalability measures "how much" total work grows when you add hardware. Handoffs between tiers add small per-request delays, but splitting tiers lets you scale each tier independently past a monolith's limit.
             </div>
           </details>
           <details class="qa">
             <summary>Scenario: Before tuning a concurrent service, what five questions does JCIP Section 11.1.2 tell you to answer?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> (1) What do you mean by "faster"? (2) Under what conditions (light/heavy load, small/large data) is it faster, backed by measurements? (3) How often do those conditions arise in your system? (4) Will this code run under different conditions elsewhere? (5) What maintenance/safety risks are you trading for the gain?
+              <strong>Answer:</strong> (1) What do you mean by "faster"? (2) Under what conditions (light or heavy load, small or large data) is it faster, backed by real numbers? (3) How often do those conditions happen in your system? (4) Will this code run under different conditions elsewhere? (5) What safety or maintenance risks are you trading for that speed?
             </div>
           </details>
         </section>

@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>As James Grenning notes, software does not wear out, but it is destroyed from within by unmanaged dependencies on hardware, silicon, and OS APIs—turning potentially long-lived <em>software</em> into short-lived <em>firmware</em>. When domain logic is tangled with hardware registers, UART/IO calls, or OS primitives, teams pass only the <strong>App-titude test</strong> ("make it work") and slam into the <strong>target-hardware bottleneck</strong>: code cannot be tested off-target, cannot survive hardware/platform upgrades, and cannot be ported cleanly.</p>
+          <p>As James Grenning explains, software does not wear out on its own. Instead, unmanaged dependencies on chips, boards, and OS calls rot it from the inside. That turns long-lasting <em>software</em> into short-lived <em>firmware</em> (code locked to one piece of hardware). When business rules mix directly with hardware registers, serial ports, or OS calls, teams only pass the <strong>App-titude test</strong> ("just make it work"). Then they hit the <strong>target-hardware bottleneck</strong>: they cannot run tests on a laptop, upgrade boards, or move code to a new platform.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a universal AC power brick vs. soldering a lamp's motor straight onto a specific country's wall wires. If you solder your domain logic directly to GPIO pins, vendor registers, or Android/RTOS calls, every change of wall outlet forces you to rewire the lamp itself—and you can't even test the bulb until the building is wired. A <strong>Hardware Abstraction Layer (HAL)</strong> and <strong>OS Abstraction Layer (OSAL)</strong> act like a clean standardized socket tailored to what the lamp needs ("supply power", "indicate low battery"), letting you plug into a bench simulator during testing and real hardware in production.</p>
+          <p>Compare a universal power adapter to soldering a lamp's motor straight onto one country's wall wires. If you solder your app logic directly to GPIO pins, chip registers, or Android/RTOS calls, every hardware change forces you to rewrite the app itself. Worse, you cannot even test the lamp until the wall is built. A <strong>Hardware Abstraction Layer (HAL)</strong> and <strong>OS Abstraction Layer (OSAL)</strong> work like a standard wall socket. They give your software simple plugs like "read speed" or "show low battery," so you can plug into a laptop simulator for tests and real hardware in production.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Separate Software from Firmware via a HAL:</strong> Draw a firm boundary between hardware-independent domain logic (Software) and hardware-bound code (Firmware). Shape the HAL API around <em>software needs</em> (e.g., <code>indicateLowBattery()</code> or <code>saveSetting(key, val)</code>), never raw hardware details (<code>gpioPin5(HIGH)</code> or flash sector offsets).</li>
-            <li><strong>Isolate Processor &amp; OS details (PAL &amp; OSAL):</strong> Confine vendor extensions, register access, and proprietary types to a thin Processor Abstraction Layer (PAL), and wrap RTOS/OS threading, timers, and queues behind an OS Abstraction Layer (OSAL) so core logic runs and tests off-target and off-OS.</li>
-            <li><strong>Program to clean interfaces:</strong> Keep implementation structs, constants, and hardware details out of interface definitions so each interface creates a clean substitution seam for off-target test doubles.</li>
-            <li><strong>Replace scattered conditional flags with polymorphism (DRY):</strong> Instead of repeating <code>#ifdef BOARD_V2</code> (or scattered <code>if (env == ...)</code> checks in Java) across thousands of lines, bind the concrete hardware/IO adapter once via linking or runtime dependency injection behind the HAL.</li>
+            <li><strong>Separate Software from Firmware with a HAL:</strong> Keep hardware-free business logic (Software) separate from hardware-bound code (Firmware). Design the HAL around what the <em>software needs</em> (such as <code>indicateLowBattery()</code> or <code>saveSetting(key, val)</code>), not raw hardware details (such as <code>gpioPin5(HIGH)</code> or flash addresses).</li>
+            <li><strong>Isolate chip and OS details (PAL &amp; OSAL):</strong> Keep chip-specific extensions and register calls inside a thin Processor Abstraction Layer (PAL). Wrap OS threads, timers, and queues behind an OS Abstraction Layer (OSAL) so core logic runs and tests off the target board and OS.</li>
+            <li><strong>Code to clean interfaces:</strong> Keep hardware structs, pin numbers, and driver types out of your interfaces. Each clean interface gives you a plug-in seam where tests can swap in fake objects.</li>
+            <li><strong>Replace scattered flags with polymorphism (DRY):</strong> Do not repeat <code>#ifdef BOARD_V2</code> (or <code>if (env == ...)</code> checks in Java) across thousands of lines. Pick the real hardware adapter once at build time or at startup with dependency injection behind the HAL.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -106,20 +106,20 @@ public class PumpController {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Leaky HAL abstractions:</strong> Naming HAL methods <code>LedTurnOn(int pin)</code> or exposing <code>FlashPage</code> types leaks hardware topology upward into software; raise the abstraction to product intent (<code>indicateLowBattery()</code>).</li>
-            <li><strong>App-titude obsession ("Make it work" + premature "Make it fast"):</strong> Skipping Kent Beck's step 2 ("Then make it right") produces a single tangled file mixing ISRs, domain math, and persistence—fast on day 1, crippling when hardware is delayed or replaced.</li>
-            <li><strong>Real-time &amp; memory constraints:</strong> On ultra-constrained bare-metal targets, virtual dispatch or heap allocation in Java/C++ may need care; prefer static/link-time or composition-root binding without duplicating <code>#ifdef</code> branches inside business logic.</li>
-            <li><strong>Non-embedded "firmware":</strong> Buried SQL strings, Android <code>Activity</code>/<code>Context</code> calls, or cloud SDK types inside business rules turn enterprise/mobile apps into unportable firmware too.</li>
+            <li><strong>Leaky HAL interfaces:</strong> Naming a HAL method <code>LedTurnOn(int pin)</code> or passing a <code>FlashPage</code> object leaks hardware layout into your software. Raise the name to what the product means, like <code>indicateLowBattery()</code>.</li>
+            <li><strong>App-titude trap ("Make it work" then "Make it fast"):</strong> Skipping Kent Beck's middle step ("Then make it right") puts interrupts, math, and storage in one tangled file. It looks fast on day one, then stalls the whole team when hardware arrives late or changes.</li>
+            <li><strong>Tight speed and memory limits:</strong> On tiny chips, extra object calls or heap memory in Java or C++ may cost too much. Use build-time linking or startup wiring so you stay fast without spreading <code>#ifdef</code> checks into business rules.</li>
+            <li><strong>Non-embedded "firmware":</strong> Mixing raw SQL strings, Android <code>Activity</code>/<code>Context</code> calls, or cloud SDK types into business rules creates the same trap. Even web and mobile apps turn into rigid firmware if they depend directly on their platform.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, refactor a message dispatcher that currently reads bytes directly from a hardware <code>UartDriver</code>, parses commands, and calls <code>OsQueue.send()</code> into a clean layered Java design testable completely on a developer laptop with zero hardware.</p>
+          <p>Close your notes and refactor a message dispatcher. Right now, it reads bytes directly from a hardware <code>UartDriver</code>, parses commands, and calls <code>OsQueue.send()</code>. Sketch a clean layered Java design that runs all tests on a developer laptop with no hardware.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Extract a <code>MessageSource</code> (HAL) interface returning domain-neutral byte frames or messages and a <code>WorkDispatcher</code> (OSAL) interface for queuing work. Keep the parsing and routing logic inside a pure Java <code>CommandProcessor</code> class depending only on those interfaces, confine <code>UartDriver</code> and OS queue primitives to outer adapter classes, and unit-test <code>CommandProcessor</code> off-target with an in-memory stub <code>MessageSource</code> and recording <code>WorkDispatcher</code>.
+              Create a <code>MessageSource</code> (HAL) interface that returns clean byte frames or messages, and a <code>WorkDispatcher</code> (OSAL) interface for queuing work. Keep all parsing and routing inside a pure Java <code>CommandProcessor</code> class that only depends on those two interfaces. Put <code>UartDriver</code> and OS queue calls inside outer adapter classes. Then test <code>CommandProcessor</code> on your laptop with an in-memory fake <code>MessageSource</code> and a recording <code>WorkDispatcher</code>.
             </div>
           </details>
         </section>
@@ -127,15 +127,15 @@ public class PumpController {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An IoT team waits three months for custom PCB prototypes because their Java/C++ control loop cannot compile or run tests without the vendor's board headers and RTOS kernel. What two abstraction layers break this bottleneck?</summary>
+            <summary>Scenario: An IoT team waits three months for custom circuit boards because their Java or C++ control loop cannot compile or run tests without the vendor's board headers and RTOS kernel. Which two abstraction layers fix this bottleneck?</summary>
             <div class="qa-answer">
-              Introduce a <strong>HAL (Hardware Abstraction Layer)</strong> (plus a thin PAL for vendor-specific compiler/register extensions) to hide board I/O behind domain-level interfaces, and an <strong>OSAL (Operating System Abstraction Layer)</strong> to isolate RTOS threading/messaging primitives—allowing the entire software layer to compile and run automated tests off-target on host machines.
+              Add a <strong>HAL (Hardware Abstraction Layer)</strong>—plus a thin PAL for vendor compiler or register tools—to hide board I/O behind simple product-level interfaces. Add an <strong>OSAL (Operating System Abstraction Layer)</strong> to wrap RTOS threads and queues. Now the software layer compiles and runs automated tests directly on developer laptops.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A codebase supports three hardware revisions by sprinkling 4,000 <code>#ifdef BOARD_V2</code> (or <code>if (boardRev == 2)</code>) checks inside domain calculations. Why is this an anti-pattern, and what replaces it?</summary>
+            <summary>Scenario: A codebase supports three hardware versions by putting 4,000 <code>#ifdef BOARD_V2</code> (or <code>if (boardRev == 2)</code>) checks inside domain math. Why is this bad, and what should replace it?</summary>
             <div class="qa-answer">
-              It violates <strong>DRY</strong> and infects software with hardware-variant knowledge. Hide board differences below the HAL behind shared interfaces, and select the concrete implementation once via link-time/build configuration or runtime dependency injection at startup.
+              It repeats the same check everywhere (breaking <strong>DRY</strong>) and fills core software with hardware details. Hide board differences under a shared HAL interface. Then choose the right hardware implementation once at build time or at startup using dependency injection.
             </div>
           </details>
         </section>

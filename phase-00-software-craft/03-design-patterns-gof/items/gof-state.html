@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>Intent (Object Behavioral; a.k.a. Objects for States):</strong> Allow an object to alter its behavior when its internal state changes. The object will appear to change its class. Without State, an entity with a complex lifecycle (like a TCP connection or order workflow) duplicates the same giant <code>switch (stateEnum)</code> block across every method, scattering state-specific rules and making new states error-prone to add.</p>
+          <p><strong>Intent (Object Behavioral; a.k.a. Objects for States):</strong> Let an object change its behavior when its internal state changes, so it looks like it switched classes. Without State, a class with many states (like a TCP connection or order workflow) repeats the same huge <code>switch (stateEnum)</code> block in every method. That spreads state rules everywhere and makes adding new states risky.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a smartphone's current profile—Locked, Unlocked, or Low-Power Mode: pressing the exact same physical Volume button behaves completely differently depending on which mode object is currently plugged into the phone's brain. Instead of the phone checking <code>if (locked) ... else if (lowPower) ...</code> inside every single button handler, the phone (<code>Context</code>) delegates every button press to its active mode object (<code>State</code>), and mode objects swap themselves out on transitions.</p>
+          <p>Think of a phone's current mode: Locked, Unlocked, or Low-Power Mode. Pressing the same Volume button does something completely different depending on which mode object is plugged into the phone right now. Instead of checking <code>if (locked) ... else if (lowPower) ...</code> inside every button handler, the phone (<code>Context</code>) passes the button press to its active mode object (<code>State</code>), and mode objects swap in the next mode when things change.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Context</code> (maintains a reference to current <code>ConcreteState</code> and delegates state-dependent requests to it), <code>State</code> (common interface for state behavior), and <code>ConcreteState</code> subclasses (implement behavior for one state).</li>
-            <li><strong>Who defines transitions?</strong> If transition criteria are fixed, <code>Context</code> can transition itself; more flexibly, <code>ConcreteState</code> subclasses call <code>context.changeState(nextState)</code> after state-specific work.</li>
-            <li><strong>Sharing stateless states:</strong> If <code>ConcreteState</code> classes hold no per-context fields, share single instances across all contexts as <strong>Flyweights</strong> / <strong>Singletons</strong> (or Java <code>enum</code> constants).</li>
-            <li><strong>JDK / Java ecosystem note:</strong> Modern Java often models closed finite state machines using <code>enum</code> constants overriding state methods, or a <code>sealed interface</code> hierarchy when states carry per-state payload (e.g., <code>Pending</code>, <code>Established(Socket)</code>, <code>Closed</code>).</li>
+            <li><strong>Participants:</strong> <code>Context</code> (holds the current <code>ConcreteState</code> and forwards requests to it), <code>State</code> (common interface for state actions), and <code>ConcreteState</code> classes (each handles behavior for one state).</li>
+            <li><strong>Who switches states?</strong> When rules are fixed, <code>Context</code> can swap states itself. More often, each <code>ConcreteState</code> calls <code>context.changeState(nextState)</code> after finishing its work.</li>
+            <li><strong>Sharing stateless states:</strong> If <code>ConcreteState</code> objects hold no per-object fields, share one instance across all contexts using <strong>Flyweight</strong> or <strong>Singleton</strong> (or Java <code>enum</code> constants).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> Modern Java often builds small state machines with <code>enum</code> constants that override methods, or a <code>sealed interface</code> hierarchy when states carry extra data (like <code>Pending</code>, <code>Established(Socket)</code>, and <code>Closed</code>).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -112,34 +112,34 @@ final class ClosedState implements TcpState {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Class count &amp; coupling between states:</strong> Decentralizing transitions into <code>ConcreteState</code> subclasses eliminates monolithic switches, but each state subclass now depends on its successor state classes.</li>
-            <li><strong>State vs. Table-Driven FSM:</strong> GoF notes that lookup tables excel when you mainly need to edit transition rules as data, whereas State excels when each state has rich, distinct <em>behavior</em>.</li>
-            <li><strong>When NOT to use:</strong> Simple 2-state flags or objects whose behavior rarely varies by state.</li>
-            <li><strong>Related Patterns:</strong> <strong>Flyweight</strong> &amp; <strong>Singleton</strong> (sharing stateless ConcreteStates), <strong>Strategy</strong> (structurally identical, but Strategy swaps algorithms externally rather than transitioning internally).</li>
+            <li><strong>More classes &amp; state links:</strong> Moving each state into its own class removes giant <code>switch</code> blocks, but each state class now knows about the next state classes it switches to.</li>
+            <li><strong>State vs. Table-Driven FSM:</strong> GoF notes that lookup tables work better when you mostly edit transition rules as data. State works better when each state has rich, unique <em>behavior</em>.</li>
+            <li><strong>When NOT to use:</strong> Simple true/false flags or classes whose behavior barely changes across states.</li>
+            <li><strong>Related Patterns:</strong> <strong>Flyweight</strong> &amp; <strong>Singleton</strong> (sharing stateless states), <strong>Strategy</strong> (looks identical on a diagram, but Strategy swaps algorithms from outside instead of changing state from inside).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>How do you guarantee atomic state consistency in <code>Context</code> and decide whether to instantiate <code>ConcreteState</code> objects lazily on each transition vs. eagerly as shared Singletons/enums?</p>
+          <p>How do you keep state switches safe (atomic) inside <code>Context</code>, and when should you create <code>ConcreteState</code> objects once upfront vs. lazily on each switch?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Because transitions happen by rebinding a single <code>state</code> reference (<code>context.changeState(next)</code>), the context never ends up half-transitioned across multiple boolean flags. Instantiate states eagerly as shared Singletons/Flyweights (or <code>enum</code> constants) when state objects are stateless and transitions happen rapidly; instantiate lazily per transition only when states hold heavy state-specific data and transitions are rare.
+              Switching works by replacing one <code>state</code> pointer (<code>context.changeState(next)</code>), so the context can never end up half-switched across several boolean flags. Create states upfront as shared Singletons, Flyweights, or <code>enum</code> constants when states hold no per-context fields and switch often. Create them lazily only when states hold heavy data and switches are rare.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: State and Strategy have almost identical UML class diagrams (<code>Context</code> delegates to an interface with subclasses). What is the core behavioral difference?</summary>
+            <summary>Scenario: State and Strategy have almost the exact same class diagram (<code>Context</code> delegates to an interface with subclasses). What is the key difference?</summary>
             <div class="qa-answer">
-              In <strong>Strategy</strong>, the client chooses and injects the algorithm, and strategies normally do not know about each other or replace themselves. In <strong>State</strong>, behavior changes as internal state evolves, and either the <code>Context</code> or the <code>ConcreteState</code> objects themselves drive transitions to successor states.
+              In <strong>Strategy</strong>, the caller picks and passes in the algorithm, and strategies usually do not know about each other or swap themselves. In <strong>State</strong>, behavior shifts as internal state changes, and either <code>Context</code> or the <code>ConcreteState</code> objects switch to the next state.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A developer puts a <code>public setState(TcpState s)</code> method on <code>TcpConnection</code>. Why is making <code>changeState</code> package-private (or restricted) safer?</summary>
+            <summary>Scenario: A developer adds a <code>public setState(TcpState s)</code> method on <code>TcpConnection</code>. Why is making <code>changeState</code> package-private safer?</summary>
             <div class="qa-answer">
-              External callers should trigger domain events (<code>activeOpen()</code>, <code>close()</code>), not arbitrarily force the connection into an invalid state from outside. Restricting <code>changeState</code> to package-private (Java's counterpart to C++ <code>friend class TCPState</code>) preserves valid state machine invariants.
+              Outside callers should use real actions (like <code>activeOpen()</code> or <code>close()</code>), not force the connection into a random invalid state. Making <code>changeState</code> package-private (Java's match for C++ <code>friend class TCPState</code>) protects the state machine's rules.
             </div>
           </details>
         </section>

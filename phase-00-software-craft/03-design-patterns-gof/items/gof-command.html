@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>Intent (Object Behavioral; a.k.a. Action, Transaction):</strong> Encapsulate a request as an object, thereby letting you parameterize clients with different requests, queue or log requests, and support undoable operations. Without reifying a method call into a first-class object, an invoker (like a generic <code>MenuItem</code> or thread pool) cannot trigger arbitrary application actions without knowing the receiver's concrete type and method signature, nor can requests be stored in an undo history or transaction log.</p>
+          <p><strong>Intent (Object Behavioral; a.k.a. Action, Transaction):</strong> Wrap a request inside an object. This lets you pass actions into callers, put requests in a queue or log, and support undo. Without turning a method call into an object, a caller (like a <code>MenuItem</code> or thread pool) cannot run different actions without knowing the receiver's class, and you cannot store actions in an undo list.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a restaurant order ticket: a diner (Client) writes a dish order onto a paper slip (<code>Command</code>) and clips it to the kitchen rail (Invoker). The waiter doesn't need to know how to grill salmon, and the chef (Receiver) doesn't need to know which table or button generated the slip. Because the order is now a physical slip of paper, the kitchen can queue it, batch five slips into a combo (<code>MacroCommand</code>), replay slips after a power outage (crash logging), or reverse an order before it's plated (<code>undo()</code>).</p>
+          <p>Think of a restaurant order ticket. A customer (Client) orders a dish, and the waiter writes it on a paper slip (<code>Command</code>) and clips it to the kitchen rail (Invoker). The waiter does not need to know how to cook, and the chef (Receiver) does not need to know which table sent the slip. Because the order is a real object, the kitchen can queue slips, group five slips into a combo (<code>MacroCommand</code>), replay them after a crash, or cancel one before cooking (<code>undo()</code>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Command</code> (declares <code>execute()</code>, plus optional <code>undo()</code>), <code>ConcreteCommand</code> (binds a <code>Receiver</code> and action/arguments), <code>Client</code> (creates commands and sets receivers), <code>Invoker</code> (stores and triggers <code>execute()</code>), and <code>Receiver</code> (does the actual work).</li>
-            <li><strong>Undo/Redo &amp; History:</strong> Store executed commands in a stack/history list. If a command mutates receiver state differently per invocation, copy it before pushing to history (acting as a <strong>Prototype</strong>), and use a <strong>Memento</strong> if incremental reversal risks cumulative drift (hysteresis).</li>
-            <li><strong>MacroCommand:</strong> Compose subcommands as a <strong>Composite</strong>; when undoing a <code>MacroCommand</code>, invoke <code>undo()</code> in <em>reverse</em> execution order.</li>
-            <li><strong>JDK / Java ecosystem note:</strong> For fire-and-forget commands without undo, Java replaces GoF's C++ <code>SimpleCommand</code> template with <code>Runnable</code> / <code>Callable&lt;V&gt;</code> and method references (<code>doc::paste</code>), while Swing's <code>javax.swing.Action</code> models full UI commands.</li>
+            <li><strong>Participants:</strong> <code>Command</code> (declares <code>execute()</code> and optional <code>undo()</code>), <code>ConcreteCommand</code> (links a <code>Receiver</code> with an action and inputs), <code>Client</code> (builds commands and sets their receivers), <code>Invoker</code> (holds commands and calls <code>execute()</code>), and <code>Receiver</code> (does the real work).</li>
+            <li><strong>Undo/Redo &amp; History:</strong> Keep executed commands in a history stack. If a command changes receiver state differently each time, copy it before saving to history (like a <strong>Prototype</strong>). Use a <strong>Memento</strong> (a saved state snapshot) if reversing step-by-step could drift over time.</li>
+            <li><strong>MacroCommand:</strong> Group multiple commands together using <strong>Composite</strong>. When undoing a <code>MacroCommand</code>, call <code>undo()</code> in <em>reverse</em> order.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> For simple commands without undo, Java replaces GoF's C++ <code>SimpleCommand</code> template with <code>Runnable</code>, <code>Callable&lt;V&gt;</code>, and method references (<code>doc::paste</code>). Swing's <code>javax.swing.Action</code> models full UI commands.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -104,15 +104,15 @@ pool.submit(doc::save);</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Class proliferation vs. lambdas:</strong> Every distinct undoable operation requires its own <code>ConcreteCommand</code> class (for simple fire-and-forget actions, prefer lambdas/<code>Runnable</code>).</li>
-            <li><strong>How undo breaks (hysteresis):</strong> Reversing arithmetic or layout operations by inverse deltas (e.g., <code>move(-delta)</code>) accumulates rounding or constraint-solver drift across repeated undo/redo cycles—store a <strong>Memento</strong> instead.</li>
-            <li><strong>Mutable shared command trap:</strong> Reusing one mutable <code>ConcreteCommand</code> instance on a toolbar button across multiple clicks corrupts the undo stack unless a fresh instance (or <strong>Prototype</strong> clone) is pushed per execution.</li>
-            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (<code>MacroCommand</code>), <strong>Memento</strong> (undo state), <strong>Prototype</strong> (cloning commands for history).</li>
+            <li><strong>Too many classes vs. lambdas:</strong> Every undoable action needs its own <code>ConcreteCommand</code> class. For simple fire-and-forget tasks, use lambdas or <code>Runnable</code> instead.</li>
+            <li><strong>How undo breaks (hysteresis):</strong> Reversing math or layout steps by subtracting changes (like <code>move(-delta)</code>) can build up small rounding errors, known as hysteresis (history-based drift). Store a <strong>Memento</strong> snapshot instead.</li>
+            <li><strong>Shared mutable command bug:</strong> Reusing one <code>ConcreteCommand</code> object on a button across many clicks overwrites its saved undo data. Push a fresh command instance (or a <strong>Prototype</strong> copy) onto the undo stack on each click.</li>
+            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (<code>MacroCommand</code>), <strong>Memento</strong> (saved undo state), <strong>Prototype</strong> (copying commands for history).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Implement a Java <code>MacroCommand</code> that executes a list of <code>Command</code> objects in order and undoes them safely if <code>undo()</code> is called.</p>
+          <p>Write a Java <code>MacroCommand</code> that runs a list of <code>Command</code> objects in order and undoes them safely when <code>undo()</code> is called.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -130,22 +130,22 @@ pool.submit(doc::save);</code></pre>
     }
   }
 }</code></pre>
-              Notice the reverse loop during <code>undo()</code> so later dependencies unwind before earlier ones.
+              Notice the reverse loop in <code>undo()</code> so later steps undo before earlier ones.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You build an undoable <code>DeleteSelectionCommand</code> attached to a reusable <code>MenuItem</code>. Pressing Delete twice and then pressing Undo twice restores the second deletion twice instead of the first. Why?</summary>
+            <summary>Scenario: You attach one undoable <code>DeleteSelectionCommand</code> to a reusable <code>MenuItem</code>. The user presses Delete twice and then Undo twice, and it restores the second deletion twice instead of the first. Why?</summary>
             <div class="qa-answer">
-              The <code>MenuItem</code> held a single <code>DeleteSelectionCommand</code> instance whose internal <code>_deletedItems</code> field was overwritten on the second click, and the history stack stored two references to that same mutated object. Fix this by creating a new command per invocation or cloning the command (Prototype) before pushing it onto the history stack.
+              The <code>MenuItem</code> kept one shared <code>DeleteSelectionCommand</code> object. The second click overwrote its internal <code>_deletedItems</code> field, so the history stack held two pointers to the same updated object. Fix this by creating a new command on each click, or cloning it (Prototype) before saving it to history.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: When should you use a <code>Runnable</code>/method reference instead of a full <code>Command</code> class hierarchy?</summary>
+            <summary>Scenario: When should you use a <code>Runnable</code> or method reference instead of a full <code>Command</code> class hierarchy?</summary>
             <div class="qa-answer">
-              When commands are non-undoable, stateless (or capture final local variables cleanly), and don't need extra metadata or persistence/crash-logging hooks. As soon as you need <code>undo()</code>, serialization, or inspection, reify an explicit <code>Command</code> implementation.
+              Use them when commands do not need undo, hold no changing state (or only capture final local variables), and do not need extra metadata or crash-log saving. Once you need <code>undo()</code>, serialization, or inspection, write a real <code>Command</code> class.
             </div>
           </details>
         </section>

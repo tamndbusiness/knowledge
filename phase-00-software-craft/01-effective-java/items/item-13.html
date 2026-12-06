@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><code>Cloneable</code> is a flawed marker interface with no <code>clone()</code> method (while <code>Object.clone()</code> is <code>protected</code>), forcing classes into an extralinguistic, constructor-bypassing copying protocol that clashes with <code>final</code> fields and easily leaks shared mutable internals. For almost everything except arrays, copy constructors and copy factories are cleaner and safer.</p>
+          <p><code>Cloneable</code> is a broken empty interface with no <code>clone()</code> method (while <code>Object.clone()</code> is <code>protected</code>). It copies objects without running constructors, clashes with <code>final</code> fields, and easily shares internal data by accident. For almost everything except arrays, copy constructors and copy factories are simpler and safer.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><code>Cloneable</code> is like a photocopier that duplicates a binder page-for-page without reading the assembly instructions (constructors). If the binder contains a sticky note with a shared bank account number (a mutable array or linked-list reference), the photocopy points to the <em>exact same bank account</em>—so withdrawing from the copy drains the original! Worse, you aren't even allowed to write a new number onto a <code>final</code> page inside the photocopy. Unless you're copying a raw array (where <code>arr.clone()</code> is great), skip the weird photocopier and just build a fresh object through a normal copy constructor.</p>
+          <p><code>Cloneable</code> works like a photocopier that copies a binder page by page without following the setup guide (constructors). If the binder holds a sticky note with a bank account number (a changeable array or linked list), the copy points to the <em>exact same account</em>—so changing the copy changes the original too! Worse, you cannot even write a new reference into a <code>final</code> field on the copy. Except for copying raw arrays (where <code>arr.clone()</code> works well), skip <code>clone()</code> and use a normal copy constructor.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Default recommendation:</strong> Do not implement <code>Cloneable</code> on new classes or interfaces; instead, provide a <strong>copy constructor</strong> (<code>public Yum(Yum other)</code>) or <strong>copy factory</strong> (<code>public static Yum newInstance(Yum other)</code>), or interface-based conversion constructors (<code>new TreeSet&lt;&gt;(hashSet)</code>).</li>
-            <li>If you must implement <code>Cloneable</code> (e.g., extending a cloneable class): override <code>clone()</code> as <code>public</code> with a <strong>covariant return type</strong> (<code>@Override public Stack clone()</code>) and omit <code>throws CloneNotSupportedException</code>.</li>
-            <li>Call <code>super.clone()</code> inside a <code>try/catch</code> throwing <code>AssertionError</code>, then deep-copy any mutable internal components (e.g., <code>result.elements = elements.clone();</code> or iterative linked-list copying to avoid stack overflow).</li>
-            <li>Never invoke overridable methods inside <code>clone()</code>, and synchronize <code>clone()</code> on thread-safe classes.</li>
+            <li><strong>Best default:</strong> Do not implement <code>Cloneable</code> on new classes or interfaces. Instead, write a <strong>copy constructor</strong> (<code>public Yum(Yum other)</code>), a <strong>copy factory</strong> (<code>public static Yum newInstance(Yum other)</code>), or a conversion constructor (<code>new TreeSet&lt;&gt;(hashSet)</code>).</li>
+            <li>If you must implement <code>Cloneable</code> (for example, extending a cloneable class), make <code>clone()</code> <code>public</code>, return the exact class type (<code>@Override public Stack clone()</code>), and drop <code>throws CloneNotSupportedException</code>.</li>
+            <li>Call <code>super.clone()</code> inside a <code>try/catch</code> that throws <code>AssertionError</code>. Then copy every changeable internal object (such as <code>result.elements = elements.clone();</code>, or use a loop instead of recursion on linked lists to avoid stack overflow).</li>
+            <li>Never call overridable methods inside <code>clone()</code>, and synchronize <code>clone()</code> if the class is thread-safe.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -84,14 +84,14 @@ int[] copy = original.clone();</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Implementing <code>Cloneable</code> forbids <code>final</code> modifiers on fields pointing to mutable state that must be reassigned in <code>clone()</code>, and requires handling checked <code>CloneNotSupportedException</code> internally.</li>
-            <li><strong>When NOT to use:</strong> Immutable classes should never provide <code>clone()</code> (wasteful copying), new interfaces should never extend <code>Cloneable</code>, and extendable classes should not implement it (either omit it, mimic <code>Object</code>'s <code>protected clone()</code>, or block subclasses with <code>protected final Object clone() throws CloneNotSupportedException { throw new CloneNotSupportedException(); }</code>).</li>
-            <li><strong>How it breaks:</strong> Returning <code>new MyClass(...)</code> instead of <code>super.clone()</code> breaks subclasses that call <code>super.clone()</code> (wrong runtime class); recursive deep-copying of long bucket chains in a hash table triggers <code>StackOverflowError</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Implementing <code>Cloneable</code> stops you from marking mutable component fields <code>final</code> when <code>clone()</code> must reassign them, and forces you to catch checked <code>CloneNotSupportedException</code>.</li>
+            <li><strong>When NOT to use:</strong> Unchangeable (immutable) classes should never offer <code>clone()</code>, new interfaces should never extend <code>Cloneable</code>, and classes built for subclassing should skip it (or block it with <code>protected final Object clone() throws CloneNotSupportedException { throw new CloneNotSupportedException(); }</code>).</li>
+            <li><strong>How it breaks:</strong> Returning <code>new MyClass(...)</code> instead of <code>super.clone()</code> breaks child classes that call <code>super.clone()</code> (wrong runtime class). Also, recursive deep-copying of long linked lists in hash buckets causes <code>StackOverflowError</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Given a <code>HashTable</code> class with <code>private Entry[] buckets;</code> where each <code>Entry(Object key, Object value, Entry next)</code> heads a singly linked list, write an <strong>iterative</strong> <code>Entry.deepCopy()</code> method that avoids <code>StackOverflowError</code> on long chains.</p>
+          <p>Suppose a <code>HashTable</code> has <code>private Entry[] buckets;</code> where each <code>Entry(Object key, Object value, Entry next)</code> starts a linked list. Write a loop-based (iterative) <code>Entry.deepCopy()</code> method that avoids <code>StackOverflowError</code> on long lists.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -107,15 +107,15 @@ int[] copy = original.clone();</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You have a <code>Stack</code> with <code>private final Object[] elements;</code> and decide to add <code>Cloneable</code>. Why won't <code>result.elements = elements.clone();</code> compile?</summary>
+            <summary>Scenario: Your <code>Stack</code> has <code>private final Object[] elements;</code> and you decide to implement <code>Cloneable</code>. Why does <code>result.elements = elements.clone();</code> fail to compile?</summary>
             <div class="qa-answer">
-              Because <code>elements</code> is declared <code>final</code>, <code>clone()</code> cannot reassign <code>result.elements</code> after <code>super.clone()</code> already copied the reference! The <code>Cloneable</code> architecture is incompatible with normal use of <code>final</code> fields referring to mutable objects—yet another reason to prefer copy constructors/factories.
+              Because <code>elements</code> is <code>final</code>, <code>clone()</code> cannot assign a new array to <code>result.elements</code> after <code>super.clone()</code> already copied the field! <code>Cloneable</code> clashes with using <code>final</code> on fields that hold changeable objects—another big reason to use copy constructors or copy factories instead.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You have a <code>HashSet&lt;String&gt; s</code> and want a <code>TreeSet&lt;String&gt;</code> copy of its elements. Why can't <code>clone()</code> do this, and what solves it cleanly?</summary>
+            <summary>Scenario: You have a <code>HashSet&lt;String&gt; s</code> and want a <code>TreeSet&lt;String&gt;</code> copy of its items. Why can't <code>clone()</code> do this, and what works cleanly instead?</summary>
             <div class="qa-answer">
-              <code>s.clone()</code> is locked to returning another <code>HashSet</code>. A <strong>conversion constructor</strong> (interface-based copy constructor) lets the caller choose the target implementation type: <code>new TreeSet&lt;&gt;(s)</code>.
+              <code>s.clone()</code> can only return another <code>HashSet</code>. An interface-based <strong>conversion constructor</strong> (a kind of copy constructor) lets you pick the new collection type directly: <code>new TreeSet&lt;&gt;(s)</code>.
             </div>
           </details>
         </section>

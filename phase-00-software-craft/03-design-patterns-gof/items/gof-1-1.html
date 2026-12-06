@@ -47,31 +47,31 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Novice object-oriented designers often solve every problem from scratch and fall back on rigid, procedural habits, experiencing "design d&eacute;j&agrave;-vu" without knowing how to transfer proven structure across systems. Meanwhile, raw language mechanisms (classes, inheritance) and UML diagrams only show the final static snapshot—not the recurring problem, the forces behind the design, or the trade-offs. Design patterns systematically capture battle-tested arrangements of communicating objects and classes so teams can reuse design experience and communicate intent at a higher level of abstraction.</p>
+          <p>New object-oriented programmers often solve each problem from scratch. They fall back on stiff, step-by-step code and feel "design d&eacute;j&agrave;-vu" without knowing how to reuse old answers. Raw code tools like classes and inheritance only show the final picture. They hide the recurring problem, the design pressures, and the trade-offs. Design patterns capture tested setups of objects and classes that work together. They help teams reuse proven designs and talk about intent with clear shared names.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Adapted from architect Christopher Alexander's building patterns ("use this solution a million times over, without ever doing it the same way twice"), a software design pattern is like a named architectural blueprint—say, "load-bearing arch"—rather than a pre-cast brick or an entire city plan. A linked list or hash table is too small (a ready-made brick you reuse as-is), and a full banking system architecture is too large and domain-specific. Patterns sit right in the middle: reusable templates of collaborating objects. Look at Smalltalk's classic <strong>Model/View/Controller (MVC)</strong>: it isn't one monolithic trick, it's three patterns working together—<strong>Observer</strong> (decoupling model state changes from multiple views), <strong>Composite</strong> (nesting views inside <code>CompositeView</code>), and <strong>Strategy</strong> (swapping how a <code>Controller</code> handles input), plus <strong>Factory Method</strong> and <strong>Decorator</strong>.</p>
+          <p>Architect Christopher Alexander said a building pattern lets you "use this solution a million times over, without ever doing it the same way twice." A software design pattern is like a named building idea—such as a "load-bearing arch." It is not a single brick (too small, like a linked list or hash table you use as-is), and it is not a whole city plan (too big and tied to one domain, like a full banking app). Patterns sit right in the middle as flexible templates of collaborating objects. For example, Smalltalk's <strong>Model/View/Controller (MVC)</strong> is not one trick; it uses three main patterns together: <strong>Observer</strong> (the model tells views when data changes), <strong>Composite</strong> (views can nest inside <code>CompositeView</code>), and <strong>Strategy</strong> (the view swaps <code>Controller</code> objects for user input), plus <strong>Factory Method</strong> and <strong>Decorator</strong>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>The Four Essential Elements:</strong> Every pattern consists of (1) <strong>Pattern Name</strong> (a shared handle that expands design vocabulary), (2) <strong>Problem</strong> (when to apply it, context, and symptoms of inflexibility), (3) <strong>Solution</strong> (abstract arrangement of classes, responsibilities, and collaborations—not a fixed concrete implementation), and (4) <strong>Consequences</strong> (space/time costs and impact on flexibility, extensibility, and portability).</li>
-            <li><strong>Catalog Organization (Purpose &times; Scope):</strong> The 23 GoF patterns are classified by <strong>Purpose</strong>—<em>Creational</em> (object creation), <em>Structural</em> (composing classes/objects), <em>Behavioral</em> (distributing responsibility and interaction)—and by <strong>Scope</strong>: <em>Class</em> patterns use static compile-time inheritance (<code>Factory Method</code>, class <code>Adapter</code>, <code>Interpreter</code>, <code>Template Method</code>), whereas <em>Object</em> patterns compose objects dynamically at run-time (the remaining 19).</li>
-            <li><strong>Consistent 13-Section Description:</strong> GoF documents every pattern uniformly (Name/Classification, Intent, Also Known As, Motivation, Applicability, Structure in OMT, Participants, Collaborations, Consequences, Implementation, Sample Code, Known Uses, Related Patterns) so you can compare alternatives systematically.</li>
+            <li><strong>The Four Essential Elements:</strong> Every pattern has four parts: (1) <strong>Pattern Name</strong> (a shared word for your team's design vocabulary), (2) <strong>Problem</strong> (when to use it and which rigid-code symptoms it fixes), (3) <strong>Solution</strong> (a general layout of classes, roles, and how they work together—not fixed copy-paste code), and (4) <strong>Consequences</strong> (speed and memory costs, plus effects on flexibility, growth, and portability).</li>
+            <li><strong>Catalog Map (Purpose &times; Scope):</strong> The 23 GoF patterns group by <strong>Purpose</strong>—<em>Creational</em> (making objects), <em>Structural</em> (combining classes and objects), and <em>Behavioral</em> (splitting work and communication)—and by <strong>Scope</strong>: <em>Class</em> patterns lock relationships at compile time using inheritance (<code>Factory Method</code>, class <code>Adapter</code>, <code>Interpreter</code>, <code>Template Method</code>), while <em>Object</em> patterns connect objects at run-time using composition (the other 19).</li>
+            <li><strong>Standard 13-Section Layout:</strong> GoF describes every pattern using the same 13 sections (Name/Classification, Intent, Also Known As, Motivation, Applicability, Structure in OMT, Participants, Collaborations, Consequences, Implementation, Sample Code, Known Uses, Related Patterns) so you can compare options fairly.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Tangles Model data, View rendering, and Controller input
+              <pre><code>// Mixes Model data, View drawing, and Controller input
 // into one concrete class—impossible to reuse or swap views.
 public class PortfolioScreen {
   private final Map&lt;String, Double&gt; holdings = new HashMap&lt;&gt;();
 
   public void onPriceUpdate(String ticker, double price) {
     holdings.put(ticker, price);
-    redrawPieChart();   // hard-wired presentation
-    redrawTable();      // hard-wired presentation
+    redrawPieChart();   // hard-wired view
+    redrawTable();      // hard-wired view
   }
   public void onKeyPressed(char key) {
     if (key == 'r') refreshFromNetwork();
@@ -80,7 +80,7 @@ public class PortfolioScreen {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Named MVC collaboration: Observer + Strategy decoupling
+              <pre><code>// Named MVC teamwork: Observer + Strategy decoupling
 public interface PortfolioObserver {
   void onModelChanged(PortfolioModel model);
 }
@@ -94,7 +94,7 @@ public final class PortfolioView {
     model.subscribe(m -&gt; render(m)); // Observer
   }
   public void setController(InputStrategy next) {
-    this.controller = next;          // Strategy swap at runtime
+    this.controller = next;          // Swap Strategy at runtime
   }
   private void render(PortfolioModel m) { /* redraw only */ }
 }</code></pre>
@@ -104,35 +104,35 @@ public final class PortfolioView {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Language Dependence:</strong> GoF targets C++/Smalltalk-era OOP features. Languages with multi-methods (like CLOS) reduce the need for Visitor; modern Java features (lambdas, generics, <code>ServiceLoader</code>) simplify Strategy, Command, and Factory boilerplate—yet the underlying design intent stays identical.</li>
-            <li><strong>Level-of-Abstraction Confusion:</strong> Treating library primitives (e.g., <code>HashMap</code>) or entire domain architectures as "GoF patterns" misses the point; GoF patterns must be tailored to your problem each time rather than copy-pasted verbatim.</li>
-            <li><strong>Ignoring Consequences:</strong> Evaluating a pattern solely by its UML structure diagram without reading its Consequences hides extra indirection, allocation overhead, or rigidities (such as Visitor's cost when adding new element types).</li>
+            <li><strong>Language Differences:</strong> GoF was written around C++ and Smalltalk features. Some languages with built-in multi-dispatch (like CLOS) need Visitor less. Modern Java tools (lambdas, generics, <code>ServiceLoader</code>) cut boilerplate for Strategy, Command, and Factory, though the core design idea stays the same.</li>
+            <li><strong>Wrong Size Mistake:</strong> Calling a library class (like <code>HashMap</code>) or a full app architecture a "GoF pattern" misses the mark. You must adapt each GoF pattern to fit your exact problem, never copy-paste it blindly.</li>
+            <li><strong>Skipping Consequences:</strong> Picking a pattern from its box-and-arrow diagram without reading <em>Consequences</em> hides extra indirection (extra layers between caller and target), memory cost, or rigid spots (like Visitor making new element types hard to add).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>From memory, name the <strong>four essential elements</strong> of a design pattern, state the <strong>two classification axes</strong> of the GoF catalog, and identify the <strong>three primary patterns</strong> inside Smalltalk MVC.</p>
+          <p>Close your notes. Name the <strong>four essential elements</strong> of a design pattern, the <strong>two grouping axes</strong> of the GoF catalog, and the <strong>three main patterns</strong> inside Smalltalk MVC.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Four elements:</strong> Pattern Name, Problem, Solution, Consequences.<br>
-              <strong>Two classification axes:</strong> Purpose (Creational, Structural, Behavioral) and Scope (Class vs. Object).<br>
-              <strong>Three main MVC patterns:</strong> <code>Observer</code> (Model notifies Views), <code>Composite</code> (nested <code>CompositeView</code> hierarchy), and <code>Strategy</code> (<code>View</code> delegates input handling to swappable <code>Controller</code> objects).
+              <strong>Four elements:</strong> Pattern Name, Problem, Solution, and Consequences.<br>
+              <strong>Two grouping axes:</strong> Purpose (Creational, Structural, Behavioral) and Scope (Class vs. Object).<br>
+              <strong>Three main MVC patterns:</strong> <code>Observer</code> (Model alerts Views), <code>Composite</code> (nested <code>CompositeView</code> tree), and <code>Strategy</code> (<code>View</code> passes input work to swappable <code>Controller</code> objects).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate proposes adding a "CustomLinkedList" class to your team's design-pattern catalog and pasting the exact same <code>Strategy</code> boilerplate into every service. Why do both violate GoF Section 1.1?</summary>
+            <summary>Scenario: A teammate wants to add a "CustomLinkedList" class to your team's pattern guide and copy-paste the exact same <code>Strategy</code> code into every service. Why do both break GoF Section 1.1 rules?</summary>
             <div class="qa-answer">
-              First, a linked list is a reusable data structure encoded in a class and reused as-is, not a design pattern describing customized collaborating objects and classes. Second, a pattern is an abstract template ("used a million times without ever doing it the same way twice")—each use must adapt participant names and structure to its context rather than blindly copying identical code.
+              First, a linked list is a concrete data structure that you reuse as-is in one class, not a design pattern of collaborating objects. Second, a pattern is a general template ("used a million times without ever doing it the same way twice")—each team must adapt names and parts to its own problem instead of copying identical code.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You need to classify <code>Factory Method</code>, <code>Adapter (class)</code>, <code>Template Method</code>, and <code>Interpreter</code> in Table 1.1. What single property do these four patterns share that separates them from the other 19 patterns?</summary>
+            <summary>Scenario: You look at Table 1.1 for <code>Factory Method</code>, <code>Adapter (class)</code>, <code>Template Method</code>, and <code>Interpreter</code>. What one trait do these four share that sets them apart from the other 19 patterns?</summary>
             <div class="qa-answer">
-              All four have <strong>Class</strong> scope rather than <strong>Object</strong> scope: their primary relationships are established statically at compile-time through class inheritance rather than dynamically at run-time through object composition.
+              All four have <strong>Class</strong> scope instead of <strong>Object</strong> scope. They lock their main relationships at compile time through class inheritance rather than wiring objects together at run-time through composition.
             </div>
           </details>
         </section>

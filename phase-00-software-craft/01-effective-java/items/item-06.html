@@ -47,29 +47,29 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Repeatedly constructing functionally identical immutable objects—especially hidden expensive ones like compiled regex <code>Pattern</code>s or autoboxed primitives inside tight loops—wastes CPU cycles and floods garbage collection. Reusing a single immutable or stateless view instance eliminates both allocation overhead and redundant computation.</p>
+          <p>Creating the same unchangeable object over and over—especially slow ones like regex <code>Pattern</code>s or wrapped number objects inside a big loop—wastes CPU time and fills memory with garbage. Reusing one ready-made object saves both memory and work.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine checking 10,000 passports using a checklist rulebook: calling <code>String.matches(regex)</code> inside a loop is like hiring a print shop to typeset and bind a brand-new rulebook for every single traveler, reading it once, and throwing it in the shredder. Compiling the <code>Pattern</code> once into a <code>static final</code> field prints the rulebook once at startup and reuses it forever. Likewise, mixing <code>Long sum</code> with primitive <code>long i</code> in a loop quietly unboxes and re-wraps billions of gift boxes for every single addition.</p>
+          <p>Imagine checking 10,000 tickets using a rulebook. Calling <code>String.matches(regex)</code> inside a loop is like printing a brand-new book for each person, reading one line, and throwing the book in the trash. Saving <code>Pattern.compile(...)</code> in a <code>static final</code> field prints the book once at startup and reuses it for every ticket. Also, using <code>Long sum</code> with <code>long i</code> in a loop quietly unpacks and re-wraps billions of number boxes on every single step.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Use string literals (<code>"bikini"</code>) and static factories (<code>Boolean.valueOf(s)</code>) instead of redundant constructors (<code>new String("bikini")</code>, deprecated <code>new Boolean(s)</code>).</li>
-            <li>Lift expensive immutable helper objects (such as <code>Pattern.compile(...)</code>) out of hot methods into <code>private static final</code> fields.</li>
-            <li>Avoid unnecessary adapter/view allocations (e.g., <code>Map.keySet()</code> can return the same backing view instance).</li>
-            <li>Prefer primitives (<code>long</code>) over boxed primitives (<code>Long</code>) in arithmetic and loops to prevent hidden autoboxing allocations.</li>
+            <li>Write <code>"bikini"</code> instead of <code>new String("bikini")</code>, and use <code>Boolean.valueOf(s)</code> instead of the old <code>new Boolean(s)</code> constructor.</li>
+            <li>Move slow helper objects that never change (like <code>Pattern.compile(...)</code>) out of methods into <code>private static final</code> fields.</li>
+            <li>Reuse shared view objects when safe (for example, <code>Map.keySet()</code> can return the exact same backing view object).</li>
+            <li>Use primitive types (<code>long</code>) instead of boxed object types (<code>Long</code>) in loops so Java does not silently wrap numbers into objects (autoboxing).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Recompiles Pattern on every call!
+              <pre><code>// Rebuilds the Pattern on every single call!
 static boolean isRomanNumeral(String s) {
   return s.matches("^(?=.)M*(C[MD]|D?C{0,3})...");
 }
 
-// Autoboxes ~2^31 Long objects!
+// Wraps ~2 billion Long objects in memory!
 Long sum = 0L;
 for (long i = 0; i &lt;= Integer.MAX_VALUE; i++) sum += i;</code></pre>
             </div>
@@ -82,40 +82,40 @@ for (long i = 0; i &lt;= Integer.MAX_VALUE; i++) sum += i;</code></pre>
     return ROMAN.matcher(s).matches();
   }
 }
-long sum = 0L; // Primitive avoids all heap allocation</code></pre>
+long sum = 0L; // Plain long creates zero extra objects</code></pre>
             </div>
           </div>
         </section>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Eagerly initializing a <code>static final</code> field allocates it when the class loads even if the method is never called, though lazy initialization usually adds complexity with no measurable benefit.</li>
-            <li><strong>When NOT to use:</strong> Do <strong>not</strong> build custom object pools for lightweight objects (modern JVM GCs beat manual pooling), and do <strong>not</strong> reuse mutable objects when defensive copying is required (Item 50)—reusing where a copy is needed causes security holes and insidious bugs, far worse than extra objects.</li>
-            <li><strong>How it breaks:</strong> Over-optimizing by sharing mutable objects leaks state across callers; declaring a single boxed accumulator like <code>Long</code> or <code>Integer</code> inside a hot loop turns a 0.6 s loop into a 6+ s GC storm.</li>
+            <li><strong>Cost / Trade-off:</strong> Creating a <code>static final</code> object early builds it when the class loads, even if that method is never called. Still, lazy loading usually adds extra code for almost no gain.</li>
+            <li><strong>When NOT to use:</strong> Do <strong>not</strong> build custom object pools for small, cheap objects (Java's garbage collector is faster than manual pools). More importantly, do <strong>not</strong> reuse an object that can change when you actually need a fresh defensive copy (Item 50)—bugs and security holes are much worse than extra objects.</li>
+            <li><strong>How it breaks:</strong> Sharing a mutable object leaks changes between callers; writing one wrong capital letter (<code>Long</code> instead of <code>long</code>) can turn a 0.6-second loop into a 6-second slowdown.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Spot three hidden object-creation mistakes in: <code>String tag = new String("prod"); Boolean ok = new Boolean(flag); return input.split(",");</code> inside a 1M-req/sec handler, and rewrite each cleanly.</p>
+          <p>Find three wasted object allocations in: <code>String tag = new String("prod"); Boolean ok = new Boolean(flag); return input.split(",");</code> inside a very busy web handler, and rewrite them cleanly.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              1) Replace <code>new String("prod")</code> with literal <code>"prod"</code>. 2) Replace deprecated <code>new Boolean(flag)</code> with <code>Boolean.valueOf(flag)</code> (or primitive <code>boolean</code>). 3) Replace <code>input.split(",")</code> (if multi-char regex or repeated hot call) with a precompiled <code>private static final Pattern COMMA = Pattern.compile(",");</code> using <code>COMMA.split(input)</code>.
+              1) Change <code>new String("prod")</code> to <code>"prod"</code>. 2) Change <code>new Boolean(flag)</code> to <code>Boolean.valueOf(flag)</code> (or primitive <code>boolean</code>). 3) Move <code>","</code> into a precompiled <code>private static final Pattern COMMA = Pattern.compile(",");</code> and call <code>COMMA.split(input)</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate builds a custom <code>ObjectPool&lt;OrderDto&gt;</code> to avoid calling <code>new OrderDto()</code> for incoming HTTP requests, citing Item 6. Why is this an anti-pattern?</summary>
+            <summary>Scenario: A teammate writes a custom <code>ObjectPool&lt;OrderDto&gt;</code> to avoid calling <code>new OrderDto()</code> for web requests, pointing to Item 6. Why is this a mistake?</summary>
             <div class="qa-answer">
-              Item 6 explicitly warns against custom object pools unless the object is genuinely heavyweight (like a database connection). For lightweight objects, modern JVM garbage collectors outperform manual object pools, while pooling clutters code, risks stale state bugs, and increases live memory footprint.
+              Item 6 says <strong>not</strong> to build your own object pools unless creating the object is truly slow and heavy (like a database connection). For small objects, Java's garbage collector is faster than manual pools, and pooling adds complexity and stale-data bugs.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why can <code>Map.keySet()</code> return the exact same <code>Set</code> instance on repeated calls even though <code>Set</code> is mutable?</summary>
+            <summary>Scenario: Why can <code>Map.keySet()</code> return the same <code>Set</code> object every time you call it, even though <code>Set</code> lets you remove items?</summary>
             <div class="qa-answer">
-              <code>keySet()</code> returns an adapter (view) backed by the underlying <code>Map</code> with no independent mutable state of its own. All views returned for that map are functionally identical—mutating one mutates the backing map and is visible through all of them—so creating extra view objects has zero benefit.
+              <code>keySet()</code> returns a live view backed by the <code>Map</code>, with no separate data of its own. All views of the same map act the same way—changing one changes the map and every other view—so creating new view objects gives no benefit.
             </div>
           </details>
         </section>

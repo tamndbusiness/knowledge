@@ -47,20 +47,20 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Teams routinely adopt Service-Oriented "Architectures" (SOA) or Microservice "Architectures" believing two promises: (1) services are strongly decoupled because they live in separate processes, and (2) services guarantee independent development and deployment per team. Chapter 27 dismantles both myths: <strong>using services is not an architecture</strong>. Services are merely function calls across process or network boundaries—and if they only split functional behaviors without obeying the Dependency Rule, cross-cutting features still force every service to change in lockstep.</p>
+          <p>Many teams pick microservices or Service-Oriented "Architecture" (SOA) expecting two wins: (1) strong decoupling because services run in separate processes, and (2) independent building and deploying per team. Chapter 27 explodes both myths (the <strong>microservices decoupled fallacy</strong>). <strong>Using services does not create an architecture.</strong> A service call is just a function call across a network. If services only split steps without obeying the Dependency Rule, shared features still force every service to change together.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine building a taxi aggregator out of four microservices—<code>TaxiUI</code>, <code>TaxiFinder</code>, <code>TaxiSelector</code>, and <code>TaxiDispatcher</code>—each owned by a separate team. Everything hums along until marketing launches <strong>kitten delivery</strong> (<strong>The Kitty Problem</strong>): pickup points, participating suppliers, drivers allergic to cats, and a 3-day vehicle cooldown for allergic riders. Suddenly <em>all four microservices</em> must update the shared ride record and coordinate deployments! Why? Splitting by process doesn't stop data coupling or cross-cutting concerns. True architectural boundaries do <em>not</em> fall <em>between</em> services—they run <strong>through</strong> the inside of services, separating stable core policies from pluggable feature components like <code>Rides</code> and <code>Kittens</code>.</p>
+          <p>Imagine a taxi app built from four microservices—<code>TaxiUI</code>, <code>TaxiFinder</code>, <code>TaxiSelector</code>, and <code>TaxiDispatcher</code>—run by four teams. Everything works fine until marketing launches <strong>kitten delivery</strong> (<strong>The Kitty Problem</strong>). Now you must track pickup spots, partner shops, cat allergies, and a 3-day car cooldown. Suddenly <em>all four services</em> must edit the shared ride message and ship together! Running in separate processes did not stop data coupling. Real architectural boundaries do <em>not</em> sit <em>between</em> services—they run <strong>through</strong> the inside of each service, separating stable core rules from pluggable feature components like <code>Rides</code> and <code>Kittens</code>.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Expose the Decoupling Fallacy:</strong> Services isolate in-memory variables, yet remain strongly coupled by shared processor/network resources and <em>especially</em> by shared data records (adding one field forces every reader/writer service to update and agree on semantics). Service contracts are no more rigorous than function signatures.</li>
-            <li><strong>Expose the Independent Deployment Fallacy:</strong> Large enterprise systems have scaled as monoliths and component libraries too; whenever services share data or cross-cutting behavior, their builds, deployments, and ops must be coordinated.</li>
-            <li><strong>Design Component-Based Services (SOLID + OCP):</strong> Do not make services mini-monoliths organized by functional decomposition. Structure each service with an internal component architecture obeying the Dependency Rule: stable abstract base classes/interfaces in core JARs, extended by feature plugin JARs (e.g., <code>rides.jar</code>, <code>kittens.jar</code>) via Template Method or Strategy, loaded on the classpath without modifying existing core components.</li>
+            <li><strong>See through the Decoupling Fallacy:</strong> Services only hide in-memory variables. They remain tightly linked through shared networks, shared hardware, and <em>especially</em> shared data records. Adding one field forces every reader and writer service to update and agree on what it means.</li>
+            <li><strong>See through the Independent Deployment Fallacy:</strong> Large systems also scale inside monoliths and component libraries. Whenever microservices share data schemas or cross-cutting features, teams must coordinate builds, releases, and operations.</li>
+            <li><strong>Build Component-Based Services (SOLID + OCP):</strong> Do not turn each service into a tiny monolith split by action steps. Give each service clean internal boundaries obeying the Dependency Rule: keep stable abstract classes in core JARs, and load feature plugin JARs (like <code>rides.jar</code> and <code>kittens.jar</code>) on the classpath without editing core code.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -107,21 +107,21 @@ public final class KittySelectorPolicy extends TaxiSelectorPolicy {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Building internal polymorphic extension points (<code>Rides</code> vs. <code>Kittens</code> JARs dynamically loaded or wired by factories) requires careful SOLID design upfront rather than quick <code>if/else</code> edits inside each service.</li>
-            <li><strong>When services ARE valuable:</strong> Services still offer real operational and scalability benefits across processes/platforms—even when some services aren't architecturally significant—just never mistake network hops for architectural boundaries.</li>
-            <li><strong>How it breaks:</strong> Decomposing a system into dozens of micro-services along functional steps (<code>Finder</code> &rarr; <code>Selector</code> &rarr; <code>Dispatcher</code>) without internal component boundaries guarantees that every cross-cutting business initiative triggers synchronized multi-team releases and distributed monolith pain.</li>
+            <li><strong>Cost / Trade-off:</strong> Designing clean internal extension points (like separate <code>Rides</code> and <code>Kittens</code> JARs wired by factories) takes more SOLID design upfront than adding quick <code>if/else</code> flags inside each service.</li>
+            <li><strong>When services ARE useful:</strong> Services still help with scaling, separate processes, and runtime isolation, even when a service is not an architectural boundary. Just never mistake a network call for clean architecture.</li>
+            <li><strong>How it breaks:</strong> Splitting an app into many microservices by workflow steps (<code>Finder</code> &rarr; <code>Selector</code> &rarr; <code>Dispatcher</code>) with no internal boundaries creates a distributed monolith. Every cross-cutting feature forces slow, synced multi-team releases.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, summarize the two service fallacies from Chapter 27 and explain Martin's core thesis about <em>where</em> architectural boundaries actually lie in a service-based system.</p>
+          <p>Without looking at your notes, sum up the two service myths from Chapter 27, and state Martin's main claim about <em>where</em> real architectural boundaries sit in a service-based system.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              1. <strong>The Decoupling Fallacy:</strong> Services only decouple local variables; they remain coupled by shared network/hardware resources and strongly coupled by shared data formats/semantics.<br>
-              2. <strong>The Independent Development &amp; Deployment Fallacy:</strong> Whenever services share data or cross-cutting features (like the Kitty Problem), teams must coordinate dev, deployment, and ops.<br>
-              <strong>Core Thesis:</strong> Architectural boundaries do <em>not</em> fall between services—they run <strong>through</strong> the services, dividing each service into internal SOLID components that obey the Dependency Rule.
+              1. <strong>The Decoupling Fallacy:</strong> Services only separate local variables. They stay linked by shared hardware/networks and strongly linked by shared data formats and rules.<br>
+              2. <strong>The Independent Development &amp; Deployment Fallacy:</strong> When services share data or cross-cutting features (like the Kitty Problem), teams must coordinate coding, releases, and ops.<br>
+              <strong>Main Claim:</strong> Architectural boundaries do <em>not</em> sit between services—they run <strong>through</strong> the services, splitting each one into internal SOLID components that obey the Dependency Rule.
             </div>
           </details>
         </section>
@@ -129,15 +129,15 @@ public final class KittySelectorPolicy extends TaxiSelectorPolicy {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An architect says, "We split our monolith into 12 REST microservices, so our architecture is now cleanly decoupled and follows Clean Architecture." Why is that statement flawed?</summary>
+            <summary>Scenario: An architect says, "We split our monolith into 12 REST microservices, so our system is cleanly decoupled and follows Clean Architecture." Why is this wrong?</summary>
             <div class="qa-answer">
-              Services are just function calls across process/network boundaries—not an architecture. Without internal boundaries obeying the Dependency Rule, those 12 services are likely mini-monoliths coupled via shared JSON schemas and cross-cutting features (the Kitty Problem), requiring coordinated releases whenever a shared field or cross-cutting concern changes.
+              Services are just function calls over a network—not an architecture. Without internal boundaries following the Dependency Rule, those 12 services act like mini-monoliths linked by shared JSON fields and cross-cutting features (the Kitty Problem). Changing a shared field still forces coordinated releases.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In the OO/component-based solution to the Kitty Problem (Figure 27.2 &amp; 27.3), which component still must change when adding the Kittens feature, and how are the remaining services updated?</summary>
+            <summary>Scenario: In the component-based fix for the Kitty Problem (Figures 27.2 &amp; 27.3), which component still changes when adding Kittens, and how do the other services get updated?</summary>
             <div class="qa-answer">
-              <code>TaxiUI</code> still changes to expose/create the new feature via factories, while the core policies in <code>TaxiFinder</code>, <code>TaxiSelector</code>, and <code>TaxiDispatcher</code> remain untouched—you add new derivative classes (e.g., in a <code>kittens.jar</code>) that extend their abstract base classes and load them onto the services' classpaths (obeying OCP).
+              <code>TaxiUI</code> still changes so factories can create and show the new feature. Meanwhile, the core logic in <code>TaxiFinder</code>, <code>TaxiSelector</code>, and <code>TaxiDispatcher</code> stays untouched. You simply add new subclasses (for example in <code>kittens.jar</code>) that extend their abstract base classes and load them onto each service's classpath (following OCP).
             </div>
           </details>
         </section>

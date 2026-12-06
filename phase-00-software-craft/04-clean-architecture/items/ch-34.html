@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>As Simon Brown argues, clean boxes-and-arrows diagrams collapse in seconds if your source-code organization and language visibility rules betray them. When Java teams instinctively mark every class and interface <code>public</code>, packages degrade into meaningless folders ("organization, not encapsulation"), allowing shortcuts like a web controller bypassing business logic straight into a repository (a <strong>relaxed layered architecture</strong>). Without compiler-enforced visibility boundaries, even Ports-and-Adapters or Package-by-Feature systems silently decay into a Big Ball of Mud.</p>
+          <p>As Simon Brown explains, clean architecture diagrams fall apart fast if your Java packages and visibility rules do not match them. When Java teams mark every class and interface <code>public</code> by habit, packages become simple folders ("organization, not encapsulation"). That invites shortcuts, like a web controller calling a database repository directly and skipping business rules (a <strong>relaxed layered architecture</strong>). Without compiler-checked visibility walls, even clean designs slowly rot into a Big Ball of Mud.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine designing a secure bank branch with a public teller lobby, an internal vault-operations room, and a cash-armoring bay—then leaving every interior door unlocked and propped open with a brick. On paper your blueprint shows strict security zones; in reality anyone in the lobby can stroll straight into the vault! Making every Java class <code>public</code> props every architectural door wide open. Using <strong>package-private visibility</strong> (and <strong>package by component</strong>) locks the internal doors so only the front counter interface is <code>public</code>—and the Java compiler acts as the security guard.</p>
+          <p>Imagine designing a secure bank with a public lobby, an internal teller room, and a locked vault—then propping every inside door open with a brick. On paper your blueprint shows strict zones, yet anyone in the lobby can walk straight into the vault. Making every Java class <code>public</code> props every door wide open. Using <strong>package-private visibility</strong> (no <code>public</code> keyword) and <strong>package by component</strong> locks the inside doors so only the front interface is <code>public</code>, turning the Java compiler into your security guard.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
             <li><strong>Compare the 4 packaging styles:</strong>
-              <em>Package by Layer</em> (<code>web</code>, <code>service</code>, <code>data</code>) hides the domain and invites layer-skipping shortcuts;
-              <em>Package by Feature</em> puts <code>OrdersController</code>, service, and repository in one package, screaming domain but mixing UI with persistence;
-              <em>Ports &amp; Adapters</em> separates an "inside" (<code>domain</code> using ubiquitous names like <code>Orders</code>) from an "outside" (<code>web</code>, <code>data</code>);
-              <em>Package by Component</em> keeps UI separate while bundling business logic + persistence inside one coarse-grained package behind a single component interface (e.g., <code>OrdersComponent</code>).</li>
-            <li><strong>Stop overusing <code>public</code> in Java:</strong> If every type is <code>public</code>, all four packaging styles collapse into the exact same unrestricted dependency graph!</li>
-            <li><strong>Enforce boundaries with package-private visibility:</strong> In Package by Component, mark ONLY <code>OrdersComponent</code> as <code>public</code>; keep <code>OrdersComponentImpl</code>, <code>OrdersRepository</code>, and <code>JdbcOrdersRepository</code> package-private so the compiler forbids controllers from skipping the service boundary.</li>
-            <li><strong>Choose compile/module boundaries prudently:</strong> You can also enforce dependencies via Java 9 modules / OSGi (distinguishing <code>public</code> from <em>published</em>) or separate Maven/Gradle source trees—just avoid dumping all adapters into one shared <code>infrastructure</code> module.</li>
+              <em>Package by Layer</em> groups technical layers (<code>web</code>, <code>service</code>, <code>data</code>), which hides business features and invites layer-skipping shortcuts.
+              <em>Package by Feature</em> puts <code>OrdersController</code>, service, and repository in one package—making features clear, but mixing UI with database code.
+              <em>Ports &amp; Adapters</em> separates an "inside" (<code>domain</code> with business names like <code>Orders</code>) from an "outside" (<code>web</code>, <code>data</code>).
+              <em>Package by Component</em> keeps UI separate while bundling business logic and database access in one package behind one component interface (like <code>OrdersComponent</code>).</li>
+            <li><strong>Stop making everything <code>public</code> in Java:</strong> If every class and interface is <code>public</code>, all four packaging styles collapse into the exact same unrestricted dependency web!</li>
+            <li><strong>Lock boundaries with package-private visibility:</strong> In <em>Package by Component</em>, mark ONLY <code>OrdersComponent</code> as <code>public</code>. Keep <code>OrdersComponentImpl</code>, <code>OrdersRepository</code>, and <code>JdbcOrdersRepository</code> package-private so the compiler blocks controllers from skipping the service boundary.</li>
+            <li><strong>Pick module boundaries carefully:</strong> You can also enforce walls with Java 9 modules, OSGi, or separate Gradle/Maven source trees. Just never dump all adapters into one shared <code>infrastructure</code> module.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -98,20 +98,20 @@ class JdbcOrdersRepository implements OrdersRepository { ... } // pkg-private
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Java package hierarchy limitation:</strong> Java packages are flat for access control (<code>com.app.orders.sub</code> cannot see package-private types in <code>com.app.orders</code>), so Package by Component puts component types in one package—or uses Java 9 modules to export only selected packages.</li>
-            <li><strong>The "Périphérique anti-pattern" in Ports &amp; Adapters:</strong> Putting all "outside" code into a single <code>infrastructure</code> Gradle/Maven module (with only two source trees: <code>domain</code> and <code>infrastructure</code>) lets web controllers call database repositories directly around the domain ring road without entering the domain!</li>
-            <li><strong>Package by Feature lock-in caveat:</strong> If <code>OrdersController</code> is the only <code>public</code> type in a feature package, other internal modules cannot query order data without going through the web controller.</li>
-            <li><strong>Reflection &amp; post-build tools:</strong> Java reflection can bypass visibility (don't cheat!), while post-build checkers (Checkstyle, Structure101, NDepend) have a slower feedback loop than the compiler itself.</li>
+            <li><strong>Flat Java package visibility:</strong> In Java, sub-packages cannot see package-private classes in parent packages (<code>com.app.orders.sub</code> cannot access package-private types in <code>com.app.orders</code>). Because of this, Package by Component places component classes in one package—or uses Java 9 modules to export only chosen packages.</li>
+            <li><strong>The "Périphérique anti-pattern" in Ports &amp; Adapters:</strong> Putting all "outside" adapters into one <code>infrastructure</code> module (leaving only two source trees: <code>domain</code> and <code>infrastructure</code>) lets web controllers call database repositories directly around the domain core, like cars taking a ring road around a city!</li>
+            <li><strong>Package by Feature sharing limit:</strong> If <code>OrdersController</code> is the only <code>public</code> class in a feature package, other internal components cannot read order data without going through the web controller.</li>
+            <li><strong>Reflection and late checks:</strong> Java reflection can break visibility rules (do not cheat with it). Post-build linters like Checkstyle, Structure101, or NDepend work too, but give slower feedback than the Java compiler itself.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, compare <em>Package by Layer</em>, <em>Package by Feature</em>, <em>Ports &amp; Adapters</em>, and <em>Package by Component</em> for an online bookstore's "view orders" use case, and explain which Java classes stay <code>public</code> vs. package-private in <em>Package by Component</em>.</p>
+          <p>Close your notes and compare <em>Package by Layer</em>, <em>Package by Feature</em>, <em>Ports &amp; Adapters</em>, and <em>Package by Component</em> for an online bookstore's "view orders" feature. Which Java types stay <code>public</code> vs. package-private in <em>Package by Component</em>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Package by Layer</strong> splits <code>OrdersController</code>, <code>OrdersService</code>/<code>Impl</code>, and <code>OrdersRepository</code>/<code>JdbcOrdersRepository</code> into horizontal technical packages (risks relaxed-layer skipping). <strong>Package by Feature</strong> puts all five in one <code>orders</code> package (if only <code>OrdersController</code> is public, other modules can't call order logic directly). <strong>Ports &amp; Adapters</strong> puts <code>OrdersService</code>, <code>OrdersServiceImpl</code>, and <code>Orders</code> inside <code>domain</code> while keeping <code>OrdersController</code> and <code>JdbcOrdersRepository</code> outside (implementations can be package-private in their adapter packages, while domain ports stay public). <strong>Package by Component</strong> keeps <code>OrdersController</code> in the UI package and bundles <code>OrdersComponent</code> (<code>public</code>) with package-private <code>OrdersComponentImpl</code>, <code>OrdersRepository</code>, and <code>JdbcOrdersRepository</code> inside the component package—giving compiler-enforced encapsulation.
+              <strong>Package by Layer</strong> splits <code>OrdersController</code>, <code>OrdersService</code>/<code>Impl</code>, and <code>OrdersRepository</code>/<code>JdbcOrdersRepository</code> into technical folders, which risks layer skipping. <strong>Package by Feature</strong> puts all five in one <code>orders</code> package; if only <code>OrdersController</code> is public, other modules cannot call order logic directly. <strong>Ports &amp; Adapters</strong> puts <code>OrdersService</code>, <code>OrdersServiceImpl</code>, and <code>Orders</code> inside <code>domain</code>, while <code>OrdersController</code> and <code>JdbcOrdersRepository</code> stay outside (adapter classes can be package-private, while domain ports stay public). <strong>Package by Component</strong> keeps <code>OrdersController</code> in the UI package and bundles a <code>public</code> <code>OrdersComponent</code> with package-private <code>OrdersComponentImpl</code>, <code>OrdersRepository</code>, and <code>JdbcOrdersRepository</code> in one component package—giving compiler-checked walls.
             </div>
           </details>
         </section>
@@ -119,15 +119,15 @@ class JdbcOrdersRepository implements OrdersRepository { ... } // pkg-private
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A team adopts Ports and Adapters with two Maven modules: <code>domain</code> and <code>infrastructure</code> (containing both web controllers and JDBC repositories). Soon, a rushed developer injects <code>JdbcOrdersRepository</code> straight into <code>OrdersController</code>, skipping authorization in <code>OrdersService</code>. What anti-pattern is this?</summary>
+            <summary>Scenario: A team uses Ports and Adapters with two Maven modules: <code>domain</code> and <code>infrastructure</code> (holding both web controllers and JDBC repositories). Soon, a rushed developer injects <code>JdbcOrdersRepository</code> straight into <code>OrdersController</code>, skipping auth checks in <code>OrdersService</code>. What anti-pattern is this?</summary>
             <div class="qa-answer">
-              Simon Brown's <strong>Périphérique anti-pattern of ports and adapters</strong>: placing all infrastructure adapters in a single shared source tree/module lets web code bypass the domain core and call persistence directly like Paris's ring road—especially when types are left <code>public</code>. Split adapters into separate modules or enforce boundaries with package-private/module visibility.
+              This is Simon Brown's <strong>Périphérique anti-pattern of ports and adapters</strong>. Putting all adapters in one shared module lets web code bypass the domain core and call the database directly—especially when classes are <code>public</code>. Put adapters in separate modules or lock them down with package-private or module visibility.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your team debates whether to switch from Package by Layer to Package by Feature, yet every class and interface in the codebase is declared <code>public</code>. Why does Simon Brown say the refactoring won't actually change your architecture?</summary>
+            <summary>Scenario: Your team debates moving from Package by Layer to Package by Feature, yet every class and interface is <code>public</code>. Why does Simon Brown say this move will not actually change your architecture?</summary>
             <div class="qa-answer">
-              Because when all Java types are <code>public</code>, packages provide <strong>organization (folders) rather than encapsulation</strong>. Conceptually the styles differ, but syntactically and structurally every type can still depend on every other type—making all four packaging diagrams collapse into the exact same unrestricted graph.
+              When all Java types are <code>public</code>, packages give you <strong>folders (organization) instead of walls (encapsulation)</strong>. The folder names look different, but every class can still call every other class—so all four styles turn into the exact same open dependency web.
             </div>
           </details>
         </section>

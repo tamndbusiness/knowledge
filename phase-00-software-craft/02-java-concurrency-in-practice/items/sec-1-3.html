@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Java's cross-platform memory model and built-in threads make concurrency accessible, but shared memory introduces non-sequential interleaving, compiler/CPU reordering, and cache visibility gaps. Without explicit coordination, concurrent programs suffer from three fundamental classes of hazards: <strong>safety</strong> ("nothing bad ever happens"), <strong>liveness</strong> ("something good eventually happens"), and <strong>performance</strong> (good things happen quickly).</p>
+          <p>Java makes it easy to start threads, but shared memory brings subtle dangers. Threads can overlap in unexpected orders, compilers and CPUs can reorder steps, and one CPU core may not see fresh writes in another core's cache. Without coordination, programs face three risks: <strong>safety</strong> ("nothing bad ever happens"), <strong>liveness</strong> ("something good eventually happens"), and <strong>performance</strong> (good things happen fast).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Look at <code>value++</code>: it looks like one atomic pencil stroke, but it is really three steps—read the whiteboard, add 1 in your head, write the new number back. If two clerks read "9" at the exact same moment, both compute "10" and both write "10", issuing duplicate ticket numbers. Locking the doorway with <code>synchronized</code> fixes safety, yet adds new risks: two clerks waiting for each other's keys forever (<em>liveness</em>), or spending all day locking doors and switching desks instead of serving customers (<em>performance</em>).</p>
+          <p>Look at <code>value++</code>. It looks like one quick pencil mark, yet it is really three steps: read the board, add 1 in your head, and write the new number back. If two clerks read "9" at the same time, both add 1 and write "10", handing out duplicate ticket numbers. Locking the room with <code>synchronized</code> fixes safety, but creates new risks: two clerks waiting forever for each other's keys (<em>liveness</em>), or spending all day locking doors and switching desks instead of helping customers (<em>performance</em>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Safety hazard (Race condition):</strong> In <code>UnsafeSequence</code> (<code>@NotThreadSafe</code>), <code>return value++</code> expands to read-modify-write; arbitrary thread interleaving lets two threads read the same <code>value</code> and return duplicate IDs.</li>
-            <li><strong>Fixing safety with synchronization:</strong> Making <code>getNext()</code> <code>synchronized</code> (<code>Sequence</code>, <code>@ThreadSafe</code>, <code>@GuardedBy("this")</code>) enforces mutual exclusion and memory visibility so threads cannot interleave mid-increment or read stale cached registers.</li>
-            <li><strong>Liveness hazard:</strong> An activity permanently fails to make forward progress—through <em>deadlock</em> (Thread A waits for a lock held by Thread B, and vice versa), <em>starvation</em>, or <em>livelock</em>.</li>
-            <li><strong>Performance hazard:</strong> Excessive threads cause context-switching overhead (saving/restoring registers, lost cache locality, scheduler CPU time), while synchronization inhibits compiler optimizations, flushes caches, and creates memory-bus traffic.</li>
+            <li><strong>Safety hazard (Race condition):</strong> A <em>race condition</em> happens when correctness depends on lucky thread timing. In <code>UnsafeSequence</code> (<code>@NotThreadSafe</code>), <code>return value++</code> is three separate steps (read, add, write), so two threads can read the same <code>value</code> and return duplicate IDs.</li>
+            <li><strong>Fixing safety with synchronization:</strong> Adding <code>synchronized</code> to <code>getNext()</code> (<code>Sequence</code>, marked <code>@ThreadSafe</code> and <code>@GuardedBy("this")</code>) lets only one thread run it at a time and makes sure the next thread sees the fresh value.</li>
+            <li><strong>Liveness hazard:</strong> Work gets stuck forever and cannot move forward. Common causes are <em>deadlock</em> (Thread A waits for Thread B's lock while B waits for A's lock), <em>starvation</em> (a thread never gets CPU or lock time), and <em>livelock</em> (threads keep reacting to each other without making progress).</li>
+            <li><strong>Performance hazard:</strong> Too many threads cause frequent <em>context switches</em> (saving and loading thread state, losing CPU cache warmth, and wasting scheduler time). Synchronization can also limit compiler speedups, flush caches, and add memory traffic.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -90,33 +90,33 @@ public class Sequence {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Synchronization prevents race conditions and stale reads, at the cost of inhibiting some compiler/CPU reorderings, cache flushes, and potential contention.</li>
-            <li><strong>When NOT to use:</strong> Never omit synchronization on shared mutable state in the name of performance—safety cannot be compromised, and premature lock-free hacks produce elusive timing-dependent production bugs.</li>
-            <li><strong>How it breaks:</strong> Unsynchronized shared variables suffer not only from unlucky interleavings (lost updates) but also from CPU/compiler reordering and register caching where writes become temporarily or permanently invisible to other threads.</li>
+            <li><strong>Cost / Trade-off:</strong> Synchronization stops race bugs and stale reads. The price is fewer compiler/CPU shortcuts, extra cache sync work, and waiting if threads fight over the same lock.</li>
+            <li><strong>When NOT to use:</strong> Never skip synchronization on shared data that can change just to chase speed. Never trade away safety, and avoid clever lock-free tricks that break under rare timing.</li>
+            <li><strong>How it breaks:</strong> Unsynchronized shared fields do not just lose updates from overlapping steps. CPUs and compilers can also reorder instructions or keep old values in registers so other threads never see the update.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, trace an unlucky interleaving of two threads calling <code>UnsafeSequence.getNext()</code> when <code>value</code> starts at <code>9</code>, then contrast "safety" vs. "liveness" in one sentence each.</p>
+          <p>Close your notes and trace how two threads calling <code>UnsafeSequence.getNext()</code> can break when <code>value</code> starts at <code>9</code>. Then define "safety" and "liveness" in one short sentence each.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Interleaving: Thread A reads <code>9</code>; before A writes <code>10</code>, Thread B reads <code>9</code>; A adds 1 and writes <code>10</code>; B adds 1 and writes <code>10</code>—both callers receive <code>9</code> (or both see duplicate sequence numbers if pre-incremented). <strong>Safety</strong> means "nothing bad ever happens" (invariants hold); <strong>liveness</strong> means "something good eventually happens" (activities do not stall permanently).
+              Unlucky timing: Thread A reads <code>9</code>; before A writes <code>10</code>, Thread B also reads <code>9</code>. Thread A writes <code>10</code> and returns <code>9</code>; Thread B writes <code>10</code> and also returns <code>9</code>—both callers get the same ID (and one increment is lost). <strong>Safety</strong> means "nothing bad ever happens" (data stays valid). <strong>Liveness</strong> means "something good eventually happens" (tasks do not get stuck forever).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An ID generator using <code>UnsafeSequence</code> passed all single-threaded unit tests and ran for months in QA, then produced duplicate database primary keys in production. Why did testing miss it?</summary>
+            <summary>Scenario: An ID generator using <code>UnsafeSequence</code> passed every single-threaded unit test and ran cleanly in QA for months. Then it created duplicate database keys in production. Why did tests miss it?</summary>
             <div class="qa-answer">
-              <code>value++</code> is a race condition whose failure depends on unlucky runtime interleaving across threads (and multi-core cache/reordering effects) that rarely triggers under low-concurrency QA workloads.
+              <code>value++</code> is a race condition. It only fails when two threads hit those three steps at the same instant (or see stale CPU caches), which rarely happens under light single-user QA load.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why can adding more threads than CPU cores actually decrease application throughput?</summary>
+            <summary>Scenario: Why can adding more threads than CPU cores actually slow an app down?</summary>
             <div class="qa-answer">
-              Frequent context switches waste CPU cycles on scheduling, saving/restoring execution context, and losing CPU cache locality, while heavy lock contention adds memory-bus synchronization traffic.
+              Switching threads too often wastes CPU time on scheduling, saving and loading thread registers, and wiping warm CPU caches. Heavy fighting over locks also adds extra memory traffic across cores.
             </div>
           </details>
         </section>

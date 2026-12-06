@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Because <code>String</code> is immutable, concatenating two strings must copy the contents of both; repeating <code>+=</code> across <code>n</code> iterations in a loop copies the growing prefix every step and degrades to quadratic <strong>O(n&sup2;)</strong> time.</p>
+          <p><code>String</code> objects cannot change once created (they are immutable). Joining two strings must copy all characters from both. Doing <code>+=</code> inside a loop of <code>n</code> steps copies the growing text every single time, taking quadratic <strong>O(n&sup2;)</strong> time.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Concatenating immutable strings in a loop is like typing a 100-page book by retyping pages 1 through <code>k</code> onto a brand-new sheet of paper every single time you add page <code>k + 1</code>. Using <code>StringBuilder</code> is like writing into a single loose-leaf binder—and pre-sizing it (<code>new StringBuilder(numItems * LINE_WIDTH)</code>) means you do not even have to swap to a bigger binder halfway through.</p>
+          <p>Joining strings with <code>+=</code> in a loop is like typing a 100-page book by retyping pages 1 to <code>k</code> onto a fresh sheet every time you add page <code>k + 1</code>. Using <code>StringBuilder</code> is like adding pages into one loose-leaf binder. Giving it a starting size (<code>new StringBuilder(numItems * LINE_WIDTH)</code>) means you do not even need a bigger binder halfway through.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Use <code>+</code> only for combining a few strings in one expression (e.g., a single log line or small fixed <code>toString</code>).</li>
-            <li>For building a string across a loop, allocate a <code>StringBuilder</code> once before the loop and call <code>append(...)</code> inside.</li>
-            <li>When you can estimate the final length, preallocate the capacity (<code>new StringBuilder(numItems() * LINE_WIDTH)</code>) to avoid internal array resizing.</li>
-            <li>Alternatively, process items one at a time (e.g., streaming to a <code>Writer</code>) or use a <code>char[]</code> instead of materializing one giant string.</li>
+            <li>Use <code>+</code> only when joining a few strings in one line (such as one log message or a short <code>toString</code>).</li>
+            <li>When building a string inside a loop, create one <code>StringBuilder</code> before the loop and call <code>append(...)</code> inside.</li>
+            <li>If you know roughly how long the result will be, pass that size (<code>new StringBuilder(numItems() * LINE_WIDTH)</code>) so the buffer does not resize repeatedly.</li>
+            <li>Or skip building one giant string at all: process items one by one (for example, write directly to a <code>Writer</code>) or use a <code>char[]</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -74,7 +74,7 @@ public String statement() {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Linear O(n), pre-sized to eliminate array growth
+              <pre><code>// Linear O(n), pre-sized to avoid buffer resizing
 public String statement() {
     StringBuilder b = new StringBuilder(numItems() * LINE_WIDTH);
     for (int i = 0; i &lt; numItems(); i++)
@@ -87,33 +87,33 @@ public String statement() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> In the book's 100-item benchmark (80 chars/line), pre-sized <code>StringBuilder</code> ran 6.5&times; faster than <code>+=</code> (and default-sized ran 5.5&times; faster), with the gap widening quadratically as <code>n</code> grows.</li>
-            <li><strong>When NOT to use:</strong> Do not replace simple single-statement concatenations like <code>"User " + name + " logged in"</code> with verbose <code>StringBuilder</code> chains—compilers and modern JDKs optimize single-expression <code>+</code> cleanly.</li>
-            <li><strong>How it breaks:</strong> Placing <code>+=</code> inside a loop (or across recursive calls) causes the compiler to allocate a fresh <code>StringBuilder</code> on every iteration, copying the entire accumulated string repeatedly and stalling production on large inputs.</li>
+            <li><strong>Cost / Trade-off:</strong> In the book's 100-item test (80 characters per line), pre-sized <code>StringBuilder</code> ran 6.5&times; faster than <code>+=</code> (and default-sized ran 5.5&times; faster). The speed gap grows fast as <code>n</code> gets bigger.</li>
+            <li><strong>When NOT to use:</strong> Do not replace a simple one-line expression like <code>"User " + name + " logged in"</code> with <code>StringBuilder</code>. Java already optimizes single-line <code>+</code> cleanly.</li>
+            <li><strong>How it breaks:</strong> Putting <code>+=</code> inside a loop (or recursive calls) forces Java to create a new <code>StringBuilder</code> on every step. It copies the whole string again and again and can freeze production servers on large inputs.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why didn't Java 6+ compiler optimizations (`StringBuilder` desugaring / `invokedynamic`) fix <code>result += lineForItem(i)</code> inside a <code>for</code> loop?</p>
+          <p>Why didn't Java 6+ compiler optimizations (<code>StringBuilder</code> rewrites and <code>invokedynamic</code>) fix <code>result += lineForItem(i)</code> inside a <code>for</code> loop?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>Because each loop iteration executes a separate <code>+=</code> statement, creating a brand-new temporary builder (or concatenation call), copying all characters of <code>result</code> plus the new line into a new <code>String</code>, and discarding the previous one—still O(n&sup2;) work across iterations.</p>
+              <p>Each loop step runs a separate <code>+=</code> statement. That creates a brand-new temporary builder (or concatenation call), copies every character of <code>result</code> plus the new line into a new <code>String</code>, and throws away the old one—still O(n&sup2;) work.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Why is pre-sizing <code>new StringBuilder(numItems * LINE_WIDTH)</code> even faster than <code>new StringBuilder()</code>?</summary>
+            <summary>Scenario: Why is pre-sizing <code>new StringBuilder(numItems * LINE_WIDTH)</code> even faster than <code>new StringBuilder()</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> A default <code>StringBuilder</code> starts with a 16-character buffer and must repeatedly allocate and copy into larger backing arrays as it grows; pre-sizing avoids intermediate reallocations and array copies (though even default-sized <code>StringBuilder</code> is vastly faster than <code>+=</code>).
+              <strong>Answer:</strong> A default <code>StringBuilder</code> starts with room for only 16 characters and must allocate and copy into bigger arrays as it grows. Pre-sizing skips those extra copies (though even a default <code>StringBuilder</code> is far faster than <code>+=</code>).
             </div>
           </details>
           <details class="qa">
-            <summary>You are formatting 500,000 log lines to send over an HTTP response. Beyond switching from <code>+=</code> to <code>StringBuilder</code>, what third option from Item 63 saves even more memory?</summary>
+            <summary>Scenario: You are formatting 500,000 log lines for an HTTP response. Besides switching from <code>+=</code> to <code>StringBuilder</code>, what third option from Item 63 saves even more memory?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Process and stream the lines one at a time directly to the output writer instead of concatenating all 500,000 lines into one huge in-memory string.
+              <strong>Answer:</strong> Format and write each line straight to the output stream one at a time instead of joining all 500,000 lines into one huge string in memory.
             </div>
           </details>
         </section>

@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Holding a lock while invoking an "alien" method (an overridable method or caller-supplied callback) surrenders control to unknown code, causing <code>ConcurrentModificationException</code>, cross-thread deadlocks, or silent data corruption via Java's reentrant locks. Meanwhile, oversynchronizing entire classes creates multicore lock contention and blocks JIT optimizations.</p>
+          <p>Holding a lock while calling an "alien" method (a method a subclass can override, or a callback passed by a caller) hands control to unknown code. That unknown code can cause <code>ConcurrentModificationException</code>, cross-thread deadlocks, or silent data corruption because Java locks allow the same thread to re-enter. Also, locking too much slows down multi-core apps and blocks compiler speedups.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Calling an alien callback inside a <code>synchronized</code> block is like locking the only key to the vault, opening the ledger halfway, and then telephoning an outside contractor who refuses to hang up until an assistant walks into the vault with the key you're holding. Nobody moves—deadlock! Instead, quickly snapshot the list of people to notify, put the key back on the hook, and make all phone calls from the hallway (an <em>open call</em>).</p>
+          <p>Calling outside code inside a <code>synchronized</code> block is like locking yourself inside the bank vault with the only key, leaving the cash books half-finished, and calling an outside helper who waits for an assistant to walk into the vault with the key you hold. Nobody can move—deadlock! Instead, copy the short list of names to call, put the key back on the hook, and make all phone calls from the hallway (an <em>open call</em>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Keep synchronized regions tiny: acquire the lock, read or update shared state, and release the lock immediately.</li>
-            <li>Never invoke overridable methods or client-supplied function objects/callbacks inside a synchronized block; take a defensive snapshot under the lock and invoke them outside (an <strong>open call</strong>).</li>
-            <li>For rarely modified, frequently traversed observer lists, replace explicit locking + copying with <code>CopyOnWriteArrayList</code>.</li>
-            <li>Do not synchronize a mutable class internally unless internal locking yields significantly higher concurrency than external locking (always synchronize mutable <code>static</code> fields internally, though).</li>
+            <li>Keep synchronized blocks as short as possible. Grab the lock, read or update shared data, and release the lock right away.</li>
+            <li>Never call overridable methods or caller callbacks inside a synchronized block. Copy the data you need under the lock, then run those calls outside (an <strong>open call</strong>).</li>
+            <li>For listener lists that rarely change but are read often, use <code>CopyOnWriteArrayList</code> instead of manual locking and copying.</li>
+            <li>Do not lock inside a mutable class unless internal locking gives much better speed across threads than letting callers lock outside. Still, always synchronize changing <code>static</code> fields internally.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Alien observer.added() runs while holding observers lock!
+              <pre><code>// Outside observer.added() runs while holding the observers lock!
 private void notifyElementAdded(E element) {
     synchronized (observers) {
         for (SetObserver&lt;E&gt; observer : observers)
@@ -71,7 +71,7 @@ private void notifyElementAdded(E element) {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Open call via CopyOnWriteArrayList (or snapshot outside lock)
+              <pre><code>// Open call using CopyOnWriteArrayList (or a snapshot outside lock)
 private final List&lt;SetObserver&lt;E&gt;&gt; observers =
     new CopyOnWriteArrayList&lt;&gt;();
 
@@ -85,14 +85,14 @@ private void notifyElementAdded(E element) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Snapshotting or using <code>CopyOnWriteArrayList</code> allocates a fresh array on every write, which is terrible for write-heavy lists but ideal for observer registries.</li>
-            <li><strong>When NOT to use:</strong> Do not use <code>CopyOnWriteArrayList</code> when mutations are frequent; use an explicit snapshot inside a brief synchronized block or a different concurrent collection instead.</li>
-            <li><strong>How it breaks:</strong> Because Java locks are <em>reentrant</em>, if an alien callback re-enters your object on the same thread while invariants are temporarily broken, it acquires the lock without deadlocking and corrupts the data (turning a liveness failure into a safety failure).</li>
+            <li><strong>Cost / Trade-off:</strong> Copying a list or using <code>CopyOnWriteArrayList</code> creates a new array on every write. That is slow if writes happen often, but great for listener lists.</li>
+            <li><strong>When NOT to use:</strong> Do not use <code>CopyOnWriteArrayList</code> when a list changes often. Use a quick copy inside a short synchronized block or another concurrent collection instead.</li>
+            <li><strong>How it breaks:</strong> Java locks are <em>reentrant</em> (the same thread can enter its own lock again). If a callback calls back into your object on the same thread while data is half-updated, it enters without waiting and breaks your object's data.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Fix <code>notifyElementAdded(E element)</code> using a plain <code>ArrayList&lt;SetObserver&lt;E&gt;&gt; observers</code> and the snapshot open-call idiom (without <code>CopyOnWriteArrayList</code>) so an observer can safely call <code>removeObserver(this)</code> either directly or from an executor thread.</p>
+          <p>Without looking at your notes, fix <code>notifyElementAdded(E element)</code> using a plain <code>ArrayList&lt;SetObserver&lt;E&gt;&gt; observers</code> and a snapshot open call (no <code>CopyOnWriteArrayList</code>). An observer must be able to call <code>removeObserver(this)</code> directly or from another thread.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -105,22 +105,22 @@ private void notifyElementAdded(E element) {
         observer.added(this, element);
     }
 }</code></pre>
-              <strong>Check:</strong> The lock is released before iterating <code>snapshot</code>, preventing both <code>ConcurrentModificationException</code> and cross-thread deadlock.
+              <strong>Check:</strong> Releases the lock before looping over <code>snapshot</code>, stopping both <code>ConcurrentModificationException</code> and cross-thread deadlocks.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An <code>ObservableSet</code> observer checks <code>if (e == 23) s.removeObserver(this);</code> inside a synchronized <code>notifyElementAdded</code> loop. Why doesn't synchronization protect it, and what exception is thrown?</summary>
+            <summary>Scenario: An <code>ObservableSet</code> observer runs <code>if (e == 23) s.removeObserver(this);</code> inside a synchronized <code>notifyElementAdded</code> loop. Why does the lock not protect it, and what error happens?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Java monitors are reentrant, so the same thread re-acquires the lock on <code>observers</code> inside <code>removeObserver</code> and mutates the <code>ArrayList</code> mid-iteration—throwing <code>ConcurrentModificationException</code>.
+              <strong>Answer:</strong> Java locks are reentrant, so the same thread re-enters the lock inside <code>removeObserver</code> and edits the <code>ArrayList</code> while looping over it. That throws <code>ConcurrentModificationException</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why did Java replace <code>StringBuffer</code> and <code>Random</code> with <code>StringBuilder</code> and <code>ThreadLocalRandom</code>, yet still require internal synchronization on mutable <code>static</code> fields?</summary>
+            <summary>Scenario: Why did Java replace <code>StringBuffer</code> and <code>Random</code> with <code>StringBuilder</code> and <code>ThreadLocalRandom</code>, yet still require internal locks on changing <code>static</code> fields?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Instance classes like builders are almost always confined to one thread, so internal locking wastes contention and blocks optimization; by contrast, a mutable <code>static</code> field acts like a global variable where unrelated callers cannot coordinate external locking.
+              <strong>Answer:</strong> Objects like string builders are almost always used by one thread, so built-in locking wastes time. A changing <code>static</code> field is shared globally, so unrelated callers cannot coordinate an outside lock.
             </div>
           </details>
         </section>

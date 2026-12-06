@@ -47,30 +47,30 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Telescoping constructors with many parameters of the same type are unreadable and invite silent argument-swapping bugs, while the JavaBeans setter pattern splits construction across multiple calls—leaving objects in inconsistent half-built states and forcing mutability. A Builder combines constructor-time invariant checking with readable named optional parameters and an immutable result.</p>
+          <p>Constructors with many parameters of the same type are hard to read, and it is easy to swap two numbers by mistake. On the other hand, using empty constructors with <code>setX()</code> methods splits object creation into many steps—leaving the object half-finished and easy to change later (mutable). A Builder gives you named optional settings, checks all rules together, and creates one safe object that cannot change (immutable).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Ordering a custom pizza via a telescoping constructor is like shouting six numbers in order across a noisy counter ("240, 8, 100, 0, 35, 27!")—swap two numbers and you get extra sodium instead of fat with no warning. Using JavaBeans setters is like receiving an empty crust on your table and adding toppings yourself while people are already trying to eat slices. A Builder is a printed paper order slip: you check off only the optional toppings you want by name, hand the slip to the kitchen (<code>build()</code>), and the kitchen validates the whole order before handing back one finished, immutable pizza.</p>
+          <p>Calling a long constructor is like shouting six numbers in order across a noisy counter ("240, 8, 100, 0, 35, 27!")—mix up two numbers and you get extra salt instead of sugar with no error. Using <code>setX()</code> methods is like getting a bare pizza crust and adding toppings while people are already eating slices. A Builder is a paper order slip: you check only the toppings you want by name, hand the slip to the kitchen (<code>build()</code>), and the kitchen checks everything before giving you one finished pizza.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Make the target class constructor <code>private</code> taking a <code>Builder</code>, and keep all target fields <code>private final</code>.</li>
-            <li>Define a <code>public static class Builder</code> whose constructor accepts only the <em>required</em> parameters, and initialize optional fields to defaults.</li>
-            <li>Provide fluent setter-like methods on <code>Builder</code> that set each optional parameter and return <code>this</code> (or <code>self()</code> via the simulated self-type idiom <code>Builder&lt;T extends Builder&lt;T&gt;&gt;</code> for class hierarchies with covariant <code>build()</code> return types).</li>
-            <li>In <code>build()</code>, invoke the private constructor, copy fields from the builder first, and validate multi-parameter invariants on the object's fields (throwing <code>IllegalStateException</code> or <code>IllegalArgumentException</code>).</li>
+            <li>Make the main class constructor <code>private</code> (taking a <code>Builder</code>), and make all its fields <code>private final</code> so the finished object cannot change.</li>
+            <li>Add a <code>public static class Builder</code> whose constructor takes only the <em>required</em> fields. Give optional fields default values like <code>0</code>.</li>
+            <li>Add fluent methods on <code>Builder</code> that set one optional field and return <code>this</code> (or <code>self()</code> with <code>Builder&lt;T extends Builder&lt;T&gt;&gt;</code> when you have parent/child builders).</li>
+            <li>Inside <code>build()</code>, call the private constructor, copy all fields from the builder into the new object first, and then check the object's rules (throwing <code>IllegalStateException</code> or <code>IllegalArgumentException</code> if invalid).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Telescoping or mutable JavaBean:
+              <pre><code>// Long constructor or half-built mutable JavaBean:
 NutritionFacts f = new NutritionFacts(240, 8, 100, 0, 35, 27);
 
-// Or JavaBean (half-constructed, non-final fields):
+// Or JavaBean (easy to miss required fields, not immutable):
 NutritionFacts bean = new NutritionFacts();
 bean.setServingSize(240);
-bean.setServings(8); // easy to forget required fields!</code></pre>
+bean.setServings(8);</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
@@ -97,33 +97,33 @@ bean.setServings(8); // easy to forget required fields!</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Constructing an object requires first allocating its intermediate <code>Builder</code> object and writing more boilerplate code than a simple constructor.</li>
-            <li><strong>When NOT to use:</strong> Classes with fewer than four parameters (unless you expect more optional parameters later) or ultra-hot allocation loops where creating the builder instance measurably hurts performance.</li>
-            <li><strong>How it breaks:</strong> Validating invariants on the <em>builder's</em> fields before copying into the target object creates a TOCTOU race if another thread mutates the builder concurrently—always copy first, then validate the target object's own fields.</li>
+            <li><strong>Cost / Trade-off:</strong> To build one object, you must first create a <code>Builder</code> helper object, and you have to write extra code compared to a short constructor.</li>
+            <li><strong>When NOT to use:</strong> Classes with fewer than four parameters (unless you know more optional fields will be added later), or fast inner loops where creating an extra builder object slows things down.</li>
+            <li><strong>How it breaks:</strong> Checking rules on the <em>builder's</em> fields before copying them into the new object creates a timing race bug if another thread edits the builder mid-check. Always copy fields into the new object first, then check them.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the abstract root builder signature and <code>self()</code> trick for an abstract <code>Pizza</code> hierarchy so <code>new NyPizza.Builder(SMALL).addTopping(ONION).build()</code> compiles with return type <code>NyPizza</code> and zero casts.</p>
+          <p>Write the abstract parent builder and <code>self()</code> trick for a <code>Pizza</code> class hierarchy so <code>new NyPizza.Builder(SMALL).addTopping(ONION).build()</code> compiles with return type <code>NyPizza</code> without casting.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Declare <code>abstract static class Builder&lt;T extends Builder&lt;T&gt;&gt;</code> with <code>public T addTopping(Topping t) { toppings.add(Objects.requireNonNull(t)); return self(); }</code>, <code>abstract Pizza build();</code>, and <code>protected abstract T self();</code>. In <code>NyPizza.Builder extends Pizza.Builder&lt;Builder&gt;</code>, override <code>@Override public NyPizza build()</code> (covariant return type) and <code>@Override protected Builder self() { return this; }</code>.
+              Write <code>abstract static class Builder&lt;T extends Builder&lt;T&gt;&gt;</code> with <code>public T addTopping(Topping t) { toppings.add(Objects.requireNonNull(t)); return self(); }</code>, <code>abstract Pizza build();</code>, and <code>protected abstract T self();</code>. In <code>NyPizza.Builder extends Pizza.Builder&lt;Builder&gt;</code>, override <code>@Override public NyPizza build()</code> and <code>@Override protected Builder self() { return this; }</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer starts with 3 constructors for a config class, then adds 5 optional parameters over a year and finally introduces a Builder—while keeping the old constructors for backward compatibility. Why did Bloch warn to start with a Builder early if growth is likely?</summary>
+            <summary>Scenario: A developer starts with 3 constructors, adds 5 optional parameters over a year, and finally adds a Builder—while keeping the old constructors around. Why does Bloch advise starting with a Builder early if growth is likely?</summary>
             <div class="qa-answer">
-              If you add a Builder later while retaining legacy constructors/static factories, those obsolete constructors stick out like a sore thumb in the public API and perpetuate error-prone positional calls. Also, builders naturally support multiple varargs parameters (one per setter method) and repeated aggregation calls like <code>addTopping()</code>.
+              If you add a Builder later and keep old constructors or static factories, those old constructors look messy and people keep calling them by mistake. Builders also make it easy to support multiple variable-argument (<code>...</code>) parameters (one per setter method) and repeated calls like <code>addTopping()</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In <code>Pizza(Builder&lt;?&gt; builder)</code>, you write <code>this.toppings = builder.toppings;</code> instead of cloning, and validate <code>!toppings.isEmpty()</code> inside <code>Builder.build()</code> before calling <code>new Pizza(this)</code>. What two bugs can occur?</summary>
+            <summary>Scenario: Inside <code>Pizza(Builder&lt;?&gt; builder)</code>, you write <code>this.toppings = builder.toppings;</code> instead of making a copy, and check <code>!toppings.isEmpty()</code> inside <code>Builder.build()</code> before calling <code>new Pizza(this)</code>. What two bugs can happen?</summary>
             <div class="qa-answer">
-              First, the caller can keep calling <code>builder.addTopping(...)</code> after <code>build()</code> and mutate the supposedly immutable <code>Pizza</code>'s internal set. Second, another thread could clear <code>builder.toppings</code> between the check in <code>build()</code> and the assignment in the constructor. Always defensively copy (<code>builder.toppings.clone()</code>) into the target object and validate invariants on the target object's copied fields.
+              First, the caller can still call <code>builder.addTopping(...)</code> after <code>build()</code> and change the pizza's set, breaking immutability. Second, another thread could empty <code>builder.toppings</code> right between the check in <code>build()</code> and the copy in the constructor. Always copy (<code>builder.toppings.clone()</code>) into the target object first, then check the target object's own fields.
             </div>
           </details>
         </section>

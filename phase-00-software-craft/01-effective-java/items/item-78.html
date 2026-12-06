@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Even when reading or writing a variable (other than <code>long</code> or <code>double</code>) is atomic under the Java Memory Model, there is no guarantee that one thread's write ever becomes visible to another thread without synchronization. Without synchronization on both reads and writes, the JIT compiler can hoist a flag check out of a loop (causing infinite hangs/liveness failures) or interleave read-modify-write steps like <code>++</code> (causing silent data corruption/safety failures).</p>
+          <p>Even when reading or writing a variable (except <code>long</code> or <code>double</code>) happens in one single step (atomic), Java does not promise that another thread will ever see the new value without synchronization. Without synchronization on both reads and writes, the JIT compiler can lift a check out of a loop (causing an infinite hang) or mix up read-change-write steps like <code>++</code> (causing lost updates).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of every CPU core as working on its own private scratchpad at a desk, only syncing with the shared whiteboard in the hallway when told to. If Thread A writes "STOP" on its private scratchpad without walking out to the whiteboard, Thread B reads its own scratchpad forever and never stops. Synchronization has two jobs: putting up a "One person at the whiteboard" sign (mutual exclusion) and forcing everyone to sync their scratchpad with the whiteboard (visibility). <code>volatile</code> forces the whiteboard sync without locking the door—great for a simple flag, fatal for <code>count++</code>.</p>
+          <p>Think of each CPU core as using its own desk notepad, only copying changes to the shared hall whiteboard when told. If Thread A writes "STOP" on its notepad without walking to the whiteboard, Thread B reads its own notepad forever and never stops. Synchronization does two jobs: putting a "One person at a time" lock on the door (mutual exclusion), and forcing everyone to sync their notepad with the whiteboard (visibility). <code>volatile</code> syncs the whiteboard without locking the door—great for a simple flag, broken for <code>count++</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Best option: do not share mutable data—confine mutable state to one thread, share immutable objects, or safely publish effectively immutable objects.</li>
-            <li>When multiple threads read and write shared mutable data, synchronize <strong>both</strong> read and write operations on the same monitor lock (synchronizing only writes does not work).</li>
-            <li>If only visibility is needed (e.g., a single <code>boolean stopRequested</code> flag with no compound read-modify-write), <code>volatile</code> suffices.</li>
-            <li>For compound updates like serial number generation, use <code>synchronized</code> (removing <code>volatile</code>) or lock-free classes in <code>java.util.concurrent.atomic</code> such as <code>AtomicLong</code>.</li>
+            <li>Best option: do not share changing data at all. Keep it inside one thread, share unchangeable (immutable) objects, or safely hand off objects that never change again.</li>
+            <li>When multiple threads read and write shared data, synchronize <strong>both</strong> reads and writes using the same lock. Synchronizing only writes does not work.</li>
+            <li>If you only need visibility (like one <code>boolean stopRequested</code> flag with no read-change-write step), <code>volatile</code> is enough.</li>
+            <li>For steps like creating serial numbers, use <code>synchronized</code> (without <code>volatile</code>) or lock-free classes in <code>java.util.concurrent.atomic</code> such as <code>AtomicLong</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// volatile gives visibility ONLY, NOT atomicity for ++
+              <pre><code>// volatile gives visibility ONLY, NOT single-step safety for ++
 private static volatile int nextSerialNumber = 0;
 
 public static int generateSerialNumber() {
@@ -70,7 +70,7 @@ public static int generateSerialNumber() {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Lock-free atomicity + visibility via AtomicLong
+              <pre><code>// Safe single-step increment + visibility via AtomicLong
 private static final AtomicLong nextSerialNum = new AtomicLong();
 
 public static long generateSerialNumber() {
@@ -82,14 +82,14 @@ public static long generateSerialNumber() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Monitor locking adds contention under heavy concurrency, while <code>volatile</code> avoids locking overhead but cannot protect multi-step invariants or compound operations.</li>
-            <li><strong>When NOT to use:</strong> Never use <code>Thread.stop()</code> (inherently unsafe/corrupts data), and never use <code>volatile</code> when the update depends on the variable's previous value (e.g., <code>x++</code> or check-then-act).</li>
-            <li><strong>How it breaks:</strong> Synchronizing only the setter (<code>requestStop()</code>) while leaving the getter (<code>stopRequested()</code>) unsynchronized still allows the VM to hoist <code>while (!stopRequested)</code> into an infinite loop.</li>
+            <li><strong>Cost / Trade-off:</strong> Locks can slow threads down when many threads wait for the same lock. <code>volatile</code> avoids locking, but cannot protect multi-step updates or rules across multiple fields.</li>
+            <li><strong>When NOT to use:</strong> Never call <code>Thread.stop()</code> (it is unsafe and corrupts objects). Also never use <code>volatile</code> when the new value depends on the old value (like <code>x++</code> or check-then-act).</li>
+            <li><strong>How it breaks:</strong> Synchronizing only the writer (<code>requestStop()</code>) while leaving the reader (<code>stopRequested()</code>) unsynchronized still lets the JVM lift <code>while (!stopRequested)</code> into an endless loop.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Fix this broken background worker loop using cooperative termination with <code>synchronized</code> accessors (without <code>volatile</code>), ensuring both reads and writes participate in synchronization.</p>
+          <p>Without looking at your notes, fix this broken background worker loop using <code>synchronized</code> helper methods (no <code>volatile</code>) so both reads and writes use the same lock.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -115,22 +115,22 @@ public static long generateSerialNumber() {
         requestStop();
     }
 }</code></pre>
-              <strong>Check:</strong> Both <code>requestStop()</code> and <code>stopRequested()</code> are <code>synchronized</code> on the same class monitor, guaranteeing visibility and preventing JIT hoisting.
+              <strong>Check:</strong> Both <code>requestStop()</code> and <code>stopRequested()</code> lock on the same class monitor, so the background thread sees the update and the JIT compiler cannot hoist the loop check.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why does the HotSpot Server VM turn <code>while (!stopRequested) i++;</code> into an infinite loop when <code>stopRequested</code> is a plain <code>boolean</code>?</summary>
+            <summary>Scenario: Why can the HotSpot Server VM turn <code>while (!stopRequested) i++;</code> into an infinite loop when <code>stopRequested</code> is a plain <code>boolean</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Without synchronization or <code>volatile</code>, the VM is allowed to hoist the loop-invariant read out of the loop into <code>if (!stopRequested) while (true) i++;</code>, causing a liveness failure.
+              <strong>Answer:</strong> Without synchronization or <code>volatile</code>, the VM is allowed to move the check outside the loop into <code>if (!stopRequested) while (true) i++;</code>, so the thread never stops.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Thread A populates a mutable <code>ConfigMap</code>, then stores its reference into a <code>final</code> or <code>volatile</code> field read by Thread B, and never mutates it again. Why doesn't Thread B need locking on every read?</summary>
+            <summary>Scenario: Thread A fills a <code>ConfigMap</code>, saves its reference into a <code>final</code> or <code>volatile</code> field read by Thread B, and never edits it again. Why does Thread B not need locks on every read?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> This is <em>safe publication</em> of an <em>effectively immutable</em> object: synchronizing only the act of transferring the reference (via <code>final</code>, <code>volatile</code>, static initializer, lock, or concurrent collection) establishes visibility so other threads can safely read it without further locking, provided it is never modified again.
+              <strong>Answer:</strong> This is <em>safe publication</em> of an <em>effectively immutable</em> object. Synchronizing just the handoff (via <code>final</code>, <code>volatile</code>, static setup, a lock, or a concurrent collection) makes the data visible to all threads as long as nobody changes it later.
             </div>
           </details>
         </section>

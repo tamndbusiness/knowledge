@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Acquiring an object's intrinsic lock does <em>not</em> magically prevent other threads from accessing that object's fields—it only prevents other threads from acquiring that <em>same lock</em>. To guarantee atomicity and visibility, a locking protocol must be enforced consistently: every access (reads as well as writes) to a shared mutable variable must hold the same lock, and every variable in a multi-variable invariant must share that same lock.</p>
+          <p>Holding an object's lock does <em>not</em> put a wall around its fields. It only stops other threads from grabbing that <em>same lock</em>. To protect both atomicity and visibility, every thread must follow the same locking rule: every read and every write of a shared mutable field must hold the same lock, and every field in a multi-field rule must share that same lock.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A lock is not a force field around a vault; it is a talking stick in a meeting room. Having a rule that "whoever updates the budget spreadsheet must hold the talking stick" fails completely if someone else walks in and reads—or edits—the spreadsheet without picking up the talking stick first. And if two numbers on the spreadsheet must always add up to 100%, updating both requires holding the <em>same</em> talking stick from start to finish.</p>
+          <p>A lock is not a force field around a vault; it is a talking stick in a meeting room. Having a rule that "anyone editing the budget sheet must hold the talking stick" breaks down if someone reads—or edits—the sheet without picking up the stick first. And if two numbers on the sheet must always add up to 100%, you must hold that <em>same</em> talking stick while updating both numbers from start to finish.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Guard every access (reads + writes):</strong> Synchronizing only writers is broken; readers must acquire the exact same lock to avoid stale reads and torn compound states.</li>
-            <li><strong>One lock per shared mutable variable:</strong> Every shared mutable variable should be guarded by exactly one clearly documented lock (e.g., <code>@GuardedBy("this")</code>).</li>
-            <li><strong>Same lock for multi-variable invariants:</strong> For every invariant involving multiple variables, <em>all</em> participating variables must be guarded by the <em>same</em> lock and updated/read within a single synchronized block.</li>
-            <li><strong>Synchronizing every method is neither always necessary nor always enough:</strong> Even when every method on <code>Vector</code> is <code>synchronized</code>, <code>if (!vector.contains(x)) vector.add(x);</code> is still a non-atomic compound action unless the caller holds <code>vector</code>'s lock across both calls.</li>
+            <li><strong>Lock both reads and writes:</strong> Locking only when writing is broken. Readers must grab the exact same lock, or they can see old values or half-updated states.</li>
+            <li><strong>One clear lock per variable:</strong> Every shared variable that can change should have one specific lock guarding it. Document that lock clearly (for example, with <code>@GuardedBy("this")</code>).</li>
+            <li><strong>Same lock for linked variables:</strong> Whenever a rule (invariant) ties several variables together, <em>all</em> of those variables must share the <em>same</em> lock and be read or updated in one synchronized block.</li>
+            <li><strong>Synchronizing each method is not always enough:</strong> Even though every method on <code>Vector</code> is <code>synchronized</code>, <code>if (!vector.contains(x)) vector.add(x);</code> still has a race bug unless the caller holds <code>vector</code>'s lock across both steps.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ public void addIfAbsent(Vector&lt;E&gt; vector, E element) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Consistent locking makes invariants easy to verify, but neither the Java compiler nor runtime enforces which lock guards which variable—protocol discipline is up to the programmer (assisted by tools like FindBugs and <code>@GuardedBy</code>).</li>
-            <li><strong>When NOT to use:</strong> Do not lock only on writes, and do not blindly slap <code>synchronized</code> onto every method expecting compound operations across methods to magically become atomic.</li>
-            <li><strong>How it breaks:</strong> Adding a new method or <code>TimerTask</code> snapshot that reads a guarded field without acquiring its lock silently subverts the locking protocol, even if every other method is synchronized.</li>
+            <li><strong>Cost / Trade-off:</strong> Consistent locking makes rules easy to check. Still, neither the Java compiler nor the JVM checks which lock protects which field—developers must enforce the rule (using <code>@GuardedBy</code> and tools like FindBugs).</li>
+            <li><strong>When NOT to use:</strong> Never lock only on writes. Also never assume that putting <code>synchronized</code> on every method makes multi-step calls across two methods atomic.</li>
+            <li><strong>How it breaks:</strong> Adding a new method or <code>TimerTask</code> that reads a guarded field without taking its lock quietly breaks the rule—even if every other method is synchronized.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, state the two core JCIP locking rules from Section 2.4 (one for single variables, one for multi-variable invariants) and explain what acquiring an object's lock actually prevents.</p>
+          <p>Close your notes and write the two JCIP locking rules from Section 2.4 (one for single fields, one for multi-field rules). Then explain what holding a lock actually stops other threads from doing.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Rule 1: Every shared, mutable variable should be guarded by exactly one lock (make it clear to maintainers which lock). Rule 2: For every invariant involving more than one variable, all variables involved in that invariant must be guarded by the <strong>same</strong> lock. Acquiring a lock only prevents other threads from acquiring that <em>same lock</em>—it does not block unsynchronized access to the object's fields.
+              Rule 1: Guard every shared, mutable variable with one clear lock so maintainers know which lock protects it. Rule 2: For every rule involving multiple variables, guard all of them with the <strong>same</strong> lock. Holding a lock only stops other threads from acquiring that <em>same lock</em>—it does not block unsynchronized code from touching the fields directly.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You add a <code>TimerTask</code> that periodically serializes a previously single-threaded in-memory model every 10 minutes. You put <code>synchronized</code> inside the <code>TimerTask</code>. What is still broken?</summary>
+            <summary>Scenario: You add a <code>TimerTask</code> that saves an in-memory data model to disk every 10 minutes. You put <code>synchronized</code> around the <code>TimerTask</code> code. What is still broken?</summary>
             <div class="qa-answer">
-              All existing code paths in the main program that read or mutate that model must <em>also</em> synchronize on the same lock. Synchronizing only the <code>TimerTask</code> does not stop concurrent unsynchronized mutations or reads by the main thread.
+              Every existing place in the main app that reads or updates that model must <em>also</em> use that same lock. Locking only inside the <code>TimerTask</code> does not stop the main thread from changing or reading the model without the lock.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A class has <code>getMin()</code>, <code>getMax()</code>, and <code>setBounds(min, max)</code>, all <code>synchronized</code> on <code>this</code>. Why might a caller reading <code>getMin()</code> then <code>getMax()</code> still observe <code>min &gt; max</code>?</summary>
+            <summary>Scenario: A class has <code>getMin()</code>, <code>getMax()</code>, and <code>setBounds(min, max)</code>, all <code>synchronized</code> on <code>this</code>. Why can a caller running <code>getMin()</code> and then <code>getMax()</code> still see <code>min &gt; max</code>?</summary>
             <div class="qa-answer">
-              Because calling two separate synchronized methods releases the lock between calls. Another thread can call <code>setBounds</code> in between, causing the caller to combine an old <code>min</code> with a new <code>max</code>. Reading both in one synchronized method preserves the multi-variable invariant.
+              Because calling two separate synchronized methods drops the lock between calls. Another thread can call <code>setBounds</code> right in between, so the caller gets an old <code>min</code> paired with a new <code>max</code>. Reading both inside one synchronized method keeps the pair consistent.
             </div>
           </details>
         </section>

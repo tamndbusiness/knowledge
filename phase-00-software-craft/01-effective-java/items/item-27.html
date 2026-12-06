@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Every unchecked warning signals a place where the compiler cannot verify type safety, meaning a hidden runtime <code>ClassCastException</code> is lurking. Ignoring harmless warnings trains developers to tune out compiler output, masking new warnings that indicate real bugs.</p>
+          <p>Every unchecked warning means the compiler cannot verify that a cast or type use is safe. A hidden <code>ClassCastException</code> could happen later when the app runs. If you ignore harmless warnings, you get used to ignoring compiler messages and miss real bugs.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Treat compiler warnings like check-engine lights on a dashboard. If you ignore a loose gas-cap warning for months, you won't notice the day the oil-pressure light turns on right next to it. Fix every warning you can; for the rare cast you can mathematically prove is safe, put a tiny piece of tape over just that specific gauge (<code>@SuppressWarnings("unchecked")</code> on a local variable) and write a sticky note explaining why the engine won't blow up.</p>
+          <p>Treat compiler warnings like warning lights on a car dashboard. If you ignore a loose gas-cap light for months, you will miss the oil-pressure light when it turns on next to it. Fix every warning you can. When you can prove a cast is safe, cover only that tiny spot with <code>@SuppressWarnings("unchecked")</code> on a local variable, and add a short comment explaining why it is safe.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Eliminate trivial warnings immediately (e.g., use the diamond operator <code>new HashSet&lt;&gt;()</code> instead of raw <code>new HashSet()</code>).</li>
-            <li>When an unchecked cast is unavoidable (such as array-backed collections), prove to yourself that runtime type invariants cannot be violated.</li>
-            <li>Because <code>@SuppressWarnings</code> cannot go on a <code>return</code> statement, declare a local variable for the cast and annotate only that variable declaration—never an entire class or long method.</li>
-            <li>Write a concise comment directly above the annotation explaining the exact proof of type safety.</li>
+            <li>Fix simple warnings right away. For example, use the diamond operator <code>new HashSet&lt;&gt;()</code> instead of raw <code>new HashSet()</code>.</li>
+            <li>When you cannot avoid an unchecked cast (like inside an array-backed list), make sure the type rules can never be broken at runtime.</li>
+            <li>You cannot put <code>@SuppressWarnings</code> on a <code>return</code> statement. Instead, save the cast in a local variable and annotate only that variable—never a whole class or long method.</li>
+            <li>Write a short comment right above the annotation explaining why the cast is safe.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -91,19 +91,19 @@ public &lt;T&gt; T[] toArray(T[] a) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Extracting a single-use local variable adds 2–3 lines of boilerplate in methods like <code>toArray</code>, in exchange for isolating the suppression.</li>
-            <li><strong>When NOT to use:</strong> Never apply <code>@SuppressWarnings("unchecked")</code> if you cannot write a clear, airtight comment proving why the cast cannot fail—if the proof feels shaky, the cast probably isn't safe.</li>
-            <li><strong>How it breaks:</strong> Putting <code>@SuppressWarnings("unchecked")</code> at the class or large-method level silently hides future unrelated unchecked casts added during maintenance, letting <code>ClassCastException</code> slip into production.</li>
+            <li><strong>Cost / Trade-off:</strong> Adding a one-time local variable adds two or three extra lines in methods like <code>toArray</code>, but it keeps the warning suppression as small as possible.</li>
+            <li><strong>When NOT to use:</strong> Never add <code>@SuppressWarnings("unchecked")</code> unless you can write a clear comment proving why the cast cannot fail. If the proof feels weak, the cast is probably unsafe.</li>
+            <li><strong>How it breaks:</strong> Putting <code>@SuppressWarnings("unchecked")</code> on a whole class or big method hides new unrelated warnings added later. That lets a real <code>ClassCastException</code> slip into production.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In <code>ArrayList.toArray(T[] a)</code>, why won't <code>@SuppressWarnings("unchecked") return (T[]) Arrays.copyOf(...);</code> compile, and how do you fix both the warning and the scope without suppressing the rest of the method?</p>
+          <p>In <code>ArrayList.toArray(T[] a)</code>, why does <code>@SuppressWarnings("unchecked") return (T[]) Arrays.copyOf(...);</code> fail to compile? How do you fix the warning without hiding warnings in the rest of the method?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>Java forbids placing <code>@SuppressWarnings</code> on statements like <code>return</code> because it is only legal on declarations. Fix it by assigning the cast to a local variable inside the <code>if</code> block:</p>
+              <p>Java only allows <code>@SuppressWarnings</code> on declarations, not on statements like <code>return</code>. Fix it by storing the cast in a local variable inside the <code>if</code> block:</p>
               <pre><code>// Safe: a.getClass() ensures the new array has runtime type T[]
 @SuppressWarnings("unchecked") T[] result =
   (T[]) Arrays.copyOf(elements, size, a.getClass());
@@ -115,15 +115,15 @@ return result;</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: A legacy class has <code>@SuppressWarnings("unchecked")</code> at the top of the class declaration. A junior developer adds a new method with a buggy raw-type cast. What happens?</summary>
+            <summary>Scenario 1: An old class has <code>@SuppressWarnings("unchecked")</code> at the top of the class. A new developer adds a method with a broken raw-type cast. What happens?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The compiler emits zero warnings because class-level suppression silences every unchecked warning inside the entire class, letting the buggy cast compile cleanly and fail at runtime.
+              <strong>Answer:</strong> The compiler shows zero warnings because class-level suppression hides every unchecked warning in the whole class. The broken cast compiles and crashes at runtime.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why did Joshua Bloch insist on writing a comment every time you add <code>@SuppressWarnings("unchecked")</code>?</summary>
+            <summary>Scenario 2: Why does Joshua Bloch tell you to write a comment every time you add <code>@SuppressWarnings("unchecked")</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Two reasons: (1) if you struggle to articulate why the operation is safe, you often discover it actually isn't; (2) it stops future maintainers from accidentally breaking the invariant you relied on.
+              <strong>Answer:</strong> First, trying to explain why the cast is safe often shows you when it is actually unsafe. Second, the comment warns future developers not to break the rule you relied on.
             </div>
           </details>
         </section>

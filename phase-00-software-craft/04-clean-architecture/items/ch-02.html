@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Every software system provides two distinct values to stakeholders: <strong>Behavior</strong> (making machines satisfy requirements to make or save money) and <strong>Structure / Architecture</strong> (keeping the "soft" in software so it stays easy to change). By examining the extremes, Martin proves architecture is the <em>greater</em> value: a program that works perfectly today but is impossible to change becomes useless as soon as requirements shift, whereas a program that does not work yet but is easy to change can be fixed and kept working indefinitely. Good architecture ensures change difficulty stays proportional to the <strong>scope</strong> of a change, not the <strong>shape</strong> of the system.</p>
+          <p>Every software system gives two values to its users and owners: <strong>Behavior</strong> and <strong>Structure (Architecture)</strong>. Behavior means making the machine follow rules to make or save money. Structure means keeping the "soft" in software so it stays easy to change. Looking at the two extremes proves that structure matters <em>more</em>. A program that works today but cannot change becomes useless as soon as needs shift. A program that has bugs today but is easy to change can be fixed and kept useful forever. Good architecture keeps the cost of a change matched to its <strong>scope</strong> (size), not the <strong>shape</strong> of the system.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Picture stakeholders handing you a stream of new feature requests. To them, every request looks like a small, uniform puzzle piece. To developers trapped in a rigid codebase, each new piece has a bizarre geometry that refuses to fit—like jamming square pegs into round holes—because the system's architecture favors one "shape" over others. Now overlay President Eisenhower's Matrix: <em>Behavior is urgent (never always important); Architecture is important (never urgent)</em>. Business managers naturally prioritize urgent tickets because they cannot evaluate structural decay. Software developers are hired specifically as stakeholders of the structure to fight for quadrant 2 (Important &amp; Not Urgent) before it turns into a permanent crisis.</p>
+          <p>Imagine business owners handing you new feature requests. To them, every request looks like a small, neat puzzle piece. To developers stuck in a rigid codebase, each new request has an awkward shape that will not fit—like forcing square pegs into round holes. Now look at President Eisenhower's Matrix: <em>Behavior is urgent, not always important; Architecture is important, not urgent</em>. Managers always push urgent feature tickets because they cannot see messy structure. Developers are hired as guardians of the structure. You must fight for Important &amp; Not Urgent work before structural decay turns into a crisis.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Separate the four Eisenhower priorities clearly: (1) Urgent &amp; Important, (2) Not Urgent &amp; Important (Architecture), (3) Urgent &amp; Not Important, (4) Neither. Never let item (3) crowd out item (2).</li>
-            <li>Design modules to be as <strong>shape-agnostic</strong> as practical so new feature shapes attach via clean extensions rather than surgery across unrelated layers.</li>
-            <li>Monitor whether change cost scales with <em>scope</em> (how big the new feature is) or <em>shape</em> (how awkwardly it cuts across existing assumptions).</li>
-            <li>Actively negotiate and defend architectural work as an equal stakeholder alongside product, sales, marketing, and operations.</li>
+            <li>Sort work into the four Eisenhower boxes: (1) Urgent &amp; Important, (2) Not Urgent &amp; Important (Architecture), (3) Urgent &amp; Not Important, (4) Neither. Never let box (3) push out box (2).</li>
+            <li>Design modules to stay neutral to future feature shapes. New features should plug in cleanly instead of forcing surgery across unrelated layers.</li>
+            <li>Watch whether change cost grows with <em>scope</em> (how big the feature is) or <em>shape</em> (how badly it clashes with old assumptions).</li>
+            <li>Speak up and defend architecture time as an equal partner alongside product, sales, and operations.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -93,19 +93,21 @@ public Money calculateBill(BillingPlan plan, UsageSnapshot usage) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Defending Quadrant 2 (architecture) creates healthy tension with product/business stakeholders who want every sprint filled with Quadrant 1/3 feature tickets.</li>
-            <li><strong>When NOT to use:</strong> Do not mistake "shape-agnostic architecture" for speculative gold-plating of hypothetical future features; keep structures simple and decoupled rather than bloated with unused abstractions.</li>
-            <li><strong>How it breaks:</strong> When developers silently concede every sprint to urgent-but-unimportant features ("Behavior first, Architecture last"), cost of change eventually exceeds the business value of change—making the system practically unchangeable and leaving stakeholders furious at the team for letting it happen.</li>
+            <li><strong>Cost / Trade-off:</strong> Protecting Quadrant 2 (architecture) creates healthy pushback with managers who want every sprint packed with Quadrant 1 and 3 feature tickets.</li>
+            <li><strong>When NOT to use:</strong> Do not confuse clean, flexible structure with guessing future needs and adding unused layers. Keep modules simple and decoupled rather than bloated.</li>
+            <li><strong>How it breaks:</strong> If developers give in every sprint to urgent-but-unimportant tickets ("Behavior first, Architecture last"), changes soon cost more than they earn. The system freezes up, and managers blame the team for letting it happen.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without referencing the text, reproduce Martin's logical proof-by-extremes showing why Architecture outweighs Behavior, list the 4 priority rankings of Eisenhower's Matrix, and describe a Java refactoring that changes a "shape-dependent" change into a "scope-dependent" change.</p>
+          <p>Without checking your notes, state Martin's two-extremes proof showing why Architecture beats Behavior. List the 4 Eisenhower priority rankings. Then describe a Java change that turns a "shape-dependent" edit into a "scope-dependent" edit.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Proof by extremes:</strong> (a) Works perfectly + impossible to change &rarr; becomes useless when requirements change; (b) Broken today + easy to change &rarr; can be fixed and adapted forever. <strong>Eisenhower ranking:</strong> 1. Urgent &amp; Important; 2. Not Urgent &amp; Important (Architecture); 3. Urgent &amp; Not Important; 4. Not Urgent &amp; Not Important. <strong>Java fix:</strong> Replace hardcoded <code>switch</code>/<code>if-else</code> branching on concrete notification or pricing types inside core services with a small domain interface (e.g., <code>NotificationChannel</code> or <code>BillingPlan</code>) so new variants only add an implementation instead of modifying callers.
+              <strong>Proof by extremes:</strong> (a) Works perfectly + impossible to change &rarr; useless as soon as needs change; (b) Broken today + easy to change &rarr; can be fixed and adapted forever.<br>
+              <strong>Eisenhower ranking:</strong> 1. Urgent &amp; Important; 2. Not Urgent &amp; Important (Architecture); 3. Urgent &amp; Not Important; 4. Not Urgent &amp; Not Important.<br>
+              <strong>Java fix:</strong> Replace hardcoded <code>switch</code> or <code>if-else</code> checks on concrete pricing or message types with a small interface (such as <code>BillingPlan</code> or <code>NotificationChannel</code>). New variants then just add one new class instead of editing core callers.
             </div>
           </details>
         </section>
@@ -113,15 +115,15 @@ public Money calculateBill(BillingPlan plan, UsageSnapshot usage) {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A product manager says, "Customers only pay for working features, not clean architecture—so skip refactoring our coupled checkout module this quarter." How do you frame the business risk using Chapter 2?</summary>
+            <summary>Scenario: A product manager says, "Users only pay for working features, not clean architecture. Skip cleaning up our tangled checkout code this quarter." How do you explain the business risk using Chapter 2?</summary>
             <div class="qa-answer">
-              Show that the PM is treating urgent-but-unimportant Quadrant 3 work as Quadrant 1 while starving Quadrant 2 (Architecture). If structural decay continues, the cost of adding requested features will soon exceed their business value—at which point management will hold the engineering team accountable for allowing change to become unaffordable.
+              Show that the PM is treating urgent-but-unimportant Quadrant 3 tickets as Quadrant 1 while starving Quadrant 2 (Architecture). If the code keeps rotting, the cost to build new features will soon exceed their business value. When that happens, leadership will blame engineers for letting the system become too expensive to change.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Year 1 of your Java service delivered 20 features cheaply, Year 2 slowed down, and in Year 3 a seemingly tiny requirement ("support per-tenant tax rounding") takes 6 weeks. What distinction explains this non-linear cost growth?</summary>
+            <summary>Scenario: In Year 1 your Java service shipped 20 features cheaply, Year 2 slowed down, and in Year 3 a tiny request ("support per-tenant tax rounding") takes 6 weeks. What idea explains this jump in cost?</summary>
             <div class="qa-answer">
-              <strong>Scope vs. Shape:</strong> Stakeholders see a tiny change in <em>scope</em>, but the system's rigid architecture assumed global rounding everywhere—so the new requirement's <em>shape</em> clashes with the existing structure like a square peg in a round hole.
+              <strong>Scope vs. Shape:</strong> Business users see a tiny change in <em>scope</em>. However, your rigid code assumed one global rounding rule everywhere. The new feature's <em>shape</em> clashes with your old structure like a square peg in a round hole.
             </div>
           </details>
         </section>

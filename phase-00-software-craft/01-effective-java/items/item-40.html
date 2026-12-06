@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Mistyping a supertype method's parameter type (such as <code>public boolean equals(Bigram b)</code> instead of <code>equals(Object o)</code>) silently <em>overloads</em> the method instead of overriding it—leaving <code>Object.equals</code> active and causing collections like <code>HashSet</code> to fail silently.</p>
+          <p>If you write the wrong parameter type when overriding a method (like <code>public boolean equals(Bigram b)</code> instead of <code>equals(Object o)</code>), you silently create an <em>overload</em> (a separate method) instead of an override. <code>Object.equals</code> stays active, so collections like <code>HashSet</code> break silently.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Writing an override without <code>@Override</code> is like trying to replace a wall switch without checking the socket shape: if you accidentally install a slightly different switch right next to the old one (an overload), the original switch stays wired to the ceiling light and your new switch does nothing. Putting <code>@Override</code> on the method tells the compiler "double-check that I actually replaced a real supertype socket," turning a silent runtime bug into an instant compile error.</p>
+          <p>Writing an override without <code>@Override</code> is like changing a wall switch without checking the plug shape. If you add a slightly different switch next to the old one (an overload), the old switch stays wired to the light and your new switch does nothing. Adding <code>@Override</code> asks the compiler to check that you really replaced a parent method, turning a silent bug into an instant compile error.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Annotate every method declaration intended to override a superclass or interface method with <code>@Override</code>.</li>
-            <li>On <code>equals</code>, <code>hashCode</code>, <code>toString</code>, and interface implementations (especially when interfaces may have <code>default</code> methods), let the compiler verify exact parameter and return signatures.</li>
-            <li>In abstract classes and interfaces (like <code>Set</code> overriding <code>Collection</code>), annotate even abstract overrides to catch accidental new method signatures.</li>
-            <li>Enable your IDE's "missing <code>@Override</code>" warning so unintentional overrides are flagged alongside accidental overloads.</li>
+            <li>Put <code>@Override</code> on every method that is meant to replace a method from a parent class or interface.</li>
+            <li>Always use it on <code>equals</code>, <code>hashCode</code>, <code>toString</code>, and interface methods (especially when interfaces have <code>default</code> methods) so the compiler checks your exact types.</li>
+            <li>In abstract classes and subinterfaces (like <code>Set</code> redeclaring methods from <code>Collection</code>), add <code>@Override</code> too so you do not create a new method by typo.</li>
+            <li>Turn on your IDE's "missing <code>@Override</code>" warning so you catch accidental overrides and accidental overloads alike.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -87,19 +87,19 @@ public boolean equals(Bigram b) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Minimal extra token per overriding method, easily inserted automatically by any IDE.</li>
-            <li><strong>When NOT to use:</strong> The sole optional exception is in a concrete (non-abstract) class when implementing an <code>abstract</code> superclass method (the compiler already errors if you fail to implement it)—though annotating it anyway is harmless and aids readability.</li>
-            <li><strong>How it breaks:</strong> Omitting <code>@Override</code> on concrete implementations of interfaces with <code>default</code> methods means a signature typo silently leaves the interface's <code>default</code> implementation active instead of your custom method.</li>
+            <li><strong>Cost / Trade-off:</strong> Adding one annotation per overriding method takes almost no effort, and any IDE adds it for you automatically.</li>
+            <li><strong>When NOT to use:</strong> The only optional case is inside a concrete (non-abstract) class when you implement an <code>abstract</code> method from a parent class, because the compiler already errors if you miss it. Even then, adding <code>@Override</code> makes the code clearer.</li>
+            <li><strong>How it breaks:</strong> If you skip <code>@Override</code> when implementing an interface that has a <code>default</code> method, a small typo in the parameter type quietly runs the interface's <code>default</code> method instead of yours.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In the <code>Bigram</code> bug, <code>for (int i = 0; i &lt; 10; i++) for (char ch = 'a'; ch &lt;= 'z'; ch++) s.add(new Bigram(ch, ch));</code> prints <code>260</code> instead of <code>26</code>. Explain the exact mechanism causing 260 elements in the <code>HashSet</code> and what compiler error appears the moment you add <code>@Override</code> to <code>equals(Bigram b)</code>.</p>
+          <p>In the <code>Bigram</code> bug, adding the 26 letters 10 times prints a <code>HashSet</code> size of <code>260</code> instead of <code>26</code>. Explain why all 260 objects stay in the set, and state what compiler error shows up as soon as you add <code>@Override</code> to <code>equals(Bigram b)</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>Because <code>equals(Bigram)</code> overloads rather than overrides <code>Object.equals(Object)</code>, <code>HashSet</code> calls <code>Object.equals(Object)</code> (reference identity <code>==</code>). Each of the 10 loops creates 26 distinct objects that all hash to the same bucket yet compare unequal, yielding 260 entries. Adding <code>@Override</code> immediately fails compilation with: <code>method does not override or implement a method from a supertype</code>.</p>
+              <p>Because <code>equals(Bigram)</code> overloads instead of overriding <code>Object.equals(Object)</code>, <code>HashSet</code> calls <code>Object.equals(Object)</code> (which checks <code>==</code> memory identity). All 10 loops create 26 new objects that land in the same hash bucket but compare unequal, leaving 260 items. Adding <code>@Override</code> fails to compile with: <code>method does not override or implement a method from a supertype</code>.</p>
             </div>
           </details>
         </section>
@@ -107,15 +107,15 @@ public boolean equals(Bigram b) {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: Why does Joshua Bloch recommend putting <code>@Override</code> on concrete implementations of interface methods now, even though Java 6 originally focused it on superclasses?</summary>
+            <summary>Scenario 1: Why does Joshua Bloch tell you to put <code>@Override</code> on interface implementations too, even though Java 6 focused mainly on superclasses?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Since Java 8 introduced <code>default</code> methods on interfaces, a signature typo without <code>@Override</code> no longer fails with "must implement abstract method"—it silently inherits the interface's <code>default</code> implementation.
+              <strong>Answer:</strong> Since Java 8 added <code>default</code> methods to interfaces, a parameter typo without <code>@Override</code> no longer causes a "must implement abstract method" error. Instead, your class quietly falls back to the interface's <code>default</code> method.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why should an interface like <code>Set</code> put <code>@Override</code> on methods redeclared from <code>Collection</code>?</summary>
+            <summary>Scenario 2: Why should an interface like <code>Set</code> add <code>@Override</code> on methods it repeats from <code>Collection</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> It guarantees the subinterface did not accidentally mistype a signature and introduce a brand-new abstract method instead of refining the superinterface's contract.
+              <strong>Answer:</strong> It makes sure the subinterface did not mistype a parameter or return type and accidentally add a brand-new abstract method instead of refining the parent interface's method.
             </div>
           </details>
         </section>

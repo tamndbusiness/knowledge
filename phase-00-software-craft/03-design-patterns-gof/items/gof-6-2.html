@@ -47,32 +47,32 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Nearly all structural patterns look identical on a UML class diagram: one wrapper object holds a reference to another object and forwards calls to it. Because they share the same underlying language mechanism (object composition and delegation), novices constantly confuse them. The GoF Structural Discussion shows that <strong>intent</strong> and <strong>lifecycle timing</strong>—not box-and-arrow topology—separate Adapter, Bridge, Facade, Composite, Decorator, and Proxy.</p>
+          <p>Almost all structural patterns look the same in a class diagram: one wrapper object holds another object and passes calls to it. Because they all use wrapping and delegation, people often mix them up. The GoF Structural Discussion shows that <strong>purpose</strong> and <strong>when you design them</strong>—not the diagram shape—separate Adapter, Bridge, Facade, Composite, Decorator, and Proxy.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of five everyday roles that all "stand in front of" something else:
-          <br>&bull; <strong>Adapter</strong> is a travel plug converter—bought <em>after</em> two devices already exist with incompatible sockets.
-          <br>&bull; <strong>Bridge</strong> is designing a universal USB-C port standard <em>before</em> building laptops and chargers so both sides can evolve independently.
-          <br>&bull; <strong>Facade</strong> is a hotel concierge—one simple phone call that coordinates housekeeping, taxis, and dining (a <em>new</em> simplified interface over a messy subsystem).
-          <br>&bull; <strong>Decorator</strong> is adding an insulated sleeve, grip, and strap around a coffee cup—recursive layers of <em>extra features</em> sharing the exact same cup interface.
-          <br>&bull; <strong>Proxy</strong> is a security guard or placeholder card standing in for the real VIP—same interface, <em>controlling access</em> (lazy load, auth check, remote call) rather than inventing new features.</p>
+          <p>Think of five everyday roles that stand in front of something else:
+          <br>&bull; <strong>Adapter</strong> is a travel plug converter. You buy it <em>after</em> two devices already exist with plugs that do not fit.
+          <br>&bull; <strong>Bridge</strong> is agreeing on a USB-C port <em>before</em> making laptops and chargers, so both sides can change on their own.
+          <br>&bull; <strong>Facade</strong> is a hotel front desk. One simple call handles cleaning, taxis, and dinner—a <em>new</em> simple front for a busy system.
+          <br>&bull; <strong>Decorator</strong> is putting a sleeve, grip, and strap onto a coffee cup. You stack <em>extra features</em> on top, and it still works like a cup.
+          <br>&bull; <strong>Proxy</strong> is a security guard standing in for a VIP. It uses the same interface to <em>control access</em> (load late, check permissions, or talk over a network) instead of adding new features.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Adapter vs. Bridge (Lifecycle &amp; Interface):</strong> <em>Adapter</em> makes two incompatible existing classes work together <strong>after</strong> they are designed (unforeseen coupling). <em>Bridge</em> separates an abstraction hierarchy from an implementation hierarchy <strong>before</strong> they are designed so both evolve independently.</li>
-            <li><strong>Adapter vs. Facade (Old vs. New Interface):</strong> <em>Adapter</em> converts an existing class to match an <em>existing</em> target interface clients already expect. <em>Facade</em> invents a <em>new, higher-level</em> interface to simplify an entire subsystem.</li>
-            <li><strong>Decorator vs. Composite (Embellish vs. Represent):</strong> Both use recursive composition. <em>Composite</em> treats a tree of parts and wholes uniformly (representation); <em>Decorator</em> dynamically stacks responsibilities without subclass explosion (embellishment). They compose cleanly together.</li>
-            <li><strong>Decorator vs. Proxy (Open-ended Features vs. Static Access Control):</strong> Both expose the <em>same</em> interface as the wrapped object. <em>Decorator</em> chains multiple layers at runtime because total behavior isn't known at compile time; <em>Proxy</em> manages a single 1-to-1 relationship to control access, defer instantiation (virtual), enforce permissions (protection), or cross address spaces (remote).</li>
+            <li><strong>Adapter vs. Bridge (When Designed &amp; Purpose):</strong> <em>Adapter</em> makes two existing classes work together <strong>after</strong> they were built with mismatched interfaces. <em>Bridge</em> splits an abstract layer from its implementation layer <strong>before</strong> you build them, so both can grow separately.</li>
+            <li><strong>Adapter vs. Facade (Existing vs. New Interface):</strong> <em>Adapter</em> changes an existing class to fit an <em>existing</em> interface that callers already use. <em>Facade</em> creates a <em>brand-new, simpler</em> interface on top of a complex subsystem.</li>
+            <li><strong>Decorator vs. Composite (Add Features vs. Build Trees):</strong> Both wrap objects inside objects of the same type. <em>Composite</em> groups parts and wholes into one tree, while <em>Decorator</em> stacks extra behavior at runtime without making many subclasses. They work great together.</li>
+            <li><strong>Decorator vs. Proxy (Stacking Features vs. Access Control):</strong> Both share the <em>exact same</em> interface as the wrapped object. <em>Decorator</em> stacks many layers at runtime when features vary freely. <em>Proxy</em> wraps one object 1-to-1 to control access, delay heavy loading (virtual), check user rights (protection), or call across a network (remote).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Confusing Adapter, Decorator, Proxy, and Facade by structure alone:
-// Calling a 12-class subsystem wrapper an "Adapter" when it invents
-// a brand-new simplified API, or stacking 4 Proxies to add features:
-class LegacyBillingAdapter { // Actually a Facade!
+              <pre><code>// Mixing up Adapter, Decorator, Proxy, and Facade by shape alone:
+// Calling a 12-class subsystem wrapper an "Adapter" when it creates
+// a brand-new simple API, or stacking 4 Proxies just to add features:
+class LegacyBillingAdapter { // Really a Facade!
   public void billCustomer(String id) {
     taxCalc.compute(); ledger.post(); mailer.send();
   }
@@ -80,18 +80,18 @@ class LegacyBillingAdapter { // Actually a Facade!
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Name &amp; structure each wrapper by its true GoF intent:
-// 1) Adapter: bridges existing PaymentGateway to legacy StripeV1Sdk
+              <pre><code>// Name and design each wrapper based on its true GoF goal:
+// 1) Adapter: connects PaymentGateway to an older StripeV1Sdk
 class StripeV1Adapter implements PaymentGateway {
-  private final StripeV1Sdk legacy; // existing incompatible API
+  private final StripeV1Sdk legacy; // existing mismatched API
   public Receipt charge(Money m) { return toReceipt(legacy.postCents(m.cents())); }
 }
-// 2) Decorator: stacks runtime behavior (identical interface, recursive)
+// 2) Decorator: stacks extra runtime behavior (same interface, can wrap many layers)
 class RetryingGateway implements PaymentGateway {
-  private final PaymentGateway next; // wrapped dynamically
+  private final PaymentGateway next; // wrapped at runtime
   public Receipt charge(Money m) { return retry(() -&gt; next.charge(m)); }
 }
-// 3) Proxy: controls access 1-to-1 (identical interface, static role)
+// 3) Proxy: controls 1-to-1 access (same interface, fixed guard role)
 class AuthorizedGatewayProxy implements PaymentGateway {
   private final PaymentGateway real;
   public Receipt charge(Money m) { auth.requireAdmin(); return real.charge(m); }
@@ -102,33 +102,33 @@ class AuthorizedGatewayProxy implements PaymentGateway {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Mislabeling wrappers:</strong> Calling a Facade an Adapter misleads readers into expecting interface compatibility with an existing contract; calling a Decorator a Proxy hides that multiple wrappers are meant to stack recursively.</li>
-            <li><strong>Identity &amp; equality breaks:</strong> Wrapping with Decorator or Proxy changes object identity (<code>proxy != realSubject</code>); never rely on <code>==</code> or <code>instanceof</code> against concrete classes through wrappers.</li>
-            <li><strong>Hybrid danger:</strong> GoF notes you can combine Proxy + Decorator (e.g., a caching Proxy wrapping a logging Decorator), but keep each layer single-purpose rather than building a "god wrapper" that mixes access control, interface translation, and feature embellishment.</li>
+            <li><strong>Wrong wrapper names:</strong> Calling a Facade an Adapter tricks readers into thinking it matches an old interface. Calling a Decorator a Proxy hides the fact that callers can stack several layers together.</li>
+            <li><strong>Identity and type checks break:</strong> Wrapping an object in a Decorator or Proxy changes its object identity (<code>proxy != realSubject</code>). Never use <code>==</code> or <code>instanceof</code> checks against concrete classes through wrappers.</li>
+            <li><strong>Mixing too many jobs:</strong> GoF notes you can combine Proxy and Decorator, such as a caching Proxy around a logging Decorator. Keep each wrapper focused on one job instead of building one giant wrapper that checks access, translates APIs, and adds features all at once.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In Java I/O, <code>new BufferedInputStream(new GZIPInputStream(new FileInputStream(path)))</code> and <code>new InputStreamReader(in, UTF_8)</code> appear side by side. Identify which structural pattern each exemplifies and explain why in one sentence each.</p>
+          <p>In Java I/O, you often see <code>new BufferedInputStream(new GZIPInputStream(new FileInputStream(path)))</code> next to <code>new InputStreamReader(in, UTF_8)</code>. Name which structural pattern each one uses, and explain why in one sentence each.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>BufferedInputStream</code> and <code>GZIPInputStream</code> are <strong>Decorators</strong>: they share the exact <code>InputStream</code> interface and recursively stack added capabilities (buffering, decompression) at runtime. <code>InputStreamReader</code> is an <strong>Adapter</strong>: it converts an incompatible byte-stream interface (<code>InputStream</code>) into the character-stream interface (<code>Reader</code>) that text clients expect.
+              <code>BufferedInputStream</code> and <code>GZIPInputStream</code> are <strong>Decorators</strong> because they keep the same <code>InputStream</code> interface and stack extra features (buffering and unzipping) at runtime. <code>InputStreamReader</code> is an <strong>Adapter</strong> because it converts a byte-stream interface (<code>InputStream</code>) into the character-stream interface (<code>Reader</code>) that text code expects.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You are designing a cross-platform notification system from scratch that must support 3 message types (Alert, Digest, Receipt) across 4 delivery channels (Email, SMS, Push, Slack), and both dimensions will grow. Is this Adapter or Bridge?</summary>
+            <summary>Scenario: You are building a new notification system from scratch. It needs 3 message types (Alert, Digest, Receipt) across 4 channels (Email, SMS, Push, Slack), and both lists will grow. Is this Adapter or Bridge?</summary>
             <div class="qa-answer">
-              <strong>Bridge.</strong> Because you foresee up-front that both the abstraction (<code>Notification</code> types) and implementation (<code>ChannelSender</code>) must vary independently without a 3 &times; 4 = 12 subclass explosion, Bridge decouples them before design. Adapter only patches incompatible existing APIs after the fact.
+              <strong>Bridge.</strong> You know up front that both message types (<code>Notification</code>) and delivery channels (<code>ChannelSender</code>) will grow independently. Bridge separates them before design so you avoid 3 &times; 4 = 12 subclasses. Adapter only fixes existing mismatched APIs later.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: An ORM returns a lazy-loading stand-in implementing your <code>Customer</code> interface that only queries the database when <code>getOrders()</code> is called. Is it a Decorator or a Virtual Proxy?</summary>
+            <summary>Scenario: An ORM returns a lazy stand-in object that implements your <code>Customer</code> interface. It only queries the database when you call <code>getOrders()</code>. Is this a Decorator or a Virtual Proxy?</summary>
             <div class="qa-answer">
-              <strong>Virtual Proxy.</strong> The stand-in does not attach open-ended extra responsibilities to an already-loaded <code>Customer</code>; it controls access and defers the expensive instantiation/loading of the single <code>RealCustomer</code> subject on demand while presenting the identical interface.
+              <strong>Virtual Proxy.</strong> It does not stack extra features onto a loaded <code>Customer</code> object. Instead, it guards access and delays loading the single <code>RealCustomer</code> until needed, while keeping the exact same interface.
             </div>
           </details>
         </section>

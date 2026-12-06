@@ -44,23 +44,23 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>The <code>synchronized</code> keyword in a method declaration is an implementation detail (Javadoc even omits it by default) and tells callers nothing reliable about thread safety. If a class fails to document its concurrency contract, callers guess—resulting in either missing locks (data races) or redundant locks (contention and deadlock).</p>
+          <p>The <code>synchronized</code> keyword on a method is an internal detail (Javadoc even hides it by default), so it does not tell callers if a class is thread-safe. Without clear docs, callers have to guess. They either skip needed locks (causing race bugs) or add extra locks (causing slow code and deadlocks).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Thread-safety documentation is the occupancy and safety sign on a bridge. You don't just look under the hood for bolts; you need a clear sign telling drivers which category it is: "Pedestrian-only / No changes allowed" (Immutable), "Self-managed multi-lane highway" (Unconditionally thread-safe), "Safe if you follow the escort vehicle when turning" (Conditionally thread-safe), "One car at a time—bring your own traffic cop" (Not thread-safe), or "Condemned—collapses even with one car" (Thread-hostile).</p>
+          <p>Thread-safety docs are like the weight and traffic signs on a bridge. Drivers should not have to climb under the bridge to inspect the bolts. They need one clear sign saying which type it is: "Foot traffic only / never changes" (Immutable), "Safe multi-lane highway" (Unconditionally thread-safe), "Safe if you use our escort car on turns" (Conditionally thread-safe), "One car at a time—bring your own traffic cop" (Not thread-safe), or "Unsafe even for one car" (Thread-hostile).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Explicitly document every class (and special static factory/method) under one of the five levels: <strong>Immutable</strong>, <strong>Unconditionally thread-safe</strong>, <strong>Conditionally thread-safe</strong>, <strong>Not thread-safe</strong>, or <strong>Thread-hostile</strong>.</li>
-            <li>For conditionally thread-safe classes (like <code>Collections.synchronizedMap</code>), document <em>which invocation sequences</em> require external synchronization and <em>which lock</em> callers must acquire (e.g., <code>synchronized (map)</code> when iterating <code>map.keySet()</code>).</li>
-            <li>For unconditionally thread-safe classes (especially those designed for inheritance), prefer a <code>private final Object lock = new Object();</code> instead of <code>synchronized</code> methods to prevent denial-of-service or subclass lock interference.</li>
+            <li>State clearly in Javadoc which of the five levels each class (or special method) has: <strong>Immutable</strong>, <strong>Unconditionally thread-safe</strong>, <strong>Conditionally thread-safe</strong>, <strong>Not thread-safe</strong>, or <strong>Thread-hostile</strong>.</li>
+            <li>For conditionally thread-safe classes (like <code>Collections.synchronizedMap</code>), document <em>which steps</em> need an outside lock and <em>which lock object</em> callers must use (for example, <code>synchronized (map)</code> when looping over <code>map.keySet()</code>).</li>
+            <li>For unconditionally thread-safe classes (especially classes made for subclassing), use <code>private final Object lock = new Object();</code> instead of <code>synchronized</code> methods. This blocks denial-of-service hangs and subclass lock clashes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Publicly lockable 'this' invites client DoS &amp; subclass deadlocks
+              <pre><code>// Public 'this' lock lets outsiders hang your class or cause deadlocks
 public class SafeCounter {
     private int count;
     public synchronized void increment() { count++; }
@@ -82,14 +82,14 @@ public class SafeCounter {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Using a private <code>final Object lock</code> protects against external interference and lets you upgrade to finer-grained locking later, but makes atomic multi-method client sequences impossible.</li>
-            <li><strong>When NOT to use:</strong> Never use the private lock object idiom on a <em>conditionally</em> thread-safe class—callers must know and acquire the documented public lock to guard compound sequences like iteration.</li>
-            <li><strong>How it breaks:</strong> Failing to mark the private lock field <code>final</code> risks accidentally reassigning the lock reference, causing threads to synchronize on two different objects and lose all mutual exclusion.</li>
+            <li><strong>Cost / Trade-off:</strong> A private <code>final Object lock</code> blocks outside interference and lets you switch to smarter locks later. However, callers cannot lock across two method calls in one atomic step.</li>
+            <li><strong>When NOT to use:</strong> Never use a private lock object on a <em>conditionally</em> thread-safe class. Callers must know and hold the public lock to guard multi-step actions like looping.</li>
+            <li><strong>How it breaks:</strong> Forgetting <code>final</code> on the private lock field lets code reassign it by mistake. Then threads lock on two different objects and lose all protection.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the safe iteration snippet required by <code>Collections.synchronizedMap</code> (a conditionally thread-safe class) when iterating over <code>m.keySet()</code>.</p>
+          <p>Without looking at your notes, write the safe loop needed by <code>Collections.synchronizedMap</code> (a conditionally thread-safe class) when looping over <code>m.keySet()</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -100,22 +100,22 @@ synchronized (m) {     // Synchronize on m, NOT s!
         key.f();
     }
 }</code></pre>
-              <strong>Check:</strong> Synchronizes on the backing map <code>m</code> (the documented lock), not on the collection view <code>s</code>.
+              <strong>Check:</strong> Locks on the backing map <code>m</code> (the documented lock), not on the key set view <code>s</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A malicious or buggy caller runs <code>synchronized (yourService) { Thread.sleep(Long.MAX_VALUE); }</code>. Which thread-safety pattern makes your unconditionally thread-safe service immune to this DoS?</summary>
+            <summary>Scenario: A bad or buggy caller runs <code>synchronized (yourService) { Thread.sleep(Long.MAX_VALUE); }</code>. Which pattern keeps your unconditionally thread-safe service safe from this freeze?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The private lock object idiom (<code>private final Object lock = new Object();</code>), because external callers cannot access or acquire your private lock.
+              <strong>Answer:</strong> The private lock object pattern (<code>private final Object lock = new Object();</code>). Outside callers cannot reach or lock your private lock object.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A class wraps every method in external synchronization at every call site, yet two threads still corrupt its shared counter. Which thread-safety category is this class?</summary>
+            <summary>Scenario: A caller puts an external lock around every single method call on a class, yet two threads still break its shared counter. Which thread-safety level is this class?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <em>Thread-hostile</em>—typically caused by modifying unsynchronized <code>static</code> data across instances, making it unsafe even when callers externally synchronize every method call.
+              <strong>Answer:</strong> <em>Thread-hostile</em>. This usually happens when a class edits unsynchronized <code>static</code> data across instances, so even external locking around every call cannot make it safe.
             </div>
           </details>
         </section>

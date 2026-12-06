@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Declaring parameters, return types, fields, and variables with concrete implementation classes (like <code>LinkedHashSet</code>) couples surrounding code to implementation-specific methods and locks you out of swapping in faster or better implementations later.</p>
+          <p>When you declare parameters, return types, fields, or variables with a concrete class (like <code>LinkedHashSet</code>), the rest of your code gets tied to that exact class. You may call class-only methods by mistake, which blocks you from switching to a faster or better implementation later.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of specifying "a vehicle with a standard steering wheel" (an interface like <code>Set</code> or <code>Map</code>) instead of "a 2019 red Honda Civic" (<code>LinkedHashSet</code>). Only the dealership (the constructor call <code>new LinkedHashSet&lt;&gt;()</code>) needs to know the exact model; everywhere else, using the interface keeps you honest so you never accidentally depend on a Civic-only cupholder—allowing a one-word swap to <code>HashSet</code> or <code>EnumSet</code> later.</p>
+          <p>Think of asking for "a car with a standard steering wheel" (an interface like <code>Set</code> or <code>Map</code>) instead of "a 2019 red Honda Civic" (<code>LinkedHashSet</code>). Only the shop where you buy it (<code>new LinkedHashSet&lt;&gt;()</code>) needs the exact model name. Everywhere else, using the interface stops you from relying on a Civic-only feature, so you can swap to <code>HashSet</code> or <code>EnumSet</code> in one word later.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Use interface types (<code>Set</code>, <code>List</code>, <code>Map</code>) for all parameters, return values, local variables, and fields; mention the concrete class only at construction time (<code>Set&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code>).</li>
-            <li>When no appropriate interface exists, use the least specific base class that provides the needed contract: value classes (<code>String</code>, <code>BigInteger</code>) or abstract framework base classes (<code>OutputStream</code>).</li>
-            <li>Use a concrete class that implements an interface (e.g., <code>PriorityQueue</code>) only in the rare case where the code relies on extra methods absent from the interface (such as <code>comparator()</code>).</li>
-            <li>When swapping implementations (e.g., <code>LinkedHashSet</code> &rarr; <code>HashSet</code>, or <code>HashMap</code> &rarr; <code>EnumMap</code>/<code>LinkedHashMap</code>), verify the new implementation preserves any non-contractual behavior (like iteration order) your code actually depends on.</li>
+            <li>Use interface types (<code>Set</code>, <code>List</code>, <code>Map</code>) for parameters, return types, local variables, and fields. Name the concrete class only when calling <code>new</code> (<code>Set&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code>).</li>
+            <li>If no interface fits, use the most general base class that gives what you need: value classes (<code>String</code>, <code>BigInteger</code>) or abstract framework base classes (<code>OutputStream</code>).</li>
+            <li>Use a concrete class that implements an interface (such as <code>PriorityQueue</code>) only when your code actually calls extra methods missing from the interface (such as <code>comparator()</code>).</li>
+            <li>Before swapping implementations (like <code>LinkedHashSet</code> &rarr; <code>HashSet</code>, or <code>HashMap</code> &rarr; <code>EnumMap</code>/<code>LinkedHashMap</code>), check that the new class still keeps any extra behavior (like order) your code relies on.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Couples all surrounding code to LinkedHashSet
+              <pre><code>// Ties all surrounding code to LinkedHashSet
 LinkedHashSet&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code></pre>
             </div>
             <div class="code-pane prefer">
@@ -77,21 +77,21 @@ Set&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Zero runtime cost; declaring by interface prevents accidentally calling class-specific methods that would break compilation if you later switch implementations.</li>
-            <li><strong>When NOT to use:</strong> Final value classes (<code>String</code>, <code>BigInteger</code>), class-based frameworks (<code>java.io.OutputStream</code>), or when you genuinely need an extra method not on the interface (<code>PriorityQueue.comparator()</code>).</li>
-            <li><strong>How it breaks:</strong> Switching <code>new LinkedHashSet&lt;&gt;()</code> to <code>new HashSet&lt;&gt;()</code> still compiles cleanly, but silently breaks code that relied on <code>LinkedHashSet</code>'s insertion-order iteration (not guaranteed by <code>Set</code>).</li>
+            <li><strong>Cost / Trade-off:</strong> Using interfaces costs zero runtime speed. It stops you from calling class-specific methods that would break compilation if you swap implementations later.</li>
+            <li><strong>When NOT to use:</strong> Use a class type for final value classes (<code>String</code>, <code>BigInteger</code>), class-based frameworks (<code>java.io.OutputStream</code>), or when you truly need an extra method not on the interface (<code>PriorityQueue.comparator()</code>).</li>
+            <li><strong>How it breaks:</strong> Changing <code>new LinkedHashSet&lt;&gt;()</code> to <code>new HashSet&lt;&gt;()</code> still compiles cleanly. However, if your code depended on <code>LinkedHashSet</code> keeping insertion order (which <code>Set</code> does not guarantee), it silently breaks.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the 3 legitimate situations from Item 64 where you should refer to an object by a class instead of an interface, giving one concrete JDK example for each.</p>
+          <p>Name the 3 cases from Item 64 where you should refer to an object by a class instead of an interface, and give one JDK example for each.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <ol>
                 <li><strong>Value classes</strong> with no interface (usually <code>final</code>): e.g., <code>String</code>, <code>BigInteger</code>.</li>
-                <li><strong>Class-based frameworks</strong> whose fundamental types are classes (often <code>abstract</code>): e.g., <code>OutputStream</code> in <code>java.io</code>.</li>
-                <li><strong>Classes adding extra methods</strong> not in the interface that the code actually relies on: e.g., <code>PriorityQueue</code> (which adds <code>comparator()</code> beyond <code>Queue</code>).</li>
+                <li><strong>Class-based frameworks</strong> built around base classes (often <code>abstract</code>): e.g., <code>OutputStream</code> in <code>java.io</code>.</li>
+                <li><strong>Classes with extra methods</strong> not in the interface that your code needs: e.g., <code>PriorityQueue</code> (which adds <code>comparator()</code> beyond <code>Queue</code>).</li>
               </ol>
             </div>
           </details>
@@ -99,15 +99,15 @@ Set&lt;Son&gt; sonSet = new LinkedHashSet&lt;&gt;();</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>A developer writes <code>Set&lt;Order&gt; orders = new LinkedHashSet&lt;&gt;();</code> and later changes only the right-hand side to <code>new HashSet&lt;&gt;()</code>. Everything compiles, yet a UI table's rows scramble. What happened?</summary>
+            <summary>Scenario: A developer writes <code>Set&lt;Order&gt; orders = new LinkedHashSet&lt;&gt;();</code> and later changes only the right side to <code>new HashSet&lt;&gt;()</code>. The code compiles, but table rows in the UI appear in random order. Why?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The surrounding code depended on <code>LinkedHashSet</code>'s insertion-order guarantee, which is not part of the general <code>Set</code> contract. You may only swap implementations when the replacement still provides every behavioral property the code relies on.
+              <strong>Answer:</strong> The code relied on <code>LinkedHashSet</code> keeping insertion order, which the <code>Set</code> interface does not promise. Only swap implementations when the new class keeps every behavior your code depends on.
             </div>
           </details>
           <details class="qa">
-            <summary>Why is "I'll just declare <code>HashMap</code> now and change both the type and constructor later if needed" unsafe?</summary>
+            <summary>Scenario: Why is "I'll declare <code>HashMap</code> now and change both the type and constructor later if needed" risky?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Surrounding code may call <code>HashMap</code>-specific methods or pass the variable to methods expecting <code>HashMap</code>, so changing it later fails to compile. Declaring by interface (<code>Map</code>) "keeps you honest" from day one.
+              <strong>Answer:</strong> Nearby code may call <code>HashMap</code>-only methods or pass the variable to methods expecting <code>HashMap</code>. Changing it later will fail to compile. Declaring by interface (<code>Map</code>) keeps your code honest from day one.
             </div>
           </details>
         </section>

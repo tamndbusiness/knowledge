@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Deciding which classes belong in which deployable components cannot be done ad hoc. If you group unrelated classes together, consumers get forced into unnecessary rebuilds and redeployments whenever someone else's feature changes; if you scatter co-changing classes across too many components, every single requirement change forces coordinated multi-component releases. Three principles govern component cohesion: <strong>REP</strong> (Reuse/Release Equivalence), <strong>CCP</strong> (Common Closure), and <strong>CRP</strong> (Common Reuse).</p>
+          <p>You cannot decide by guesswork which classes belong in each deployable component. If you pack unrelated classes into one module, users must rebuild and redeploy whenever someone else's feature changes. If you spread classes that change together across too many modules, every small update forces many linked releases. Three rules—called component cohesion principles—guide this grouping: <strong>REP</strong> (Reuse/Release Equivalence), <strong>CCP</strong> (Common Closure), and <strong>CRP</strong> (Common Reuse).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine packing moving boxes for a team workshop. <strong>REP</strong> says every box must have a version label and inventory sheet so other teams can safely grab a sealed box and know whether to upgrade when v2 arrives. <strong>CCP</strong> is the "things that break/change together" rule (component-level SRP): keep the hammer, nails, and wood glue in the same box so a framing change only opens one box. <strong>CRP</strong> is the "don't pack a piano with the coffee mugs" rule (component-level ISP): if someone only needs mugs, putting the piano in that box forces them to re-lift the piano whenever you tune it. Notice the tug-of-war: REP and CCP pull boxes <em>bigger</em>, while CRP splits boxes <em>smaller</em>.</p>
+          <p>Imagine packing toolboxes for a team workshop. <strong>REP</strong> says every box needs a version tag and a clear list of contents so other teams can safely pick up a sealed box and decide when to upgrade to v2. <strong>CCP</strong> is the "pack things that change together" rule (component-level SRP): keep the hammer, nails, and wood glue in one box so a framing fix opens only one box. <strong>CRP</strong> is the "do not pack a piano with coffee mugs" rule (component-level ISP): if someone only needs mugs, packing the piano in that box forces them to haul the piano whenever you tune it. Notice the tug-of-war: REP and CCP pull boxes <em>bigger</em>, while CRP splits boxes <em>smaller</em>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>REP (Reuse/Release Equivalence Principle):</strong> <em>"The granule of reuse is the granule of release."</em> Classes in a component must form a cohesive theme tracked under one release process, version number, and changelog (e.g., Maven artifacts) so users can decide whether to adopt a new release or stay on the old one.</li>
-            <li><strong>CCP (Common Closure Principle):</strong> <em>"Gather into components those classes that change for the same reasons and at the same times."</em> This restates SRP (and strategic OCP closure) at the component level so a feature change touches a single component, minimizing revalidation and redeployment.</li>
-            <li><strong>CRP (Common Reuse Principle):</strong> <em>"Don't force users of a component to depend on things they don't need."</em> Classes that are reused together (like a container and its iterator) belong together; classes that are not tightly bound should be split out so dependents aren't forced to recompile/redeploy for changes they never use.</li>
-            <li><strong>The Tension Triangle:</strong> Abandoning CCP (REP+CRP only) scatters simple changes across too many components; abandoning CRP (REP+CCP only) generates excessive unneeded releases for consumers; abandoning REP (CCP+CRP only) makes reuse impossible.</li>
+            <li><strong>REP (Reuse/Release Equivalence Principle):</strong> <em>"The granule of reuse is the granule of release."</em> Classes in a component must share a clear theme and ship under one release process, version number, and changelog (like Maven JARs). This lets callers choose when to upgrade or stay on an older version.</li>
+            <li><strong>CCP (Common Closure Principle):</strong> <em>"Gather into components those classes that change for the same reasons and at the same times."</em> This is SRP (and strategic OCP closure) at the component level. One feature change touches only one component, which keeps testing and redeployment small.</li>
+            <li><strong>CRP (Common Reuse Principle):</strong> <em>"Don't force users of a component to depend on things they don't need."</em> Classes that callers always use together (like a list and its iterator) belong in the same component. Split out classes that are not tightly tied together so callers never rebuild for changes they do not use.</li>
+            <li><strong>The Tension Triangle:</strong> You have to balance all three rules. Skipping CCP (REP + CRP) scatters simple edits across too many components; skipping CRP (REP + CCP) creates too many unneeded updates for users; skipping REP (CCP + CRP) makes reuse nearly impossible.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// platform-utils.jar mixes unrelated capabilities:
-// billing consumers get forced to redeploy on PDF font fixes!
+              <pre><code>// platform-utils.jar mixes unrelated tools:
+// billing users must redeploy whenever PDF fonts change!
 // (Violates CCP and CRP)
 package com.acme.utils;
 
@@ -75,47 +75,47 @@ public class S3ArchiveUploader { /* uses AWS SDK */ }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Split into cohesive, independently versioned JARs:
+              <pre><code>// Split into focused, independently versioned JARs:
 // 1) acme-money-1.4.0.jar  (REP + CRP: tiny, stable)
 // 2) acme-pdf-2.1.0.jar    (CCP: PDF layout + fonts together)
 // 3) acme-s3-1.2.0.jar     (CRP: S3 client + retry policy)
 package com.acme.pdf;
 
 public class PdfReportWriter { /* changes only for PDF needs */ }
-class PdfFontRegistry { /* inseparable helper in same JAR */ }</code></pre>
+class PdfFontRegistry { /* helper used only inside this JAR */ }</code></pre>
             </div>
           </div>
         </section>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> You cannot maximize REP, CCP, and CRP simultaneously. Early in a project, teams sit on the right side of the triangle (CCP + CRP), sacrificing reuse/REP to maximize develop-ability; as the system matures and external projects consume its modules, the balance slides left toward REP.</li>
-            <li><strong>Why REP alone is weak:</strong> Saying grouped classes "make sense together" is subjective—CCP and CRP give the concrete, negative rules that define cohesive boundaries.</li>
-            <li><strong>How it breaks:</strong> Over-optimizing for CRP produces micro-JARs where one business change touches six repositories; over-optimizing for CCP produces bloated "god components" where every release forces unrelated consumers to retest and redeploy.</li>
+            <li><strong>Cost / Trade-off:</strong> You cannot max out REP, CCP, and CRP at the same time. Early in a project, teams favor the right side of the triangle (CCP + CRP), trading away reuse (REP) so they can build fast. As more external projects use the modules, the balance shifts left toward REP.</li>
+            <li><strong>Why REP alone is weak:</strong> Saying grouped classes "make sense together" is vague. CCP and CRP give clear, practical rules about what to include and what to split out.</li>
+            <li><strong>How it breaks:</strong> Pushing CRP too far creates tiny micro-JARs where one business change touches six repos. Pushing CCP too far creates bloated "god components" where every release forces unrelated users to retest and redeploy.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Map each component cohesion principle to its SOLID sibling and classify whether it pushes components to be larger or smaller.</p>
+          <p>Match each component cohesion rule to its SOLID cousin, and state whether it pushes components to grow larger or split smaller.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>CCP</strong> is the component form of <strong>SRP</strong> (and leverages OCP closure): inclusive, pushes components <em>larger</em> so co-changing classes stay together. <strong>CRP</strong> is the component form of <strong>ISP</strong> ("don't depend on things you don't need"): exclusive, pushes components <em>smaller</em> by splitting out classes not used together. <strong>REP</strong> ("granule of reuse = granule of release") is inclusive, pushing components <em>larger</em> around a releasable theme.
+              <strong>CCP</strong> matches <strong>SRP</strong> (and uses OCP closure): it is inclusive and pushes components <em>larger</em> so classes that change together stay together. <strong>CRP</strong> matches <strong>ISP</strong> ("do not depend on things you do not need"): it is exclusive and pushes components <em>smaller</em> by removing classes not used together. <strong>REP</strong> ("unit of reuse equals unit of release") is inclusive and pushes components <em>larger</em> around one releasable theme.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Service A uses only <code>CsvParser</code> from <code>shared-io.jar</code>, which also contains <code>ExcelExporter</code> (backed by Apache POI). Every time the POI team updates <code>ExcelExporter</code>, Service A's CI rebuilds, revalidates, and redeploys. Which principle was violated?</summary>
+            <summary>Scenario: Service A uses only <code>CsvParser</code> from <code>shared-io.jar</code>, which also holds <code>ExcelExporter</code> (backed by Apache POI). Each time another team updates <code>ExcelExporter</code>, Service A's CI rebuilds, retests, and redeploys. Which rule was broken?</summary>
             <div class="qa-answer">
-              The <strong>Common Reuse Principle (CRP)</strong>. Depending on even one class in a component creates a binary dependency on the entire component. Because <code>CsvParser</code> and <code>ExcelExporter</code> are not reused together, they should be split into separate components so Service A does not depend on classes it doesn't need.
+              The <strong>Common Reuse Principle (CRP)</strong>. Depending on even one class in a component creates a binary dependency on the whole component. Because <code>CsvParser</code> and <code>ExcelExporter</code> are not used together, split them into separate components so Service A does not depend on classes it never uses.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A greenfield startup splits every 2-class domain concept into separate versioned Maven artifacts on day one to "maximize reuse," but every sprint feature now requires 5 PRs and coordinated version bumps. Where are they sitting on the cohesion triangle?</summary>
+            <summary>Scenario: A new startup splits every 2-class domain idea into its own versioned Maven artifact on day one to "maximize reuse." Now every small feature needs 5 PRs and coordinated version bumps. Where are they on the cohesion triangle?</summary>
             <div class="qa-answer">
-              They are anchored at the <strong>REP + CRP</strong> edge, abandoning <strong>CCP</strong>. Early in a project, develop-ability matters far more than reuse—Martin notes teams should start toward the <strong>CCP + CRP</strong> side and slide toward REP only as real reuse across projects emerges.
+              They are stuck on the <strong>REP + CRP</strong> edge and have dropped <strong>CCP</strong>. Early in a project, fast development matters much more than reuse. Martin advises teams to start near the <strong>CCP + CRP</strong> side and move toward REP only when real cross-project reuse shows up.
             </div>
           </details>
         </section>

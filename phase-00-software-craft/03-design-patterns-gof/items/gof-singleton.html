@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Ensure a class only has one instance, and provide a global point of access to it. A global variable makes an object accessible, but cannot prevent clients from instantiating additional copies, pollutes the global namespace, and cannot be lazily initialized or swapped for a subclass. Making the class itself control instantiation guarantees uniqueness while preserving OOP polymorphism.</p>
+          <p><strong>GoF Intent:</strong> Make sure a class has only one instance, and give the whole app one shared way to reach it. A global variable makes an object easy to reach, but it cannot stop someone from creating extra copies. It also clutters the global namespace and cannot wait to build itself until first use. Letting the class control its own creation ensures just one instance while keeping polymorphism intact.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a country's central bank vault or a single print-spooler desk in an office building. Putting a sticky note with a global phone number on every wall doesn't stop someone from building a second unauthorized vault in the basement. Instead, you lock the vault-building blueprint inside a guarded office (<code>private</code> constructor) and post one official receptionist (<code>getInstance()</code> / <code>enum INSTANCE</code>) who hands everyone a pass to the one and only vault.</p>
+          <p>Picture a country's central bank vault or a single print-spooler desk in an office. Writing a phone number on every wall does not stop someone from building a second vault in the basement. Instead, you lock the blueprint inside a guarded room (a <code>private</code> constructor). Then you post one receptionist (<code>getInstance()</code> or <code>enum INSTANCE</code>) who sends everyone to that single vault.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants &amp; Collaborations:</strong> The <code>Singleton</code> class hides its constructor (<code>private</code>, or <code>protected</code> when subclassable) and exposes a static <code>getInstance()</code> operation (or single-element <code>enum</code> constant) through which all clients obtain the unique instance.</li>
-            <li><strong>GoF Subclassing &amp; Registry:</strong> GoF notes that <code>getInstance()</code> can select a concrete subclass (e.g., via environment variable or a name-to-singleton registry) so clients remain decoupled from the concrete implementation.</li>
-            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> Naive GoF lazy <code>if (instance == null)</code> is <strong>not thread-safe</strong> in Java. Use a single-element <code>enum</code> (immune to reflection and serialization attacks, per <em>Effective Java</em> Item 3), the lazy Initialization-on-Demand Holder idiom, or <code>AtomicReference</code> for lock-free CAS initialization when lazy construction is needed. JDK examples: <code>java.lang.Runtime.getRuntime()</code>, <code>java.awt.Desktop.getDesktop()</code>, <code>Collections.emptyList()</code>.</li>
+            <li><strong>Participants &amp; Collaborations:</strong> The <code>Singleton</code> class hides its constructor (<code>private</code>, or <code>protected</code> when subclassing is allowed). It offers one static <code>getInstance()</code> method (or a single-item <code>enum</code>) so all callers share the same object.</li>
+            <li><strong>GoF Subclassing &amp; Registry:</strong> GoF notes that <code>getInstance()</code> can pick a concrete subclass using an environment setting or a name-to-singleton map. That keeps callers decoupled from the exact class.</li>
+            <li><strong>Idiomatic Java &amp; JDK Examples:</strong> A naive lazy <code>if (instance == null)</code> check is <strong>not thread-safe</strong> in Java. Instead, use an <strong>enum singleton</strong> (a Java <code>enum</code> with one constant like <code>INSTANCE</code>, which Java automatically protects against reflection and serialization tricks, per <em>Effective Java</em> Item 3). When you need lazy loading on a class, use the static Holder class idiom or <code>AtomicReference</code>. JDK examples include <code>java.lang.Runtime.getRuntime()</code>, <code>java.awt.Desktop.getDesktop()</code>, and <code>Collections.emptyList()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -100,34 +100,34 @@ public final class LazySpooler {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences (GoF):</strong> Controlled access to sole instance, cleaner namespace than globals, permits subclassing/refinement, can later relax to a fixed pool of N instances by changing only <code>getInstance()</code>, and avoids static-method rigidity (static methods cannot be overridden polymorphically).</li>
-            <li><strong>Modern Overuse &amp; Testing Liability:</strong> A global <code>getInstance()</code> introduces hidden dependencies, leaks mutable global state between unit tests, and prevents swapping test doubles unless callers depend on an interface injected via Dependency Injection (making the instance a "singleton-scoped bean" rather than a hard-coded Singleton class).</li>
-            <li><strong>Java Pitfalls:</strong> Implementing <code>Serializable</code> without <code>readResolve()</code> creates a second instance on deserialization; reflection via <code>setAccessible(true)</code> can invoke a private constructor unless using an <code>enum</code>; double-checked locking without <code>volatile</code> exposes partially constructed objects.</li>
+            <li><strong>Consequences (GoF):</strong> It controls access to the sole instance and keeps the global namespace clean. Unlike static helper methods, a Singleton object can be subclassed, and <code>getInstance()</code> can later change to return a pool of <em>N</em> objects without breaking callers.</li>
+            <li><strong>Modern Overuse &amp; Testing Liability:</strong> Calling <code>getInstance()</code> everywhere hides dependencies and leaks shared state between unit tests. It also makes mocking hard unless callers depend on an interface passed in via Dependency Injection.</li>
+            <li><strong>Java Pitfalls:</strong> Adding <code>Serializable</code> without <code>readResolve()</code> builds a second copy when reading bytes back. Reflection via <code>setAccessible(true)</code> can call a private constructor unless you use an <code>enum</code>. Double-checked locking without <code>volatile</code> can let another thread see a half-built object.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does GoF argue that a Singleton class with <code>getInstance()</code> is superior to a utility class full of <code>public static</code> methods? Give two reasons from GoF p. 128.</p>
+          <p>Why does GoF say a Singleton class with <code>getInstance()</code> beats a helper class full of <code>public static</code> methods? Give two reasons from GoF p. 128.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              1. <strong>Polymorphism / Subclassing:</strong> Static methods cannot be overridden polymorphically, whereas a Singleton object can be subclassed and configured at runtime.<br>
-              2. <strong>Changing Cardinality:</strong> With <code>getInstance()</code>, you can later change your mind and return a pool of <em>N</em> instances (or one per thread) without rewriting callers—whereas static methods hard-wire a single global state forever.
+              1. <strong>Polymorphism / Subclassing:</strong> You cannot override static methods polymorphically, but you can subclass a Singleton and pick which subclass to return at runtime.<br>
+              2. <strong>Changing Cardinality:</strong> Inside <code>getInstance()</code>, you can later decide to return a pool of <em>N</em> objects (or one per thread) without changing caller code. Static methods lock you to one global state forever.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate insists on using a <code>private static</code> constructor-based Singleton instead of an <code>enum</code> because "we might need a mock in unit tests." Why is neither static <code>getInstance()</code> ideal for mocking, and what is the clean fix?</summary>
+            <summary>Scenario: A teammate insists on a class with a <code>private</code> constructor instead of an <code>enum</code> because "we might need a mock in unit tests." Why do both static <code>getInstance()</code> styles hurt testing, and what is the clean fix?</summary>
             <div class="qa-answer">
-              Any hard-coded static <code>Foo.getInstance()</code> call couples callers directly to the global accessor, making unit-test isolation painful. Instead, define an interface (e.g., <code>Spooler</code>), inject it via constructor (Dependency Injection), and configure the DI container—or a single composition root—to share one instance in production while passing a mock in tests.
+              Any hard-coded static <code>Foo.getInstance()</code> call ties your code directly to that global lookup, making test isolation hard. Instead, define an interface (like <code>Spooler</code>) and pass it into the constructor (Dependency Injection). Configure your app's startup code (or DI container) to share one instance in production and pass a mock in tests.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You implement a lazy Singleton in Java using <code>AtomicReference&lt;Config&gt;</code> vs. double-checked locking. What happens if <code>volatile</code> is omitted on the field in double-checked locking?</summary>
+            <summary>Scenario: You build a lazy Singleton in Java using <code>AtomicReference&lt;Config&gt;</code> vs. double-checked locking. What breaks if you forget <code>volatile</code> on the field in double-checked locking?</summary>
             <div class="qa-answer">
-              Without <code>volatile</code>, instruction reordering allows Thread A to publish a non-null reference to <code>Config</code> before its constructor finishes initializing fields, causing Thread B to read stale/default field values. Using <code>enum</code>, the static Holder class idiom, or <code>volatile</code> (or <code>AtomicReference</code>) establishes the required happens-before edge.
+              Without <code>volatile</code>, the CPU or compiler can reorder writes. Thread A may publish a non-null reference to <code>Config</code> before its constructor finishes setting fields, so Thread B reads stale or default values. Using an <code>enum</code>, the static Holder class idiom, <code>volatile</code>, or <code>AtomicReference</code> gives the required visibility guarantee.
             </div>
           </details>
         </section>

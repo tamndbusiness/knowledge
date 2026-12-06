@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When a utility class groups static methods and constants with no explicit constructor, the Java compiler silently generates a public, parameterless default constructor—making a nonsensical class instantiable and subclassable. Marking the class <code>abstract</code> does not prevent instantiation either, because anyone can subclass it and instantiate the subclass.</p>
+          <p>Some classes (like <code>Math</code> or <code>Collections</code>) only group static helper methods and constants—creating an object of them makes no sense. If you do not write any constructor, Java automatically creates a public empty constructor, so anyone can create objects of the class. Making the class <code>abstract</code> does not stop this either, because someone can simply create a subclass and instantiate that.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a utility class like <code>java.lang.Math</code> as a public reference chart bolted to a library wall: you walk up and read formulas off it, you don't buy a copy of the wall to carry home. If you omit a constructor, Java assumes you forgot to put a doorknob on the chart and installs a free public door anyway. Putting a <code>private</code> constructor that throws <code>AssertionError</code> is like welding the door shut from the inside and leaving a note explaining why.</p>
+          <p>Think of <code>java.lang.Math</code> like a reference chart bolted to a classroom wall: you walk up and read formulas from it, you do not buy a copy of the wall to take home. If you leave out a constructor, Java thinks you forgot to put a handle on the wall and installs a free public door. Writing a <code>private</code> constructor that throws an error is like locking that door from the inside and taping a note on it: "Do not enter."</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Omit any public or package-private constructors so the compiler never emits a default constructor.</li>
-            <li>Write a single explicit <code>private</code> parameterless constructor.</li>
-            <li>Throw <code>new AssertionError()</code> inside that constructor so even accidental calls from within the class itself fail immediately.</li>
-            <li>Add a short comment explaining the counterintuitive constructor so maintainers don't delete it.</li>
+            <li>Do not write any public or package-private constructors, so Java will not add a default public one.</li>
+            <li>Write one explicit <code>private</code> constructor with no parameters.</li>
+            <li>Throw <code>new AssertionError()</code> inside it so even accidental calls from inside the class itself fail right away.</li>
+            <li>Add a brief comment explaining why the constructor is there so another developer does not delete it by mistake.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Compiler generates a public default constructor,
-// or 'abstract' misleads users into subclassing!
+              <pre><code>// Java creates a public constructor automatically,
+// and 'abstract' makes people think they should subclass it!
 public abstract class UtilityClass {
   public static int clamp(int v, int min, int max) { ... }
 }</code></pre>
@@ -73,7 +73,7 @@ public abstract class UtilityClass {
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
               <pre><code>public class UtilityClass {
-  // Suppress default constructor for noninstantiability
+  // Block object creation
   private UtilityClass() {
     throw new AssertionError();
   }
@@ -85,33 +85,33 @@ public abstract class UtilityClass {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Adds a slightly counterintuitive private constructor that exists solely so it can never be invoked; as a side effect, it also prevents subclassing.</li>
-            <li><strong>When NOT to use:</strong> Do not overuse static utility classes when behavior depends on replaceable state or resources (use dependency injection, Item 5), and since Java 8, static factory methods for an interface you own can live directly on the interface rather than a companion <code>Types</code> utility class.</li>
-            <li><strong>How it breaks:</strong> Making the class <code>abstract</code> without a private constructor invites callers to extend and instantiate it; leaving the private constructor empty allows a method or inner class inside the same file to accidentally instantiate it.</li>
+            <li><strong>Cost / Trade-off:</strong> Adds a strange-looking constructor whose only job is to never be called. As a side effect, no class can extend this class either.</li>
+            <li><strong>When NOT to use:</strong> Do not put behavior in static utility classes when it depends on replaceable state or settings (use dependency injection instead, Item 5). Also, in Java 8+, static helper methods for an interface you own can live directly on that interface instead of a separate utility class.</li>
+            <li><strong>How it breaks:</strong> Marking a utility class <code>abstract</code> without a private constructor invites callers to subclass and instantiate it; leaving the private constructor empty allows code inside the same class to accidentally call <code>new UtilityClass()</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Spot both flaws in <code>public abstract class StringUtils { public static boolean isBlank(String s) { ... } }</code> and fix them in 4 lines.</p>
+          <p>Find both mistakes in <code>public abstract class StringUtils { public static boolean isBlank(String s) { ... } }</code> and fix them in 4 lines.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Flaw 1: <code>abstract</code> implies the class is designed for inheritance and lets callers create <code>new StringUtils() {}</code>. Flaw 2: No explicit constructor means Java generates a <code>protected</code>/<code>public</code> default constructor. Fix: make it a concrete <code>public class StringUtils</code> with <code>private StringUtils() { throw new AssertionError(); }</code>.
+              Mistake 1: <code>abstract</code> suggests people should extend the class, and lets anyone write <code>new StringUtils() {}</code>. Mistake 2: Missing constructor means Java generates a default constructor. Fix: remove <code>abstract</code> and add <code>private StringUtils() { throw new AssertionError(); }</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate removes a private constructor that throws <code>AssertionError</code> because "nothing calls it, and coverage tools flag it as uncovered." Why was that constructor doing real work?</summary>
+            <summary>Scenario: A teammate deletes a private constructor that throws <code>AssertionError</code> because "nothing calls it, and test coverage says 0%." Why was that constructor actually protecting the class?</summary>
             <div class="qa-answer">
-              Its presence suppresses the compiler's implicit public parameterless constructor, preventing external instantiation <em>and</em> preventing subclassing (since subclasses must invoke a superclass constructor). Throwing <code>AssertionError</code> also guards against accidental internal calls.
+              Simply having that <code>private</code> constructor stops the Java compiler from creating a hidden public default constructor. That blocks external callers from creating objects <em>and</em> blocks anyone from subclassing the class. Throwing <code>AssertionError</code> also catches accidental calls from inside the class itself.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You want to create a subclass of <code>Math</code> to add a new static helper. Why does the Java compiler reject <code>class MyMath extends Math</code>?</summary>
+            <summary>Scenario: Someone wants to write <code>class MyMath extends Math</code> to add one helper method. Even if <code>Math</code> were not <code>final</code>, why would Java still reject it if <code>Math</code> had only a private constructor?</summary>
             <div class="qa-answer">
-              Even if <code>Math</code> were not <code>final</code>, every subclass constructor implicitly or explicitly invokes <code>super()</code>. Because a noninstantiable utility class has only a <code>private</code> constructor, no subclass has an accessible superclass constructor to call.
+              Every child class constructor must call a parent class constructor (<code>super()</code>). If the parent class has only a <code>private</code> constructor, no child class can access it, so inheritance is impossible.
             </div>
           </details>
         </section>

@@ -47,36 +47,36 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Using <code>String</code> to represent numbers, booleans, enums, composite aggregates, or capability keys discards compile-time type safety, forces fragile parsing around delimiter characters, and creates global namespace collisions and security holes.</p>
+          <p>Using <code>String</code> to hold numbers, booleans, enums, grouped fields, or access keys removes compile-time type safety. It also forces slow, brittle text splitting around separator characters and opens up name clashes and security holes.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Treating <code>String</code> as a universal container is like writing every field on a sticky note glued together with <code>#</code> signs and telling people "pick a unique password string to open your locker." If any value happens to contain <code>#</code>, your parser shatters; and if two coworkers accidentally pick the same string <code>"counter"</code>, they overwrite each other's locker—or worse, a malicious coworker guesses your string key and steals your data.</p>
+          <p>Using <code>String</code> for everything is like taping several fields together with <code>#</code> signs and telling users "pick a secret word to open your locker." If any value contains <code>#</code>, your code splits the string in the wrong place. And if two teams pick the same word like <code>"counter"</code>, they overwrite each other's locker—or a bad actor guesses the word and steals private data.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Parse textual input immediately into true value types (<code>int</code>, <code>float</code>, <code>BigInteger</code>, <code>boolean</code>, or an <code>enum</code>) unless the data is genuinely text.</li>
-            <li>Replace delimited aggregate strings (<code>className + "#" + i.next()</code>) with a dedicated class, often a <code>private static</code> member class with proper <code>equals</code>, <code>toString</code>, and <code>compareTo</code>.</li>
-            <li>Never use strings as capabilities/keys in a shared namespace (like a naive <code>ThreadLocal.set(String key, Object val)</code>); use an unforgeable object key or better yet, make the parameterized object itself the handle (<code>ThreadLocal&lt;T&gt;</code>).</li>
+            <li>Convert text inputs right away into real types (<code>int</code>, <code>float</code>, <code>BigInteger</code>, <code>boolean</code>, or an <code>enum</code>) unless the data is truly text.</li>
+            <li>Replace joined strings like <code>className + "#" + i.next()</code> with a small class. Often a <code>private static</code> nested class with proper <code>equals</code>, <code>toString</code>, and <code>compareTo</code> works best.</li>
+            <li>Never use strings as keys or permissions in a shared space (like a naive <code>ThreadLocal.set(String key, Object val)</code>). Use an unforgeable object key—or better, make the generic object itself the handle (<code>ThreadLocal&lt;T&gt;</code>).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// 1) Aggregate crammed into a delimited string:
+              <pre><code>// 1) Grouped values crammed into one string:
 String compoundKey = className + "#" + i.next();
 
-// 2) String capability: collisions + no type safety + forgeable!
+// 2) String key: name clashes + no type safety + easy to guess!
 public static void set(String key, Object value);
 public static Object get(String key);</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// 1) Dedicated static member class for the aggregate:
+              <pre><code>// 1) Small nested class for grouped fields:
 private static final class EntryKey {
     final String className; final int index; ...
 }
-// 2) Parameterized, unforgeable ThreadLocal&lt;T&gt;:
+// 2) Generic, unforgeable ThreadLocal&lt;T&gt;:
 public final class ThreadLocal&lt;T&gt; {
     public void set(T value);
     public T get();
@@ -87,21 +87,21 @@ public final class ThreadLocal&lt;T&gt; {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Defining a small value/aggregate class or enum takes a few extra lines, but eliminates string parsing overhead, gains compile-time type safety, and lets you customize <code>equals</code>/<code>compareTo</code>.</li>
-            <li><strong>When NOT to use:</strong> Keep <code>String</code> when the data is genuinely free-form human or textual data (names, titles, descriptions).</li>
-            <li><strong>How it breaks:</strong> If a field inside <code>className + "#" + id</code> ever contains <code>#</code>, splitting breaks; and string-keyed capabilities let any unrelated or malicious caller collide on or forge the same key name.</li>
+            <li><strong>Cost / Trade-off:</strong> Writing a small value class or enum takes a few extra lines. In return, you avoid slow text parsing, get compile-time type checks, and control <code>equals</code> and <code>compareTo</code>.</li>
+            <li><strong>When NOT to use:</strong> Keep <code>String</code> when the data really is free-form text, such as names, titles, or descriptions.</li>
+            <li><strong>How it breaks:</strong> If a field inside <code>className + "#" + id</code> ever contains <code>#</code>, splitting breaks. With string keys, two separate modules can pick the same key name by accident, or an attacker can guess a key name and read private data.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Trace the 3-step evolution from Item 62 that turns <code>ThreadLocal.set(String key, Object value)</code> into <code>java.lang.ThreadLocal&lt;T&gt;</code>.</p>
+          <p>Describe the 3 steps from Item 62 that turn <code>ThreadLocal.set(String key, Object value)</code> into <code>java.lang.ThreadLocal&lt;T&gt;</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <ol>
-                <li>Replace <code>String key</code> with an unforgeable <code>Key</code> capability class (<code>static Key getKey()</code>).</li>
-                <li>Move static <code>set(key, val)</code>/<code>get(key)</code> onto instance methods of the key itself and delete the outer class, renaming <code>Key</code> to <code>ThreadLocal</code>.</li>
-                <li>Parameterize <code>ThreadLocal&lt;T&gt;</code> with generics so <code>get()</code> returns <code>T</code> without casts.</li>
+                <li>Replace <code>String key</code> with an unforgeable <code>Key</code> object (<code>static Key getKey()</code>).</li>
+                <li>Move static <code>set(key, val)</code> and <code>get(key)</code> onto instance methods of the key itself, remove the outer class, and rename <code>Key</code> to <code>ThreadLocal</code>.</li>
+                <li>Add generics (<code>ThreadLocal&lt;T&gt;</code>) so <code>get()</code> returns <code>T</code> without unsafe casts.</li>
               </ol>
             </div>
           </details>
@@ -109,15 +109,15 @@ public final class ThreadLocal&lt;T&gt; {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Why is representing an aggregate key as <code>userId + "#" + regionCode</code> worse than a private static member class even if neither field currently contains <code>#</code>?</summary>
+            <summary>Scenario: Why is building a key as <code>userId + "#" + regionCode</code> worse than a private static nested class, even if neither value contains <code>#</code> today?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Parsing fields back out is slow and fragile if formats change, you lose proper <code>equals</code>/<code>compareTo</code>/<code>toString</code> semantics (stuck with lexicographical <code>String</code> ordering), and you forfeit compile-time type checking.
+              <strong>Answer:</strong> Splitting strings back apart is slow and breaks if formats change. You also lose proper <code>equals</code>, <code>compareTo</code>, and <code>toString</code> behavior (you are stuck with alphabetical <code>String</code> order) and lose compile-time type safety.
             </div>
           </details>
           <details class="qa">
-            <summary>What two distinct failure modes happen when an API uses client-supplied strings as capability keys for per-thread storage?</summary>
+            <summary>Scenario: What two bugs or risks happen when an API uses caller-supplied strings as keys for per-thread storage?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> (1) Accidental namespace collisions—two independent modules pick the same string name and clobber each other's values; (2) poor security—a malicious caller can guess or reuse another caller's key to read or corrupt private data.
+              <strong>Answer:</strong> (1) Accidental name clashes: two separate modules pick the same string and overwrite each other's values. (2) Poor security: a malicious caller can guess or reuse another caller's key to read or change private data.
             </div>
           </details>
         </section>

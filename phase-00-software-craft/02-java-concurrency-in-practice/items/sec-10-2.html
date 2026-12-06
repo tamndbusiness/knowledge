@@ -44,18 +44,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Deadlock-freedom cannot be verified by inspecting one method in isolation because two individually reasonable methods can acquire the same pair of locks in opposite orders. You need both a design discipline that keeps multi-lock sites small and globally ordered, and runtime diagnostics (timed lock attempts and JVM thread dumps) to surface and pinpoint cycles if they slip into production.</p>
+          <p>You cannot prove a program is deadlock-free by reading one method alone. Two methods can look fine on their own yet grab the same two locks in opposite orders. You need both a design habit that keeps multi-lock code small and ordered, and runtime tools (timed lock tries and JVM thread dumps) to find circles if they reach production.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of auditing a city's intersections for gridlock. First you eliminate unnecessary two-way crossings (never holding more than one lock, or using open calls). For the few crossings that remain, you enforce one-way traffic signs citywide (global lock ordering). If gridlock still happens, a traffic helicopter (the JVM thread dump) snaps an aerial photo showing exactly which car is blocking which lane, and timed traffic lights (<code>tryLock</code> with timeout) let a driver back out and retry instead of sitting in the intersection forever.</p>
+          <p>Think of fixing city traffic gridlock. First, remove two-way crossings wherever you can by holding only one lock or making open calls. For the few crossings left, put up one-way signs across the whole city (<em>global lock ordering</em>). If gridlock still happens, a traffic helicopter (a <em>JVM thread dump</em>) takes an aerial photo showing which car blocks which lane. Timed traffic lights (<code>tryLock</code> with a timeout) also let a driver back out and try again instead of waiting forever.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Two-part deadlock audit:</strong> Identify every code path that can hold multiple locks simultaneously (shrunk dramatically by open calls), then perform a global analysis confirming consistent lock ordering across the entire program.</li>
-            <li><strong>Timed lock attempts (<code>Lock.tryLock(timeout, unit)</code>):</strong> Unlike intrinsic <code>synchronized</code> blocks that wait forever, explicit <code>Lock</code> timeouts let a thread regain control, release any locks it already holds, back off, and retry—or log diagnostic context and fail gracefully.</li>
-            <li><strong>Thread dump diagnosis:</strong> Send <code>SIGQUIT</code> (<code>kill -3</code>) or press <code>Ctrl-\</code> (Unix) / <code>Ctrl-Break</code> (Windows) to trigger a thread dump. The JVM searches the wait-for graph for cycles and prints a <code>Found one Java-level deadlock</code> report listing threads, monitors held, stack frames, and monitors awaited.</li>
+            <li><strong>Two-part deadlock audit:</strong> Find every place in your code that can hold more than one lock at once (open calls keep this list very short). Then check the whole program to confirm every path grabs those locks in the same order.</li>
+            <li><strong>Timed lock attempts (<code>Lock.tryLock(timeout, unit)</code>):</strong> Built-in <code>synchronized</code> blocks wait forever. Explicit <code>Lock</code> timeouts let a thread stop waiting, drop locks it already holds, pause, and retry—or log useful details and fail cleanly.</li>
+            <li><strong>Thread dump diagnosis:</strong> Send <code>SIGQUIT</code> (<code>kill -3</code>) or press <code>Ctrl-\</code> (Unix) / <code>Ctrl-Break</code> (Windows) to print a thread dump. The JVM checks wait graphs for circles and prints a <code>Found one Java-level deadlock</code> report showing threads, held locks, stack lines, and awaited locks.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -90,33 +90,33 @@ if (lockA.tryLock(timeout, unit)) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Timed <code>tryLock</code> cannot tell a real deadlock apart from an infinite loop or a slow peer holding the lock, and backing off only works when both locks are acquired together in one scope—you cannot safely release an outer lock acquired higher up in nested method calls.</li>
-            <li><strong>When NOT to use:</strong> Do not use timed <code>tryLock</code> as an excuse to ignore lock ordering; consistent lock ordering prevents deadlocks deterministically, whereas timed backoff only provides probabilistic avoidance/recovery.</li>
-            <li><strong>How it breaks:</strong> In Java 5.0, explicit <code>Lock</code> objects do not appear in thread dumps at all; Java 6 adds explicit-lock deadlock detection, but unlike intrinsic monitors (which pinpoint the exact stack frame), explicit <code>Lock</code> entries only identify the owning thread, making root-cause tracing less precise.</li>
+            <li><strong>Cost / Trade-off:</strong> A timed <code>tryLock</code> cannot tell a real deadlock apart from an infinite loop or a slow thread holding the lock. Also, backing out only works when you grab both locks in one method—you cannot safely drop an outer lock grabbed higher up in the call stack.</li>
+            <li><strong>When NOT to use:</strong> Do not use timed <code>tryLock</code> as an excuse to skip lock ordering. Consistent lock ordering blocks deadlocks completely, while timed retries only help you recover by chance.</li>
+            <li><strong>How it breaks:</strong> In Java 5.0, explicit <code>Lock</code> objects do not show up in thread dumps at all. Java 6 finds deadlocks across explicit locks, but unlike <code>synchronized</code> monitors (which show the exact line of code), explicit <code>Lock</code> reports only name the owning thread.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why did the production J2EE deadlock in Listing 10.7 (<code>MumbleDBConnection</code> vs. <code>MumbleDBCallableStatement</code>) survive extensive testing of each component in isolation?</p>
+          <p>Why did the live J2EE deadlock in Listing 10.7 (<code>MumbleDBConnection</code> vs. <code>MumbleDBCallableStatement</code>) slip past heavy testing of each part on its own?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> It required two non-fatal bugs to interact simultaneously: (1) the JDBC driver acquired locks on <code>Connection</code> and <code>Statement</code> in inconsistent orders across <code>close()</code> vs. <code>commit()</code>/<code>sendBatch()</code>, and (2) the application erroneously shared a single JDBC <code>Connection</code> across multiple threads concurrently instead of confining it to one thread. Neither bug triggered a failure until both occurred together.</p>
+              <p><strong>Check:</strong> Two separate bugs had to meet at the same time: (1) the JDBC driver grabbed locks on <code>Connection</code> and <code>Statement</code> in different orders in <code>close()</code> vs. <code>commit()</code>/<code>sendBatch()</code>, and (2) the app wrongly shared one JDBC <code>Connection</code> across threads instead of keeping it on one thread. Neither bug deadlocked until both happened together.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You suspect a stalled JVM in production is deadlocked, and all locks in your codebase are <code>synchronized</code> monitors. What signal do you send, and what information does the JVM output?</summary>
+            <summary>Scenario: You think a stuck JVM in production is deadlocked, and your code uses only <code>synchronized</code> locks. What signal do you send, and what does the JVM print?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Send <code>SIGQUIT</code> (<code>kill -3</code> on Unix, <code>Ctrl-\</code>, or <code>Ctrl-Break</code> on Windows). The JVM searches the wait-for graph for cycles and prints each deadlocked thread's stack trace, the exact stack frame where each intrinsic monitor was locked, and which monitor each thread is waiting to lock.
+              <strong>Answer:</strong> Send <code>SIGQUIT</code> (<code>kill -3</code> on Unix, <code>Ctrl-\</code>, or <code>Ctrl-Break</code> on Windows). The JVM looks for circles in the wait graph and prints each deadlocked thread's stack trace, the exact stack frame that grabbed each lock, and the lock each thread is waiting for.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Method A acquires <code>Lock1</code>, then calls Method B, which calls <code>lock2.tryLock(5, SECONDS)</code> and times out. Why can't Method B recover cleanly like a dual-<code>tryLock</code> loop?</summary>
+            <summary>Scenario: Method A grabs <code>Lock1</code>, then calls Method B, which calls <code>lock2.tryLock(5, SECONDS)</code> and times out. Why can't Method B recover cleanly like a loop that tries both locks?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Because <code>Lock1</code> was acquired by an outer caller, Method B cannot safely release <code>Lock1</code> to break the cycle (even if it knew <code>Lock1</code> was held). Timed backoff recovery only works when the conflicting locks are acquired together in the same method.
+              <strong>Answer:</strong> Because an outer caller grabbed <code>Lock1</code>, Method B cannot safely unlock <code>Lock1</code> to break the circle (even if it knew <code>Lock1</code> was held). Timed back-off recovery only works when one method grabs both conflicting locks together.
             </div>
           </details>
         </section>

@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Most event-loop interactions are tiny, fast state updates (toggling a button color, updating a counter, firing a view-refresh callback, parsing a small in-memory frame). Spinning up background threads for sub-millisecond work adds needless synchronization and thread-hopping complexity when the event thread can safely run the whole action sequentially with zero locking.</p>
+          <p>Most UI and event-loop actions are tiny, quick updates: changing a button color, updating a number, firing a view refresh, or reading a small memory message. Moving sub-millisecond work to a background thread adds pointless locking and thread switching when the event thread can finish it safely in one step.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A short-running event task is a quick "tap and go" at the reception desk—no need to file a work order with the back-office warehouse when you can hand the guest their keycard in 1 millisecond. Building a unified <code>GuiExecutor</code> (Listing 9.2) on top of the event loop works like a smart intercom: if you're already standing at the reception desk (<code>isEventDispatchThread()</code>), just speak immediately (<code>r.run()</code>); if you're calling from the back office, drop a slip in the reception inbox (<code>invokeLater(r)</code>).</p>
+          <p>A short UI task is a quick "tap and go" at a hotel front desk. You do not send a work order to the warehouse when you can hand over a keycard in 1 millisecond. A shared <code>GuiExecutor</code> (Listing 9.2) acts like a smart intercom: if you are already standing at the front desk (<code>isEventDispatchThread()</code>), speak right away (<code>r.run()</code>); if you are in the back room, drop a note in the front-desk inbox (<code>invokeLater(r)</code>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Model the event loop conceptually as a single-threaded <code>Executor</code> (as in Listing 9.1's conceptual <code>SwingUtilities</code> backed by <code>newSingleThreadExecutor</code>).</li>
-            <li>Wrap event-loop dispatch behind an <code>Executor</code> singleton like <code>GuiExecutor</code> (Listing 9.2): if <code>isEventDispatchThread()</code> is true, execute <code>r.run()</code> inline; otherwise delegate to <code>invokeLater(r)</code> (just as Netty's <code>if (eventLoop.inEventLoop()) task.run(); else eventLoop.execute(task);</code>).</li>
-            <li>Keep short-lived handlers (like Listing 9.3's button color change or Figure 9.2's model-to-view <code>fireXxx</code> updates) completely inside the event thread—so control never leaves the thread and no synchronization is required.</li>
+            <li>Think of the event loop as a single-threaded <code>Executor</code> (like Listing 9.1's conceptual <code>SwingUtilities</code> built on <code>newSingleThreadExecutor</code>).</li>
+            <li>Wrap event-loop dispatch in a helper like <code>GuiExecutor</code> (Listing 9.2): if <code>isEventDispatchThread()</code> is true, run <code>r.run()</code> right away; otherwise call <code>invokeLater(r)</code> (just like Netty's <code>if (eventLoop.inEventLoop()) task.run(); else eventLoop.execute(task);</code>).</li>
+            <li>Keep short handlers (like Listing 9.3's button color change or Figure 9.2's <code>fireXxx</code> model updates) completely on the event thread. Control never leaves that thread, so no locks are needed.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -88,33 +88,33 @@ GuiExecutor.instance().execute(() -&gt; model.setStatus("ready"));</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Running inline when already on the event thread avoids queue-hop latency and extra task allocations, while preserving strict single-thread safety.</li>
-            <li><strong>When NOT to stay inline on the event loop:</strong> Whenever the handler could hit disk, network, large collections, or contested locks—what looks "short" with 10 items in dev can freeze the event loop with 100,000 items in production.</li>
-            <li><strong>How it breaks:</strong> Model notification methods (like Swing's <code>fireXxx</code> or synchronous observer callbacks) invoke view listeners <em>directly</em> on the calling thread rather than posting to the event queue—calling them from a background thread leaks background execution straight into confined presentation components.</li>
+            <li><strong>Cost / Trade-off:</strong> Running right away when already on the event thread skips queue delays and extra objects, while keeping single-thread safety.</li>
+            <li><strong>When NOT to stay on the event loop:</strong> Move tasks off the loop if they can hit disk, network, huge lists, or slow locks. Code that looks "fast" with 10 items in testing can freeze the app with 100,000 items in production.</li>
+            <li><strong>How it breaks:</strong> Model update methods (like Swing's <code>fireXxx</code>) call view listeners <em>directly</em> on the caller's thread instead of queuing an event. Calling them from a background thread runs UI updates on the wrong thread and breaks thread safety.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>GuiExecutor.execute(Runnable r)</code> (Listing 9.2) check <code>SwingUtilities.isEventDispatchThread()</code> instead of unconditionally calling <code>invokeLater(r)</code>, and why must <code>fireXxx</code> model-change methods be called only on the event thread?</p>
+          <p>Why does <code>GuiExecutor.execute(Runnable r)</code> (Listing 9.2) check <code>SwingUtilities.isEventDispatchThread()</code> instead of always calling <code>invokeLater(r)</code>? Also, why must <code>fireXxx</code> model-change methods run only on the event thread?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Checking <code>isEventDispatchThread()</code> lets callers already on the event thread run <code>r.run()</code> synchronously right away instead of deferring it to the back of the event queue, while non-event threads safely enqueue <code>r</code> via <code>invokeLater</code>. Model <code>fireXxx</code> methods invoke registered view listeners directly on the caller's thread rather than enqueueing an event—so calling <code>fireXxx</code> off the event thread runs view UI updates on the wrong thread, violating thread confinement.
+              Checking <code>isEventDispatchThread()</code> lets code already on the event thread run <code>r.run()</code> right away instead of waiting at the back of the queue, while background threads safely queue <code>r</code> with <code>invokeLater</code>. Model <code>fireXxx</code> methods call view listeners directly on the caller's thread instead of posting an event, so calling <code>fireXxx</code> off the event thread updates UI views from the wrong thread.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: In a modern reactive or Netty system, you see <code>if (eventLoop.inEventLoop()) r.run(); else eventLoop.execute(r);</code>. Which JCIP Chapter 9 pattern is this, and what subtle ordering change happens when <code>r</code> runs inline vs. queued?</summary>
+            <summary>Scenario: In Netty or a reactive app, you see <code>if (eventLoop.inEventLoop()) r.run(); else eventLoop.execute(r);</code>. Which JCIP Chapter 9 pattern is this, and how does execution order change between inline vs. queued?</summary>
             <div class="qa-answer">
-              It is the <code>GuiExecutor</code> pattern (Listing 9.2). Running inline executes <code>r</code> <em>immediately</em> before the current method returns (depth-first), whereas <code>execute(r)</code> defers <code>r</code> behind any tasks already waiting in the event loop queue (FIFO).
+              It is the <code>GuiExecutor</code> pattern (Listing 9.2). Running inline executes <code>r</code> <em>right away</em> before the current method returns, whereas <code>execute(r)</code> puts <code>r</code> behind tasks already waiting in the FIFO event queue.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Under what two conditions can you safely ignore locking inside an event-loop handler?</summary>
+            <summary>Scenario: Under what two rules can you safely skip locks inside an event-loop handler?</summary>
             <div class="qa-answer">
-              When (1) the task is genuinely short-lived so it won't stall the loop, and (2) it accesses only event-thread-confined objects (or objects that are themselves thread-safe).
+              When (1) the task is truly short so it will not stall the loop, and (2) it only touches objects confined to the event thread (or objects that are already thread-safe).
             </div>
           </details>
         </section>

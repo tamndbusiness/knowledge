@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When multiple developers edit shared code, teams suffer the <strong>"morning after syndrome"</strong>: code that worked yesterday breaks overnight because someone else modified a dependency. Weekly builds merely delay integration until Friday collapses into Thursday and biweekly crises. Partitioning into versioned components eliminates that chaos only if the dependency graph follows three coupling principles: <strong>ADP</strong> (Acyclic Dependencies), <strong>SDP</strong> (Stable Dependencies), and <strong>SAP</strong> (Stable Abstractions).</p>
+          <p>When many developers edit shared code, teams hit the <strong>"morning after syndrome"</strong>: code that worked yesterday breaks today because someone else changed a dependency. Weekly builds only hide this pain until integration breaks down on Fridays and stretches to biweekly crises. Splitting code into versioned components stops that chaos only if the connections between them follow three coupling rules: <strong>ADP</strong> (Acyclic Dependencies), <strong>SDP</strong> (Stable Dependencies), and <strong>SAP</strong> (Stable Abstractions).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of <strong>ADP</strong> as a one-way waterfall: water flows from top components down to foundational ones, so teams can build bottom-up and adopt upstream releases at their own pace. A single cycle turns two teams into conjoined twins forced onto the exact same build. <strong>SDP</strong> defines stability like a heavy oak table versus a coin balanced on its edge: a component with many incoming dependents (<em>Fan-in</em>) and zero outgoing dependencies (<em>Fan-out</em>) is hard to move (<code>I = 0</code>), whereas an edge component with no dependents (<code>I = 1</code>) is easy to change—arrows must point toward lower <code>I</code>. <strong>SAP</strong> adds the rule that hard-to-move components (<code>I = 0</code>) must be abstract (<code>A = 1</code>) so they can still be extended without modification, keeping components on the <strong>Main Sequence</strong> away from the rigid <em>Zone of Pain</em> <code>(0, 0)</code> and dead <em>Zone of Uselessness</em> <code>(1, 1)</code>.</p>
+          <p>Picture <strong>ADP</strong> as a one-way waterfall: dependencies flow downward from top components to lower ones, so teams can build bottom-up and adopt new releases when ready. One loop (cycle) turns two teams into joined twins stuck on the same build. <strong>SDP</strong> compares stability to a heavy oak table versus a coin balanced on its edge. A component with many incoming callers (<em>Fan-in</em>) and zero outgoing calls (<em>Fan-out</em>) is hard to move (<code>I = 0</code>). A component with no callers (<code>I = 1</code>) is easy to change, so arrows must always point toward lower <code>I</code>. <strong>SAP</strong> adds that hard-to-move components (<code>I = 0</code>) must be abstract (<code>A = 1</code>) so teams can extend them without editing them. That keeps modules on the <strong>Main Sequence</strong>, away from the rigid <em>Zone of Pain</em> <code>(0, 0)</code> and the dead <em>Zone of Uselessness</em> <code>(1, 1)</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>ADP (Acyclic Dependencies Principle):</strong> <em>Allow no cycles in the component dependency graph.</em> Keep it a Directed Acyclic Graph (DAG). Break any cycle in two ways: (a) apply <strong>DIP</strong> by putting an interface in the depended-on component and implementing it in the caller, or (b) extract the shared classes into a new component that both depend on.</li>
-            <li><strong>SDP (Stable Dependencies Principle):</strong> <em>Depend in the direction of stability.</em> Compute positional instability <code>I = Fan-out / (Fan-in + Fan-out)</code> in <code>[0, 1]</code>, where <code>Fan-in</code> counts external classes depending on classes inside the component and <code>Fan-out</code> counts external classes depended on by classes inside it. Every dependency edge must satisfy <code>I(caller) &gt; I(callee)</code>.</li>
-            <li><strong>SAP (Stable Abstractions Principle):</strong> <em>A component should be as abstract as it is stable.</em> Measure abstractness <code>A = Na / Nc</code> (abstract classes + interfaces divided by total classes). Together, SDP + SAP are DIP for components.</li>
-            <li><strong>Main Sequence &amp; Distance Metric:</strong> Ideal components sit near <code>(I=0, A=1)</code> or <code>(I=1, A=0)</code> along the Main Sequence <code>A + I = 1</code>. Measure deviation with <code>D = |A + I - 1|</code> in <code>[0, 1]</code> (<code>0</code> is optimal; track spikes over releases, e.g., <code>D &gt; 0.1</code>).</li>
+            <li><strong>ADP (Acyclic Dependencies Principle):</strong> <em>Allow no cycles in the component dependency graph.</em> Keep it a one-way tree/DAG (Directed Acyclic Graph). Break any cycle in two ways: (a) apply <strong>DIP</strong> by placing an interface in the target component and implementing it in the caller, or (b) move shared classes into a new component that both depend on.</li>
+            <li><strong>SDP (Stable Dependencies Principle):</strong> <em>Depend in the direction of stability.</em> Measure instability <code>I = Fan-out / (Fan-in + Fan-out)</code> from <code>0</code> to <code>1</code>. Here, <code>Fan-in</code> counts outside classes that depend on classes inside this component, and <code>Fan-out</code> counts outside classes that this component depends on. Every arrow must satisfy <code>I(caller) &gt; I(callee)</code>.</li>
+            <li><strong>SAP (Stable Abstractions Principle):</strong> <em>A component should be as abstract as it is stable.</em> Measure abstractness <code>A = Na / Nc</code> (abstract classes plus interfaces divided by total classes). Together, SDP and SAP work like DIP at the component level.</li>
+            <li><strong>Main Sequence &amp; Distance Metric:</strong> Healthy components sit near <code>(I=0, A=1)</code> or <code>(I=1, A=0)</code> along the line <code>A + I = 1</code>. Measure how far a component drifts with <code>D = |A + I - 1|</code> in <code>[0, 1]</code> (<code>0</code> is best; watch for spikes over releases, such as <code>D &gt; 0.1</code>).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -79,7 +79,7 @@ public class User {
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
               <pre><code>// Break cycle with DIP: interface lives in Entities (stable, abstract),
-// Authorizer (unstable) implements it -&gt; DAG restored, I decreases along arrow
+// Authorizer (unstable) implements it -&gt; DAG restored, I drops along arrow
 package com.app.entities;
 
 public interface PermissionPolicy {
@@ -97,33 +97,33 @@ public class User {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> In statically typed languages like Java, enforcing SDP/SAP often creates pure-interface "abstract components" containing zero executable code (unlike Ruby/Python where duck typing needs no interface declarations). Also, component dependency graphs cannot be designed top-down at project start—they evolve and "jitter" as classes emerge because they map buildability/maintainability, not business features.</li>
-            <li><strong>Nuance on the Zone of Pain <code>(0, 0)</code>:</strong> Not every concrete, heavily depended-on component is painful—Martin notes <em>volatility</em> is an implicit third axis. Java's <code>String</code> sits near <code>(0, 0)</code> yet is harmless because it almost never changes; a volatile relational DB schema sitting near <code>(0, 0)</code> causes severe pain.</li>
-            <li><strong>Zone of Uselessness <code>(1, 1)</code>:</strong> Components packed with leftover abstract classes/interfaces that nobody implements or depends on become dead architectural detritus.</li>
+            <li><strong>Cost / Trade-off:</strong> In typed languages like Java, following SDP and SAP often creates interface-only "abstract components" with no runnable code (Ruby or Python skip this with duck typing). Also, you cannot design the component graph top-down on day one. It grows and shifts ("jitters") as classes appear, because it maps buildability rather than business features.</li>
+            <li><strong>Nuance on the Zone of Pain <code>(0, 0)</code>:</strong> Not every concrete, heavily used component hurts—<em>volatility</em> (how often it changes) is a hidden third factor. Java's <code>String</code> sits near <code>(0, 0)</code> but causes no pain because it almost never changes, whereas a changing SQL schema near <code>(0, 0)</code> causes severe pain.</li>
+            <li><strong>Zone of Uselessness <code>(1, 1)</code>:</strong> Components filled with leftover interfaces and abstract classes that nobody implements or uses become dead code.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A Java component <code>OrderCore</code> has <code>Nc = 10</code> classes (<code>4</code> are interfaces/abstract classes). Outside components have <code>6</code> classes importing from <code>OrderCore</code>, and <code>OrderCore</code> classes import <code>2</code> external classes. Compute <code>I</code>, <code>A</code>, and <code>D</code>, and interpret the result.</p>
+          <p>A Java component <code>OrderCore</code> has <code>Nc = 10</code> classes, and <code>4</code> of them are interfaces or abstract classes. Outside components have <code>6</code> classes that import from <code>OrderCore</code>, and <code>OrderCore</code> imports <code>2</code> outside classes. Find <code>I</code>, <code>A</code>, and <code>D</code>, and explain what they mean.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>Fan-in = 6</code>, <code>Fan-out = 2</code> &rArr; <code>I = 2 / (6 + 2) = 0.25</code>. <code>A = 4 / 10 = 0.40</code>. Distance from the Main Sequence <code>D = |0.40 + 0.25 - 1| = 0.35</code>. Since <code>D = 0.35</code> is noticeably above 0 (well past a typical <code>0.1</code> threshold), <code>OrderCore</code> leans toward the Zone of Pain—either extract concrete helpers out (raising <code>A</code>) or invert its outgoing/incoming dependencies to align stability and abstractness.
+              <code>Fan-in = 6</code> and <code>Fan-out = 2</code>, so <code>I = 2 / (6 + 2) = 0.25</code>. <code>A = 4 / 10 = 0.40</code>. Distance from the Main Sequence is <code>D = |0.40 + 0.25 - 1| = 0.35</code>. Since <code>0.35</code> is well above a typical <code>0.1</code> warning mark, <code>OrderCore</code> is drifting toward the Zone of Pain. Move concrete helpers out (to raise <code>A</code>) or flip dependencies so stability and abstractness match.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Component <code>FlexibleUI</code> (<code>I = 0.9</code>) is meant to change daily, while <code>CoreBilling</code> (<code>I = 0.1</code>) is heavily depended on. A developer adds an import from <code>CoreBilling</code> to a helper class in <code>FlexibleUI</code>. What happens to <code>FlexibleUI</code>?</summary>
+            <summary>Scenario: Component <code>FlexibleUI</code> (<code>I = 0.9</code>) should be easy to change daily, while <code>CoreBilling</code> (<code>I = 0.1</code>) has many callers. A developer adds an import in <code>CoreBilling</code> that points to a helper inside <code>FlexibleUI</code>. What happens to <code>FlexibleUI</code>?</summary>
             <div class="qa-answer">
-              Even without changing a single line inside <code>FlexibleUI</code>, it immediately becomes hard to change because <code>CoreBilling</code> and all of <code>CoreBilling</code>'s dependents are now coupled to it (violating <strong>SDP</strong>). Fix it by inverting the dependency with an interface in an abstract component (<code>I = 0</code>) that both depend on.
+              Even without editing <code>FlexibleUI</code>, it suddenly becomes hard to change. <code>CoreBilling</code> and all of its callers now depend on <code>FlexibleUI</code>, which breaks <strong>SDP</strong>. Fix this by placing an interface in a stable abstract component (<code>I = 0</code>) so both components depend on the interface instead.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Before writing a single class for a greenfield product, an architect draws a complete 12-box component dependency diagram based on functional use cases. Why does Ch 14 warn against this?</summary>
+            <summary>Scenario: Before writing any classes for a new app, an architect draws a full 12-box component dependency diagram based on user features. Why does Ch 14 warn against this?</summary>
             <div class="qa-answer">
-              Component dependency diagrams are <strong>not</strong> functional decompositions—they are a map of buildability, reusability, and volatility isolation. Before classes exist, you don't yet know common closure (CCP), reusable clusters (CRP), or emerging cycles (ADP); component structure evolves bottom-up alongside the logical design.
+              Component dependency diagrams do <strong>not</strong> map business features—they map how you build, reuse, and isolate changing parts. Before classes exist, you do not yet know what changes together (CCP), what gets reused together (CRP), or where cycles form (ADP). Component graphs grow bottom-up alongside the class design.
             </div>
           </details>
         </section>

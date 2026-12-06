@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Teams routinely treat "architecture" as high-level boxes divorced from "design" details at the code level—and then defer code quality under the slogan "we can clean it up later." Robert C. Martin asserts there is <strong>no difference</strong> between design and architecture: low-level decisions and high-level structure form a single continuous fabric. The sole goal of software architecture is to <strong>minimize the human resources required to build and maintain the required system</strong>. When design degrades, Jason Gorman's case study shows the "signature of a mess": headcount and monthly payroll soar (to \$20M/month by release 8), cost per line of code rises 40x, and developer productivity collapses asymptotically toward zero because engineers spend all their effort moving the mess from place to place.</p>
+          <p>Many teams split "architecture" (big boxes) from "design" (code details). They rush features out and say, "We can clean it up later." Robert C. Martin says there is <strong>no difference</strong> between design and architecture. Low-level code choices and high-level structure form one connected system. The main goal of software architecture is to <strong>keep the human effort needed to build and maintain the system as low as possible</strong>. When code gets messy, Jason Gorman's case study shows what happens. Staff count and monthly payroll grow fast (reaching $20M/month by release 8). The cost per line of code jumps 40x, and developer output drops near zero because engineers spend all day moving the mess around.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of the architect who designs a house. Their blueprints define the high-level shape, roof elevations, and room layout—but those exact same drawings also specify every electrical outlet, light switch, furnace, water heater, and sump pump. Low-level details support high-level structure; you cannot separate them. Now add Aesop's fable of the <em>Tortoise and the Hare</em>: developers rushing out messy code believe they are the fast Hare who will "clean it up later." In reality, market pressure never pauses to let you nap or refactor, and Jason Gorman's 6-day Roman-numeral experiment proved that disciplined TDD days were ~10% faster than messy non-TDD days—even on a &lt;30-minute task. <strong>The only way to go fast, is to go well.</strong></p>
+          <p>Think of an architect designing a house. The blueprints show the big shape, roof height, and room layout. Those same drawings also show every wall outlet, light switch, heater, and water pipe. Small details support the big plan, so you cannot separate them. Now think of Aesop's fable of the <em>Tortoise and the Hare</em>. Developers who write messy code think they are the fast Hare who will "clean it up later." In real life, market deadlines never stop to let you clean up. Jason Gorman's 6-day Roman-numeral test proved this even on tiny tasks under 30 minutes. Days using <strong>TDD</strong> (Test-Driven Development, where you write tests before code) were about 10% faster than messy non-TDD days. <strong>The only way to go fast, is to go well.</strong></p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Treat high-level module boundaries and low-level class/method structure as one continuous design fabric; never delegate "cleanliness" to a mythical future sprint.</li>
-            <li>Measure design quality empirically by the <strong>effort per new release</strong>: if effort stays flat as features grow, architecture is good; if effort spikes, you are riding the mess curve.</li>
-            <li>Use disciplined practices such as TDD and small cohesive modules from Day 1 so every change stays cheap even within a single afternoon.</li>
-            <li>Reject the "rewrite from scratch" impulse unless the underlying discipline changes—otherwise the same overconfident Hare builds the exact same mess a second time.</li>
+            <li>Treat big module boundaries and small class details as one connected design. Never push code cleanup to a future sprint that never comes.</li>
+            <li>Check design health by watching the <strong>effort per new release</strong>. If effort stays flat as features grow, your design is healthy. If effort shoots up, you are building a mess.</li>
+            <li>Use steady habits like TDD (writing tests first) and small, focused modules from Day 1. This keeps every change cheap, even in a single afternoon.</li>
+            <li>Say no to a full "rewrite from scratch" unless your team changes its habits. Otherwise, the same rushed Hare will build the exact same mess again.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -95,19 +95,21 @@ public final class CheckoutUseCase {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Writing disciplined, clean, tested modules feels slower for the first few minutes of a greenfield spike because you design seams and tests up front rather than dumping code into one method.</li>
-            <li><strong>When NOT to use:</strong> Only for truly throwaway 1-hour prototypes that are guaranteed to be deleted immediately (and never promoted into production).</li>
-            <li><strong>How it breaks:</strong> When a "temporary prototype" ships to production, market competition locks the team into adding feature after feature on top of the mess—leading to the 40x cost-per-line spike or a doomed "big rewrite" led by the same undisciplined habits.</li>
+            <li><strong>Cost / Trade-off:</strong> Writing clean, tested modules feels a bit slower during the first few minutes of a new task. You spend time planning seams and tests instead of dumping code into one big method.</li>
+            <li><strong>When NOT to use:</strong> Only skip this for a true 1-hour throwaway prototype that you will delete right away and never ship to users.</li>
+            <li><strong>How it breaks:</strong> Teams often ship a "temporary prototype" to users and never delete it. Business pressure forces them to stack more features onto the mess. Soon, cost per line spikes 40x, or the team starts a doomed rewrite using the same messy habits.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at your notes, state Robert C. Martin's exact definition of the goal of software architecture, explain why "design vs. architecture" is a false dichotomy, and sketch how you would break a 200-line Java <code>InvoiceController.handle()</code> method into a clean continuous fabric without over-engineering.</p>
+          <p>Close your notes and state Robert C. Martin's exact goal of software architecture. Explain why "design vs. architecture" is a false split. Then show how you would split a 200-line Java <code>InvoiceController.handle()</code> method into clean, testable pieces without adding pointless layers.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Goal:</strong> Minimize the human resources required to build and maintain the required system. <strong>Continuous fabric:</strong> High-level boundaries and low-level code details support each other just like a house's room layout and electrical wiring. <strong>Java sketch:</strong> Keep HTTP parsing in <code>InvoiceController</code>, extract pure domain calculation into a unit-testable <code>InvoiceCalculator</code> (or <code>Invoice</code> entity), and move persistence behind a small <code>InvoiceStore</code> interface so business rules can be tested via TDD in milliseconds.
+              <strong>Goal:</strong> Keep the human effort needed to build and maintain the system as low as possible.<br>
+              <strong>One connected design:</strong> High-level boundaries and low-level code details support each other, just like a house's room layout and electrical wiring.<br>
+              <strong>Java sketch:</strong> Keep HTTP parsing in <code>InvoiceController</code>. Move the pure math rules into a unit-testable <code>InvoiceCalculator</code> (or <code>Invoice</code> class). Put database saving behind a small <code>InvoiceStore</code> interface so you can test business rules with TDD in milliseconds.
             </div>
           </details>
         </section>
@@ -115,15 +117,15 @@ public final class CheckoutUseCase {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Leadership sees velocity plummet after 8 releases despite tripling headcount and proposes hiring 20 more engineers or greenlighting a 12-month ground-up rewrite. Using Chapter 1's evidence, how do you diagnose and respond?</summary>
+            <summary>Scenario: After 8 releases, team speed drops even though headcount tripled. Management wants to hire 20 more engineers or spend 12 months on a full rewrite. Using Chapter 1, how do you diagnose and answer this?</summary>
             <div class="qa-answer">
-              Adding engineers to a tangled codebase only accelerates the "signature of a mess" (payroll balloons while LOC output flattens and cost per LOC skyrockets 40x). A ground-up rewrite fails too if the team keeps the Hare's mindset ("we'll go fast first and clean up later")—overconfidence produces the same mess again. The real fix is enforcing clean architecture and engineering discipline (such as TDD and modular boundaries) incrementally so productivity stops decaying toward zero.
+              Adding more engineers to tangled code only speeds up the "signature of a mess." Payroll shoots up while output flattens and cost per line jumps 40x. A full rewrite also fails if the team keeps the Hare's habit ("go fast now, clean later"), because they will build the same mess again. The real fix is steady cleanup: apply clean boundaries and habits like TDD step by step so output stops falling toward zero.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A teammate argues, "Writing unit tests and clean interfaces slows down our 2-day hackathon MVP; we only need architecture for big multi-year systems." What empirical counter-evidence does Chapter 1 provide?</summary>
+            <summary>Scenario: A teammate says, "Unit tests and clean interfaces slow down our 2-day hackathon prototype. We only need architecture for huge multi-year apps." What proof from Chapter 1 answers this?</summary>
             <div class="qa-answer">
-              Jason Gorman's 6-day Roman numerals experiment measured tasks taking under 30 minutes each. Even on that tiny timescale, disciplined TDD days finished ~10% faster than non-TDD days, and the slowest TDD day beat the fastest non-TDD day. Making messes is <em>always</em> slower than staying clean, regardless of timescale.
+              Jason Gorman's 6-day Roman-numerals study tested tiny tasks taking under 30 minutes each. Even on that short scale, TDD days finished about 10% faster than non-TDD days. In fact, the slowest TDD day still beat the fastest non-TDD day. Writing messy code is <em>always</em> slower than staying clean, even on small tasks.
             </div>
           </details>
         </section>

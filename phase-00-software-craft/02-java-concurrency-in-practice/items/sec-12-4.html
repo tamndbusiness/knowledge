@@ -44,18 +44,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Even with NASA-level testing budgets (estimated at 20 testers per developer), no test suite can find every bug—and hardware memory models or JVM quirks can hide races completely on your test machine. QA must maximize confidence by layering complementary techniques that catch different defect classes: dynamic tests, human code review, static analysis, AOP policy checks, and thread profiling/JMX monitoring.</p>
+          <p>Even huge testing teams (like NASA's 20 testers per coder) cannot catch every bug by running tests alone. Your test CPU or JVM can also hide timing races completely. Good QA layers several tools that catch different bugs: stress tests, human code reviews, static bytecode scanners, runtime rule checks (AOP), and thread profilers/JMX.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Relying solely on unit tests for concurrency is like checking a bridge only by driving trucks across it on sunny days: some cracks only open in winter crosswinds. Combining stress tests (driving heavy trucks), peer code reviews (structural engineers inspecting blueprints), static analyzers like FindBugs (automated X-ray scans for known weld defects), and JMX/profilers (strain gauges during operation) covers each method's blind spots.</p>
+          <p>Testing a concurrent app only with unit tests is like checking a bridge only by driving trucks across on sunny days—some cracks only open in winter wind. Layering stress tests (heavy trucks), peer code reviews (engineers checking the blueprints), static tools like FindBugs (X-ray scans for bad welds), and JMX/profilers (strain gauges during live traffic) covers each tool's blind spots.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Code review (12.4.1):</strong> Have multiple people—especially experienced concurrent programmers—review concurrent code; humans spot subtle races and memory-model bugs that never trigger on a given test CPU, and reviews improve concurrency documentation.</li>
-            <li><strong>Static analysis tools like FindBugs (12.4.2):</strong> Scan bytecode without running it for classic bug patterns: inconsistent synchronization (accessing a field mostly under <code>this</code> lock, sometimes without), calling <code>Thread.run()</code> instead of <code>start()</code>, unreleased explicit <code>Lock</code>s, empty <code>synchronized</code> blocks, double-checked locking, starting threads from constructors (<code>this</code> escape), calling <code>notify</code>/<code>notifyAll</code> without mutating state, calling <code>wait</code>/<code>await</code> outside a loop/predicate/lock, misusing <code>Lock</code> in <code>synchronized(lock)</code> or calling <code>Condition.wait()</code> instead of <code>await()</code>, calling <code>Thread.sleep</code> with a lock held (or <code>wait</code> with two locks held), and non-volatile spin loops.</li>
-            <li><strong>AOP &amp; Profilers/JMX (12.4.3–12.4.4):</strong> Use Aspect-Oriented Programming to enforce invariants/confinement (e.g., asserting Swing calls happen on the EDT) without altering source code; use profiler thread-state timelines and JMX <code>ThreadInfo</code> (with optional thread contention monitoring) to spot blocked/waiting threads.</li>
+            <li><strong>Code review (12.4.1):</strong> Have several reviewers—especially people skilled in concurrent code—read your changes. Humans catch race risks and memory bugs that never show up on your laptop, and reviews force clearer lock comments.</li>
+            <li><strong>Static analysis tools like FindBugs (12.4.2):</strong> Scan compiled bytecode without running it to catch classic concurrency bugs: uneven locking on a field, calling <code>Thread.run()</code> instead of <code>start()</code>, forgotten <code>Lock.unlock()</code>, empty <code>synchronized</code> blocks, double-checked locking, starting threads in constructors (<code>this</code> escape), calling <code>notify</code>/<code>notifyAll</code> without changing state, calling <code>wait</code>/<code>await</code> outside a loop or lock, writing <code>synchronized(lock)</code> or <code>cond.wait()</code> by mistake, calling <code>Thread.sleep</code> while holding a lock (or <code>wait</code> with two locks), and non-volatile spin loops.</li>
+            <li><strong>AOP &amp; Profilers/JMX (12.4.3–12.4.4):</strong> Use Aspect-Oriented Programming (AOP) to add runtime checks (like asserting Swing calls run on the EDT) without editing source files. Use profiler timelines and JMX <code>ThreadInfo</code> to spot blocked or waiting threads.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -84,33 +84,33 @@ worker.start();       // plus peer review &amp; FindBugs in CI</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Static analysis tools emit warnings that must be triaged manually (though tools like FindBugs tune down false positives, and <code>@GuardedBy</code> annotations reduce guessing); profilers and JMX thread contention monitoring add runtime overhead (contention monitoring is disabled by default) and can mask timing-sensitive races.</li>
-            <li><strong>When NOT to use:</strong> Never treat code review as a substitute for unit/stress testing, or testing as a substitute for code review—each finds defects the other misses.</li>
-            <li><strong>How it breaks:</strong> Omitting <code>@GuardedBy</code> forces static analyzers to guess synchronization policies heuristically, and leaving JMX thread contention monitoring enabled unconditionally in hot production paths can degrade throughput.</li>
+            <li><strong>Cost / Trade-off:</strong> Static scanners flag some false alarms you must review by hand (though FindBugs keeps them low, and <code>@GuardedBy</code> notes cut guesswork). Profilers and JMX wait-time tracking add overhead (off by default) and can change timing enough to hide races.</li>
+            <li><strong>When NOT to use:</strong> Never let code review replace tests, or let tests replace code review. Each catches bugs the other misses.</li>
+            <li><strong>How it breaks:</strong> Skipping <code>@GuardedBy</code> annotations forces scanners to guess your locking rules. Leaving JMX lock-wait tracking turned on everywhere in live production can also slow down hot paths.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>List at least six concurrency bug patterns from JCIP 12.4.2 that static analyzers like FindBugs detect without executing your code.</p>
+          <p>Name at least six concurrency bug patterns from JCIP 12.4.2 that static tools like FindBugs catch without running your code.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> Any six of: (1) inconsistent synchronization on a field, (2) invoking <code>Thread.run()</code> instead of <code>start()</code>, (3) unreleased explicit <code>Lock</code> (missing <code>finally</code>), (4) empty <code>synchronized</code> block, (5) double-checked locking, (6) starting a thread inside a constructor, (7) calling <code>notify</code>/<code>notifyAll</code> without modifying state, (8) calling <code>wait</code>/<code>await</code> without lock held, outside a loop, or without testing a predicate, (9) using <code>synchronized(lock)</code> on a <code>Lock</code> or calling <code>Condition.wait()</code>, (10) <code>Thread.sleep</code> while holding a lock / <code>wait</code> with two locks held, (11) non-volatile spin loops.</p>
+              <p><strong>Check:</strong> Any six of: (1) inconsistent locking on a field, (2) calling <code>Thread.run()</code> instead of <code>start()</code>, (3) unreleased explicit <code>Lock</code> (missing <code>finally</code>), (4) empty <code>synchronized</code> block, (5) double-checked locking, (6) starting a thread inside a constructor, (7) calling <code>notify</code>/<code>notifyAll</code> without changing state, (8) calling <code>wait</code>/<code>await</code> without a lock, outside a loop, or without a condition check, (9) calling <code>synchronized(lock)</code> on a <code>Lock</code> or <code>Condition.wait()</code>, (10) <code>Thread.sleep</code> while holding a lock or <code>wait</code> with two locks held, (11) non-volatile spin loops.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer accidentally writes <code>cond.wait()</code> instead of <code>cond.await()</code> on a <code>Condition</code> object while holding a <code>ReentrantLock</code>. What happens at runtime, and which tool catches it before runtime?</summary>
+            <summary>Scenario: A coder writes <code>cond.wait()</code> instead of <code>cond.await()</code> on a <code>Condition</code> object while holding a <code>ReentrantLock</code>. What happens when it runs, and what tool catches it early?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> At runtime it throws <code>IllegalMonitorStateException</code> because the thread does not hold the <code>Condition</code> object's intrinsic monitor; statically, FindBugs' "Misuse of Lock and Condition" detector flags it immediately.
+              <strong>Answer:</strong> At runtime it throws <code>IllegalMonitorStateException</code> because the thread does not hold the <code>Condition</code> object's built-in lock. Statically, FindBugs' "Misuse of Lock and Condition" rule catches it before the code ever runs.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: How can you verify across an entire Swing application that no background thread calls non-thread-safe GUI methods without editing every call site?</summary>
+            <summary>Scenario: How can you verify across a whole Swing app that no background thread calls non-thread-safe GUI methods, without changing every call site?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Use Aspect-Oriented Programming (AOP) to weave an assertion around all calls to Swing methods verifying they execute on the Event Dispatch Thread, exposing subtle thread-confinement errors with zero source changes.
+              <strong>Answer:</strong> Use Aspect-Oriented Programming (AOP) to wrap all Swing method calls with an assertion checking they run on the Event Dispatch Thread. This catches threading mistakes with zero edits to the source code.
             </div>
           </details>
         </section>

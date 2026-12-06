@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>The default <code>Object.toString()</code> returns an opaque class name plus hexadecimal hash code like <code>PhoneNumber@163b91</code>, making logs, debugger views, collection prints, and unit-test failure messages unreadable. When an assertion prints <code>expected {abc, 123}, but was {abc, 123}</code> because key state was omitted, diagnosing bugs wastes hours.</p>
+          <p>The default <code>Object.toString()</code> returns a class name plus a hex hash code like <code>PhoneNumber@163b91</code>. That makes logs, debugger views, printed collections, and test failures hard to read. When a test prints <code>expected {abc, 123}, but was {abc, 123}</code> because key details were hidden, finding bugs wastes hours.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><code>Object.toString()</code> is like a luggage tag that only says "Suitcase #163b91"—useless when you're trying to spot which bag belongs to Jenny at baggage claim. A good <code>toString()</code> prints a clear, readable summary label like <code>"707-867-5309"</code> so every log line, map dump (<code>{Jenny=707-867-5309}</code>), and error message speaks human English. Just be sure to provide real getter methods for the bag's contents too, so callers don't start cutting the paper tag with scissors (string parsing) to read the area code.</p>
+          <p><code>Object.toString()</code> is like a luggage tag that only says "Suitcase #163b91"—useless when you want to spot Jenny's bag at the airport. A good <code>toString()</code> prints a clear label like <code>"707-867-5309"</code> so every log line, map print (<code>{Jenny=707-867-5309}</code>), and error message reads like plain English. Just provide real getter methods for the bag's data too, so callers do not cut open the text string to read the area code.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Override <code>toString()</code> in every instantiable value/domain class (and abstract classes whose subclasses share a representation) unless a superclass already provides an appropriate one.</li>
-            <li>Include all interesting fields in a concise, self-explanatory format (or a crisp summary like <code>"Manhattan directory (1487536 listings)"</code> if the object is huge).</li>
-            <li>Decide and document explicitly in Javadoc whether the string format is <strong>specified forever</strong> (good for standard value types like <code>PhoneNumber</code>, paired with a matching factory/constructor) or <strong>unspecified and subject to change</strong>.</li>
-            <li>Always expose programmatic accessors for every piece of data shown in <code>toString()</code> so clients never have to parse the string.</li>
+            <li>Override <code>toString()</code> in every class you create instances of (and parent abstract classes whose children share a look), unless a parent class already provides a good one.</li>
+            <li>Include all interesting fields in a short, clear format. If the object is huge, return a crisp summary like <code>"Manhattan directory (1487536 listings)"</code>.</li>
+            <li>State clearly in Javadoc whether the text format is <strong>fixed forever</strong> (good for value types like <code>PhoneNumber</code>, paired with a matching factory or constructor) or <strong>subject to change</strong>.</li>
+            <li>Always give callers getter methods for every piece of data shown in <code>toString()</code> so nobody has to split or parse the string.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -84,33 +84,33 @@ System.out.println("Failed: " + phoneNumber);</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Specifying an exact <code>toString()</code> format binds you to it for life once widely used—callers will persist and parse it, and changing it breaks them.</li>
-            <li><strong>When NOT to use:</strong> Do not write <code>toString()</code> on static utility classes (Item 4) or most <code>enum</code> types (Java's built-in enum <code>toString()</code> already returns the constant name cleanly).</li>
-            <li><strong>How it breaks:</strong> Failing to provide programmatic getters forces callers to split/regex your <code>toString()</code> output, turning an "unspecified" debug string into a brittle de facto API that breaks on any formatting tweak.</li>
+            <li><strong>Cost / Trade-off:</strong> If you promise an exact <code>toString()</code> format, you are stuck with it for life once people use it—callers will save and parse it, and changing it breaks their code.</li>
+            <li><strong>When NOT to use:</strong> Do not write <code>toString()</code> on static helper classes (Item 4) or most <code>enum</code> types (Java's built-in enum <code>toString()</code> already returns the constant name cleanly).</li>
+            <li><strong>How it breaks:</strong> Leaving out getter methods forces callers to split or regex your <code>toString()</code> output. That turns an "unofficial" debug string into a fragile API that breaks whenever you tweak the formatting.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a <code>toString()</code> and Javadoc for a non-value <code>Potion</code> class where you want helpful debugging output <em>without</em> committing to the format permanently, and explain when IDE/AutoValue generation fits vs. manual formatting.</p>
+          <p>Write a <code>toString()</code> Javadoc for a <code>Potion</code> class when you want helpful debug text <em>without</em> promising a fixed format forever. Also say when IDE/<code>AutoValue</code> generation works better than formatting by hand.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Document explicitly: <code>/** Returns a brief description of this potion. The exact details of the representation are unspecified and subject to change, but the following may be regarded as typical: "[Potion #9: type=love, smell=turpentine, look=india ink]" */</code>. AutoValue/IDE-generated <code>toString()</code> is ideal for field-dump classes like <code>Potion</code>, whereas value types with a canonical representation like <code>PhoneNumber</code> (<code>XXX-YYY-ZZZZ</code>) should format manually.
+              State clearly in Javadoc: <code>/** Returns a brief description of this potion. The exact details of the representation are unspecified and subject to change, but the following may be regarded as typical: "[Potion #9: type=love, smell=turpentine, look=india ink]" */</code>. <code>AutoValue</code> or IDE-generated <code>toString()</code> works great for field-dump classes like <code>Potion</code>, while value types with a standard format like <code>PhoneNumber</code> (<code>XXX-YYY-ZZZZ</code>) should format by hand.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You document your <code>Potion.toString()</code> format as "unspecified and subject to change," yet your class has no getter for <code>smell</code>. Six months later, changing <code>toString()</code> breaks downstream services. Why is that on the API author?</summary>
+            <summary>Scenario: You mark your <code>Potion.toString()</code> format as "unspecified and subject to change," but your class has no getter for <code>smell</code>. Six months later, changing <code>toString()</code> breaks other services. Why is that the API author's fault?</summary>
             <div class="qa-answer">
-              By omitting programmatic accessors for information exposed in <code>toString()</code>, you left callers no choice but to parse the string—turning an "unspecified" string into a de facto API regardless of the Javadoc disclaimer.
+              Without getters for the fields shown in <code>toString()</code>, callers had no other way to read <code>smell</code> except by parsing the string. That turned your "unspecified" text into a real API despite the Javadoc warning.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You specify an exact canonical format in <code>PhoneNumber.toString()</code> (<code>"XXX-YYY-ZZZZ"</code>). What companion API method should you consider adding?</summary>
+            <summary>Scenario: You promise an exact format in <code>PhoneNumber.toString()</code> (<code>"XXX-YYY-ZZZZ"</code>). What matching API method should you also consider adding?</summary>
             <div class="qa-answer">
-              Provide a matching static factory method or constructor (e.g., <code>PhoneNumber.fromString(...)</code> or <code>valueOf(String)</code>) so programmers can cleanly round-trip between the object and its standard string representation, just like <code>BigInteger</code> and <code>BigDecimal</code>.
+              Add a matching static factory method or constructor (such as <code>PhoneNumber.fromString(...)</code> or <code>valueOf(String)</code>) so callers can easily convert back and forth between the object and its text format, just like <code>BigInteger</code> and <code>BigDecimal</code>.
             </div>
           </details>
         </section>

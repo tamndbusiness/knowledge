@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Early computers ran one bare-metal program at a time, leaving expensive CPUs idle whenever a program waited on slow I/O. Operating systems introduced isolated <strong>processes</strong> for resource utilization, fairness, and convenience, and then introduced <strong>threads</strong> (lightweight processes) because inter-process communication (sockets, files, pipes) was coarse-grained and expensive compared to sharing one address space.</p>
+          <p>Early computers ran only one program at a time. Whenever that program waited on slow disk or network input/output (I/O), the expensive CPU sat idle. Operating systems added isolated <strong>processes</strong> to keep the CPU busy, share hardware fairly, and separate tasks cleanly. Later, systems added <strong>threads</strong> (lightweight helpers inside a process) because passing messages between separate processes using sockets, files, or pipes is slow and clunky compared to sharing one memory space.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine a kitchen where every chef must work in a completely separate locked building (a <em>process</em>) and pass ingredients through a mail slot. It is safe—nobody bumps elbows—but slow to collaborate. Putting multiple chefs in the same kitchen sharing one pantry and counter (<em>threads</em> sharing a heap) lets them cook far faster, provided each chef tracks their own recipe step (program counter, stack, local variables) and coordinates before grabbing the same bowl.</p>
+          <p>Imagine a kitchen where each chef works in a separate locked building (a <em>process</em>). To share food, chefs must pass ingredients through a small mail slot. Nobody bumps elbows, so it is very safe, but teamwork is slow. Putting multiple chefs in one kitchen with a shared pantry and counter (<em>threads</em> sharing one heap memory) lets them work much faster. Still, each chef must track their own recipe step (program counter, call stack, and local variables) and take turns before grabbing the same bowl.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Process isolation:</strong> The OS gives each process its own address space, file handles, and security credentials; sharing requires explicit IPC mechanisms.</li>
-            <li><strong>Thread sharing:</strong> Multiple threads inside one process share the heap and process-wide resources (memory, open files) for fine-grained data sharing.</li>
-            <li><strong>Per-thread private execution state:</strong> Each thread keeps its own program counter, call stack, and local variables, and is the basic unit of OS scheduling.</li>
-            <li><strong>Asynchronous coordination:</strong> Just as boiling water while making toast requires checking the kettle's whistle, concurrent threads require explicit synchronization when touching shared heap state.</li>
+            <li><strong>Process isolation:</strong> The operating system gives each process its own memory space, open file handles, and security permissions. Sharing data across processes requires explicit inter-process communication (IPC).</li>
+            <li><strong>Thread sharing:</strong> Threads inside the same process share the main memory (heap) and process-wide resources like open files. This makes fine-grained data sharing fast and easy.</li>
+            <li><strong>Private thread state:</strong> Each thread keeps its own program counter (next instruction), call stack, and local variables. The OS schedules CPU time per thread.</li>
+            <li><strong>Coordinated access:</strong> Just as boiling water while making toast means listening for the kettle whistle, threads running together need explicit coordination (synchronization) when they touch shared heap data.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -88,33 +88,33 @@ public class SharedCounter {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Sharing a single address space eliminates IPC serialization overhead, but forces every shared mutable variable to be explicitly coordinated.</li>
-            <li><strong>When NOT to use:</strong> When strict fault, security, or memory isolation is required (e.g., running untrusted plugins), separate OS processes are safer than threads.</li>
-            <li><strong>How it breaks:</strong> Because threads share the same heap and variables, without explicit synchronization one thread can modify variables while another is mid-operation, producing corrupted or unpredictable results.</li>
+            <li><strong>Cost / Trade-off:</strong> Sharing one memory space removes the overhead of copying data between processes. In return, you must coordinate every shared variable that can change.</li>
+            <li><strong>When NOT to use:</strong> When you need strict crash, security, or memory isolation—such as running untrusted plugins—use separate OS processes instead of threads.</li>
+            <li><strong>How it breaks:</strong> Threads share the same heap and fields. Without synchronization, one thread can change a variable while another thread is halfway through using it, causing wrong or corrupt results.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, list the three motivating factors that drove both multitasking OS processes and threads, and identify which memory/execution structures are shared across threads in a process versus private to each thread.</p>
+          <p>Close your notes and list the three reasons operating systems added processes and threads. Then state which memory parts are shared across threads in a process and which parts stay private to each thread.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Three motivating factors: <strong>resource utilization</strong> (do useful work during I/O waits), <strong>fairness</strong> (time-slicing shared resources among users/tasks), and <strong>convenience</strong> (decomposing separate tasks cleanly). Shared across threads: heap memory and process-wide resources like file handles. Private per thread: program counter, call stack, and local variables.
+              Three reasons: <strong>resource utilization</strong> (do useful work while waiting on slow I/O), <strong>fairness</strong> (share CPU time among users and tasks), and <strong>convenience</strong> (split separate tasks into clean, small programs). Shared across threads: heap memory and process-wide resources like file handles. Private per thread: program counter, call stack, and local variables.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer argues that because a method only uses local variables and never spawns child processes, it cannot share data with other threads. Under what condition is this false?</summary>
+            <summary>Scenario: A developer claims that a method cannot share data with other threads because it only uses local variables and never starts a child process. When is this wrong?</summary>
             <div class="qa-answer">
-              If a local reference variable points to an object allocated on the shared heap that is also reachable by another thread (for example, passed in as a parameter or stored in a shared field), both threads access the same object even though the reference variable itself lives on each thread's private stack.
+              It is wrong if a local variable holds a reference pointing to an object on the shared heap that another thread can also reach—such as an object passed in as an argument or read from a shared field. The reference itself sits on each thread's private stack, but both threads still access the same shared object.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why did modern operating systems adopt threads instead of processes as the basic unit of CPU scheduling?</summary>
+            <summary>Scenario: Why do modern operating systems schedule CPU time by thread instead of by process?</summary>
             <div class="qa-answer">
-              Threads are lighter weight than processes, share the owning process's address space and resources for fine-grained data sharing without coarse-grained IPC, and map naturally onto multiprocessor hardware so multiple threads of one program can execute simultaneously across CPUs.
+              Threads are much lighter to create and switch than full processes. They share one memory space for fast data sharing, and they map naturally onto multi-core CPUs so different threads of one program can run at the exact same time on separate cores.
             </div>
           </details>
         </section>

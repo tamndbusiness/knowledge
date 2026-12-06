@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Although <code>javac</code> lets you declare multiple package-private top-level classes in a single <code>.java</code> file, doing so allows duplicate class definitions across files—turning program behavior and compilation success into Russian roulette depending on the order source files are passed to <code>javac</code>.</p>
+          <p>Even though <code>javac</code> allows multiple package-private top-level classes in one <code>.java</code> file, doing so lets two files define the same class name. Then your program's output—and whether it compiles at all—depends purely on the order you pass files to <code>javac</code>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Putting two top-level classes (<code>Utensil</code> and <code>Dessert</code>) inside <code>Utensil.java</code> is like hiding a second unrelated recipe on the back of your pancake card. When someone later creates a dedicated <code>Dessert.java</code> card with "pie," whichever dish gets cooked depends strictly on which order the chef picks up the cards: compile <code>Main.java Utensil.java</code> and you get <code>pancake</code>; compile <code>Dessert.java Main.java</code> and you silently get <code>potpie</code>; compile <code>Main.java Dessert.java</code> and the kitchen catches fire with a duplicate-class error! Give every top-level class its own file (or nest subservient helpers as <code>private static</code> member classes).</p>
+          <p>Putting two top-level classes (<code>Utensil</code> and <code>Dessert</code>) inside <code>Utensil.java</code> is like hiding a second recipe on the back of your pancake card. If someone later adds a real <code>Dessert.java</code> card with "pie," the dish you get depends on which card the chef grabs first: compile <code>Main.java Utensil.java</code> and you get <code>pancake</code>; compile <code>Dessert.java Main.java</code> and you get <code>potpie</code>; compile <code>Main.java Dessert.java</code> and the build crashes! Give each top-level class its own file (or nest small helpers as <code>private static</code> classes).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Put each top-level class or interface in its own <code>.java</code> file matching its exact class name.</li>
-            <li>If two or more small classes exist strictly as subservient helpers to one main class, move them inside that main class as <code>private static</code> member classes (Item 24, Item 15).</li>
-            <li>Never put a secondary package-private top-level class alongside a public class in the same <code>.java</code> file.</li>
+            <li>Put every top-level class or interface in its own <code>.java</code> file with the exact same name.</li>
+            <li>If small helper classes belong only to one main class, move them inside that class as <code>private static</code> member classes (Item 24, Item 15).</li>
+            <li>Never place an extra package-private top-level class in the same <code>.java</code> file as a public class.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ public class Test {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Splitting into separate files creates slightly more files in the package (or slightly longer single-class files when using <code>private static</code> nested classes).</li>
-            <li><strong>When NOT to use:</strong> There is never a good reason to define multiple top-level classes or interfaces in one <code>.java</code> file—always either separate files or nest as <code>static</code> member classes.</li>
-            <li><strong>How it breaks:</strong> If <code>Utensil.java</code> defines both <code>Utensil</code> and <code>Dessert</code> ("pan"/"cake") and <code>Dessert.java</code> also defines both ("pot"/"pie"), <code>javac Main.java Dessert.java</code> fails with a duplicate-class error, <code>javac Main.java</code> prints <code>pancake</code>, and <code>javac Dessert.java Main.java</code> prints <code>potpie</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Splitting classes into separate files adds a few more files in the package (or slightly longer single files if you use <code>private static</code> nested classes).</li>
+            <li><strong>When NOT to use:</strong> Never put multiple top-level classes or interfaces in one <code>.java</code> file. Always split them into separate files or nest them as <code>static</code> member classes.</li>
+            <li><strong>How it breaks:</strong> Suppose <code>Utensil.java</code> defines both <code>Utensil</code> and <code>Dessert</code> ("pan"/"cake") and <code>Dessert.java</code> also defines both ("pot"/"pie"). Then <code>javac Main.java Dessert.java</code> crashes with a duplicate-class error, <code>javac Main.java</code> prints <code>pancake</code>, and <code>javac Dessert.java Main.java</code> prints <code>potpie</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>javac Main.java Dessert.java</code> fail to compile while <code>javac Dessert.java Main.java</code> compiles and prints <code>potpie</code> when <code>Main</code> references <code>Utensil.NAME + Dessert.NAME</code> and both <code>Utensil.java</code> and <code>Dessert.java</code> define both classes?</p>
+          <p>Why does <code>javac Main.java Dessert.java</code> fail to compile while <code>javac Dessert.java Main.java</code> compiles and prints <code>potpie</code> when <code>Main</code> uses <code>Utensil.NAME + Dessert.NAME</code> and both <code>Utensil.java</code> and <code>Dessert.java</code> define both classes?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              In <code>javac Main.java Dessert.java</code>, the compiler processes <code>Main.java</code> first, sees <code>Utensil</code> before <code>Dessert</code>, opens <code>Utensil.java</code> (loading both <code>Utensil</code> and <code>Dessert</code>), and then reaches <code>Dessert.java</code> on the command line—discovering duplicate definitions! In <code>javac Dessert.java Main.java</code>, <code>Dessert.java</code> is compiled first, defining both <code>Utensil</code> and <code>Dessert</code> ("pot" + "pie"), so <code>Main.java</code> uses those and never looks at <code>Utensil.java</code>.
+              In <code>javac Main.java Dessert.java</code>, the compiler reads <code>Main.java</code> first, sees <code>Utensil</code> before <code>Dessert</code>, and opens <code>Utensil.java</code> (loading both classes). Then it reads <code>Dessert.java</code> from the command and finds duplicate classes! In <code>javac Dessert.java Main.java</code>, <code>Dessert.java</code> compiles first ("pot" + "pie"), so <code>Main.java</code> uses those and never opens <code>Utensil.java</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You inherit a legacy file <code>Orders.java</code> containing <code>public class Orders</code> plus three small package-private helper classes at the bottom. What are your two clean refactoring choices?</summary>
+            <summary>Scenario: You open an old file <code>Orders.java</code> that has <code>public class Orders</code> plus three small package-private helper classes at the bottom. What are your two clean fixes?</summary>
             <div class="qa-answer">
-              Either move each helper into its own <code>.java</code> file, or—if they are subservient solely to <code>Orders</code>—make them <code>private static</code> member classes inside <code>Orders</code> (which also minimizes accessibility per Item 15!).
+              Either move each helper class into its own <code>.java</code> file, or—if they are only used by <code>Orders</code>—turn them into <code>private static</code> member classes inside <code>Orders</code> (which also minimizes access per Item 15!).
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A teammate insists "putting two package-private helper classes in one file is safe as long as neither is <code>public</code>." Why is that false?</summary>
+            <summary>Scenario: A teammate says, "Putting two package-private helper classes in one file is fine because neither is <code>public</code>." Why is that wrong?</summary>
             <div class="qa-answer">
-              <code>javac</code> looks up a missing top-level class by filename (e.g., <code>Utensil.java</code> for <code>Utensil</code>), regardless of whether it is <code>public</code> or package-private. Having a secondary top-level class inside <code>Utensil.java</code> still allows another file to define the same class and causes compilation-order-dependent behavior or build failures.
+              <code>javac</code> looks up a missing top-level class by its file name (like <code>Utensil.java</code> for <code>Utensil</code>), whether it is <code>public</code> or package-private. Putting a second top-level class in <code>Utensil.java</code> still lets another file define the same class and causes build-order bugs or compile errors.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Circular definitions ("safe when used by multiple threads") give developers zero practical criteria. JCIP anchors thread safety in <strong>correctness</strong>: a class is thread-safe if it continues to conform to its specification (invariants and post-conditions) when accessed from multiple threads, regardless of runtime scheduling or interleaving, and <em>with no additional synchronization required from callers</em>.</p>
+          <p>Circular definitions ("it works safely with threads") give you no clear way to test a class. JCIP defines thread safety using <strong>correctness</strong>: a class is thread-safe if it always follows its rules (its invariants and expected outputs) when several threads call it, no matter how the OS schedules them, and <em>without forcing callers to add their own locks</em>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a stateless calculator versus a shared notebook. If ten people each use their own scratchpad (local stack variables in <code>StatelessFactorizer</code>) to multiply numbers, nobody can mess up anyone else's math—even if they share the same calculator formula. Because there is no shared mutable state, a stateless class is automatically thread-safe, just like a bridge with no movable parts to collide.</p>
+          <p>Compare a stateless calculator with a shared notebook. If ten people each use their own scratchpad (local variables on each thread's stack in <code>StatelessFactorizer</code>) to factor a number, nobody can mess up anyone else's math—even if they all share the same formula. Because there is no shared data that changes, a stateless class is always thread-safe, just like a bridge with no moving parts to crash into each other.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Manage shared, mutable state:</strong> An object's state is all data (fields plus dependent objects) that affects externally visible behavior; thread safety only applies where state is both <em>shared</em> and <em>mutable</em>.</li>
-            <li><strong>Three ways to fix unprotected shared mutable state:</strong> (1) Don't share the variable across threads, (2) make the state variable immutable, or (3) use synchronization whenever accessing it.</li>
-            <li><strong>Encapsulate synchronization:</strong> A thread-safe class enforces its own invariants internally so callers do not need external coordination.</li>
-            <li><strong>Stateless baseline:</strong> <code>StatelessFactorizer</code> holds no fields and touches no external fields; all transient computation state sits in stack-confined local variables, making it unconditionally <code>@ThreadSafe</code>.</li>
+            <li><strong>Guard shared mutable state:</strong> An object's state is all the data (fields and linked objects) that changes how it behaves. Thread safety matters only when data is both <em>shared</em> across threads and <em>mutable</em> (able to change).</li>
+            <li><strong>Three ways to fix unsafe shared data:</strong> (1) Do not share the variable across threads, (2) make the variable unchangeable (immutable), or (3) use synchronization (locks or atomics) every time any thread reads or writes it.</li>
+            <li><strong>Hide synchronization inside the class:</strong> A thread-safe class protects its own rules internally. Callers can use it directly without adding extra locks around every call.</li>
+            <li><strong>Stateless baseline:</strong> <code>StatelessFactorizer</code> has zero fields and touches no outside fields. All temporary work stays in local variables on each thread's private stack, so it is always <code>@ThreadSafe</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -87,33 +87,33 @@ public class StatelessFactorizer implements Servlet {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Stateless objects eliminate synchronization overhead and contention entirely, but cannot remember state across requests (such as hit counts or cached results).</li>
-            <li><strong>When NOT to use:</strong> Do not assume a program built purely of individually thread-safe classes is automatically thread-safe—combining them with cross-object invariants requires composition-level analysis (Chapter 4).</li>
-            <li><strong>How it breaks:</strong> Adding a single instance field to a previously stateless servlet (or breaking encapsulation with public fields) quietly destroys thread safety; a broken unsynchronized program can pass tests for years before failing in production.</li>
+            <li><strong>Cost / Trade-off:</strong> Stateless classes need zero locks and have zero lock waiting. The trade-off is that they cannot remember anything between requests, such as hit counts or cached results.</li>
+            <li><strong>When NOT to use:</strong> Never assume an app built from thread-safe classes is automatically thread-safe as a whole. Linking two thread-safe objects with a shared rule still needs higher-level locking (Chapter 4).</li>
+            <li><strong>How it breaks:</strong> Adding just one instance field to a stateless servlet—or exposing a <code>public</code> mutable field—quietly breaks thread safety. Worse, an unsafe program can pass tests for years before failing under real traffic.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, write down JCIP's exact non-circular definition of a thread-safe class and the three fundamental ways to repair unsynchronized access to a shared mutable state variable.</p>
+          <p>Close your notes and write down JCIP's clear definition of a thread-safe class. Then list the three basic ways to fix unsynchronized access to a shared variable that can change.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Definition: A class is thread-safe if it behaves correctly when accessed from multiple threads, regardless of scheduling or interleaving by the runtime, and with no additional synchronization or coordination required on the part of the calling code. Three fixes: (1) don't share the state variable across threads; (2) make the state variable immutable; or (3) use synchronization whenever accessing the state variable.
+              Definition: A class is thread-safe if it behaves correctly when accessed from multiple threads, no matter how the runtime schedules or interleaves them, and with no extra synchronization required from the caller. Three fixes: (1) do not share the variable across threads; (2) make the variable unchangeable (immutable); or (3) use synchronization whenever accessing it.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer writes a class that is buggy even when called from a single thread (e.g., violates its own post-condition), then adds <code>synchronized</code> to every method. Is the class thread-safe?</summary>
+            <summary>Scenario: A developer writes a class that already fails its own rules when called by just one thread, then puts <code>synchronized</code> on every method. Is it thread-safe?</summary>
             <div class="qa-answer">
-              No. Since any single-threaded program is a valid multithreaded program, a class cannot be thread-safe if it is not even correct in a single-threaded environment.
+              No. A single-threaded run is just a simple case of a multithreaded run. If a class is not even correct with one thread, adding <code>synchronized</code> cannot make it thread-safe.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why can a class with no fields still fail to be stateless?</summary>
+            <summary>Scenario: How can a class with zero instance fields still fail to be stateless?</summary>
             <div class="qa-answer">
-              If its methods read or mutate <code>static</code> fields or fields in other shared objects (like a global registry or <code>ServletContext</code>), it touches shared state outside its own instance and is no longer stateless.
+              If its methods read or change <code>static</code> fields or data inside other shared objects (like a global map or <code>ServletContext</code>), it still depends on shared mutable state and is not stateless.
             </div>
           </details>
         </section>

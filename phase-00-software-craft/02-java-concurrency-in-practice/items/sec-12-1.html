@@ -44,19 +44,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Concurrent classes suffer from probabilistic, timing-sensitive failures rather than deterministic bugs, and naive test instrumentation easily introduces synchronization that masks the very race you are trying to catch (<em>Heisenbugs</em>). Effective concurrent tests must verify sequential invariants, blocking/interruption semantics, multi-producer/consumer safety without test-side contention, and resource cleanup.</p>
+          <p>Concurrent bugs happen by timing luck, not every single run. Worse, adding shared test checks can accidentally add locks that hide the exact race bug you want to catch (<em>Heisenbugs</em>). Good concurrent tests check basic one-thread rules, blocking and interrupts, multi-thread safety without test-side locks, and memory leaks.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Testing a concurrent buffer with a shared "shadow list" is like hiring a referee who blows a whistle and freezes every runner before each baton pass—you never see collisions because the referee itself serializes the race. Instead, you line all runners up behind a starting gate (<code>CyclicBarrier</code>), let each runner keep a private tally sheet using their own random numbers (<code>xorShift</code>), and compare the combined commutative totals at the finish gate—if anything got dropped or duplicated, the totals won't match.</p>
+          <p>Testing a concurrent buffer with one shared "shadow list" is like hiring a referee who blows a whistle and freezes every runner before each baton pass. You never spot crashes because the referee lines everyone up! Instead, line runners behind a starting gate (a <code>CyclicBarrier</code>, which holds threads until all arrive), let each runner keep a private tally using their own random numbers (<code>xorShift</code>), and compare the combined totals at the finish gate. If any item went missing or got copied twice, the totals will not match.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Sequential unit tests first (12.1.1):</strong> Verify basic invariants on <code>BoundedBuffer</code> (empty/not-full after construction; full/not-empty after <em>N</em> puts) before hunting data races.</li>
-            <li><strong>Testing blocking &amp; interruption (12.1.2):</strong> Start a worker calling <code>bb.take()</code> on an empty buffer, wait <code>LOCKUP_DETECT_TIMEOUT</code>, call <code>taker.interrupt()</code>, then <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code> and assert <code>!taker.isAlive()</code>. Never assert <code>Thread.getState()</code>—the JVM may spin-wait instead of entering <code>WAITING</code>, or spurious wakeups may flip state transiently.</li>
-            <li><strong>Lock-free safety tests (12.1.3 — <code>PutTakeTest</code>):</strong> Coordinate <code>2 * nPairs + 1</code> threads with a <code>CyclicBarrier</code> at start and finish so all threads race concurrently. Each producer generates unguessable values with a per-thread <code>xorShift</code> RNG seeded from <code>hashCode() ^ (int) System.nanoTime()</code>, and both sides accumulate commutative sums/XORs into thread-local variables merged once via <code>AtomicInteger.getAndAdd</code>. Run with more active threads than CPUs on multiprocessors.</li>
-            <li><strong>Resource leaks, callbacks &amp; interleavings (12.1.4–12.1.6):</strong> Snapshot heap before/after filling and draining <code>Big</code> objects (<code>testLeak</code>) to catch missing <code>items[i] = null</code>; use a custom <code>TestingThreadFactory</code> to verify <code>ThreadPoolExecutor</code> expansion; sprinkle <code>Thread.yield()</code> (or short sleeps / AOP) in tests to expose unsynchronized races.</li>
+            <li><strong>Run one-thread tests first (12.1.1):</strong> Check basic rules on <code>BoundedBuffer</code> (empty and not full right after creation; full and not empty after <em>N</em> puts) before hunting thread races.</li>
+            <li><strong>Test blocking &amp; interrupts (12.1.2):</strong> Start a thread calling <code>bb.take()</code> on an empty buffer. Wait <code>LOCKUP_DETECT_TIMEOUT</code>, call <code>taker.interrupt()</code>, then <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code>, and check <code>!taker.isAlive()</code>. Never trust <code>Thread.getState()</code>—the JVM might spin-wait instead of entering <code>WAITING</code>, or wake up briefly by chance.</li>
+            <li><strong>Lock-free safety tests (12.1.3 — <code>PutTakeTest</code>):</strong> Line up <code>2 * nPairs + 1</code> threads behind a <code>CyclicBarrier</code> at start and finish so all threads race at once. Each producer picks hard-to-guess numbers with its own <code>xorShift</code> generator seeded from <code>hashCode() ^ (int) System.nanoTime()</code>. Both sides keep order-free sums in local variables and merge once via <code>AtomicInteger.getAndAdd</code>. Run with more active threads than CPU cores.</li>
+            <li><strong>Memory leaks, thread pools &amp; interleavings (12.1.4–12.1.6):</strong> Check heap size before and after filling and draining <code>Big</code> objects (<code>testLeak</code>) to catch missing <code>items[i] = null</code>. Use a custom <code>TestingThreadFactory</code> to check <code>ThreadPoolExecutor</code> growth. Add <code>Thread.yield()</code> (or short sleeps / AOP) in tests to trigger more timing mixes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -95,33 +95,33 @@ void testTakeBlocksWhenEmpty() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Blocking tests must choose an arbitrary <code>LOCKUP_DETECT_TIMEOUT</code> long enough to avoid spurious failures on slow CI machines, and safety tests must use a framework timeout so deadlocked runs abort rather than hanging forever.</li>
-            <li><strong>When NOT to use:</strong> Do not use a shared thread-safe <code>Random</code> across test worker threads—otherwise your test ends up benchmarking contention on <code>Random</code>'s seed rather than the class under test.</li>
-            <li><strong>How it breaks:</strong> In <code>BoundedBuffer</code>, omitting <code>synchronized</code> on <code>doInsert</code> and <code>doExtract</code> (relying solely on the two <code>Semaphore</code>s) leaves array slots and indices unguarded, which <code>PutTakeTest</code> catches via mismatched <code>putSum</code> and <code>takeSum</code>; omitting <code>items[i] = null</code> in <code>doExtract</code> leaks memory, which <code>testLeak()</code> catches.</li>
+            <li><strong>Cost / Trade-off:</strong> Blocking tests must pick a <code>LOCKUP_DETECT_TIMEOUT</code> long enough not to fail on busy CI servers. Safety tests also need an outer test timeout so a deadlock fails fast instead of hanging forever.</li>
+            <li><strong>When NOT to use:</strong> Never share one thread-safe <code>Random</code> across worker threads in a test—otherwise your test ends up measuring lock traffic on <code>Random</code>'s seed instead of your queue.</li>
+            <li><strong>How it breaks:</strong> In <code>BoundedBuffer</code>, skipping <code>synchronized</code> on <code>doInsert</code> and <code>doExtract</code> (relying only on the two <code>Semaphore</code>s) leaves array slots unprotected, which <code>PutTakeTest</code> catches via mismatched <code>putSum</code> and <code>takeSum</code>. Forgetting <code>items[i] = null</code> in <code>doExtract</code> leaks memory, which <code>testLeak()</code> catches.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In <code>PutTakeTest</code>, why do producers and consumers use a commutative checksum (addition or XOR) in thread-local variables, and why is <code>xorShift</code> seeded with <code>this.hashCode() ^ (int) System.nanoTime()</code>?</p>
+          <p>In <code>PutTakeTest</code>, why do producers and consumers keep an order-free (commutative) checksum in local variables, and why seed <code>xorShift</code> with <code>this.hashCode() ^ (int) System.nanoTime()</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> Multiple producers and consumers interleave in arbitrary order, so only an <em>order-insensitive (commutative)</em> checksum lets each thread accumulate locally without synchronization and combine results once at the end. Seeding a per-thread <code>xorShift</code> RNG with <code>hashCode() ^ nanoTime()</code> prevents shared-RNG lock contention and ensures values vary every run so the JIT cannot precompute the expected checksum.</p>
+              <p><strong>Check:</strong> Multiple producers and consumers finish in random orders, so only an <em>order-free (commutative)</em> sum lets each thread tally locally without locks and combine once at the end. Seeding a per-thread <code>xorShift</code> with <code>hashCode() ^ nanoTime()</code> avoids shared-RNG lock traffic and keeps inputs fresh on every run so the JIT cannot guess the answer early.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why is <code>testTakeBlocksWhenEmpty</code> one of the rare places where JCIP recommends subclassing/instantiating <code>Thread</code> directly instead of submitting a <code>Runnable</code> to an <code>ExecutorService</code>?</summary>
+            <summary>Scenario: Why is <code>testTakeBlocksWhenEmpty</code> one of the few places where JCIP creates a <code>Thread</code> directly instead of sending a <code>Runnable</code> to an <code>ExecutorService</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Because the test specifically needs <code>taker.interrupt()</code>, timed <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code>, and <code>assertFalse(taker.isAlive())</code> to prove the thread unblocked and terminated promptly upon interruption.
+              <strong>Answer:</strong> Because the test specifically needs <code>taker.interrupt()</code>, timed <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code>, and <code>assertFalse(taker.isAlive())</code> to prove the thread woke up and exited quickly after an interrupt.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Running <code>PutTakeTest</code> on a 16-core machine with 4 threads finds no race, while running with 24 threads on a 4-core machine catches a bug immediately. Why?</summary>
+            <summary>Scenario: Running <code>PutTakeTest</code> with 4 threads on a 16-core machine finds zero bugs, while running 24 threads on a 4-core machine catches a race right away. Why?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Having more active threads than CPUs forces OS preemption and context switches mid-operation, creating far more diverse and unlucky thread interleavings than when every thread has its own core.
+              <strong>Answer:</strong> Having more active threads than CPUs forces the OS to pause and swap threads mid-step, creating many more unlucky timing mixes than when every thread owns its own core.
             </div>
           </details>
         </section>

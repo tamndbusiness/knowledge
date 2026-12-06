@@ -47,40 +47,40 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Inventing custom one-off functional interfaces (like <code>EldestEntryRemovalFunction</code>) bloats your API's conceptual surface area, forces callers to learn redundant types, and throws away rich default combinators like <code>Predicate.and</code> or <code>Function.andThen</code>.</p>
+          <p>Making a new custom functional interface (like <code>EldestEntryRemovalFunction</code>) for every method bloats your API. Callers have to learn extra types and miss out on built-in helpers like <code>Predicate.and</code> or <code>Function.andThen</code>.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Every time you design a method accepting a lambda, don't manufacture a bespoke electrical plug if a standard USB/wall outlet already exists in <code>java.util.function</code>. Memorize just 6 core shapes—<code>UnaryOperator</code>, <code>BinaryOperator</code>, <code>Predicate</code>, <code>Function</code>, <code>Supplier</code>, and <code>Consumer</code>—and you can derive all 43 standard interfaces (two-arg <code>Bi*</code> variants and unboxed primitive variants). Only build a custom plug (like <code>Comparator</code>) when it carries a strong domain contract, heavy reuse, or custom combinators.</p>
+          <p>Do not invent a special wall plug when a standard USB plug already exists in <code>java.util.function</code>. Learn just 6 core shapes: <code>UnaryOperator</code>, <code>BinaryOperator</code>, <code>Predicate</code>, <code>Function</code>, <code>Supplier</code>, and <code>Consumer</code>. From those 6, you can build all 43 standard interfaces (including two-input <code>Bi*</code> versions and fast primitive versions). Only build a custom interface (like <code>Comparator</code>) when it has a famous name, strong rules, or useful default methods.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Replace Template Method subclassing (e.g., overriding <code>LinkedHashMap.removeEldestEntry</code>) with constructors/factories taking a standard functional interface such as <code>BiPredicate&lt;Map&lt;K,V&gt;, Map.Entry&lt;K,V&gt;&gt;</code>.</li>
-            <li>Pick from the 6 core shapes (and their <code>Bi*</code> / primitive variants): <code>UnaryOperator&lt;T&gt;</code> (<code>T -&gt; T</code>), <code>BinaryOperator&lt;T&gt;</code> (<code>(T,T) -&gt; T</code>), <code>Predicate&lt;T&gt;</code> (<code>T -&gt; boolean</code>), <code>Function&lt;T,R&gt;</code> (<code>T -&gt; R</code>), <code>Supplier&lt;T&gt;</code> (<code>() -&gt; T</code>), <code>Consumer&lt;T&gt;</code> (<code>T -&gt; void</code>).</li>
-            <li>Always pick primitive specializations (<code>IntPredicate</code>, <code>LongToIntFunction</code>, <code>ToDoubleBiFunction</code>) over boxed types (<code>Predicate&lt;Integer&gt;</code>) to prevent deadly autoboxing overhead.</li>
-            <li>When a custom interface IS warranted (descriptive name + strong contract + custom defaults, like <code>Comparator</code>), always annotate it with <code>@FunctionalInterface</code>, and never overload methods with different functional interfaces in the same parameter position.</li>
+            <li>Instead of forcing callers to subclass and override methods (like <code>LinkedHashMap.removeEldestEntry</code>), pass a standard functional interface such as <code>BiPredicate&lt;Map&lt;K,V&gt;, Map.Entry&lt;K,V&gt;&gt;</code> to a constructor or factory.</li>
+            <li>Pick from the 6 core shapes: <code>UnaryOperator&lt;T&gt;</code> (<code>T -&gt; T</code>), <code>BinaryOperator&lt;T&gt;</code> (<code>(T,T) -&gt; T</code>), <code>Predicate&lt;T&gt;</code> (<code>T -&gt; boolean</code>), <code>Function&lt;T,R&gt;</code> (<code>T -&gt; R</code>), <code>Supplier&lt;T&gt;</code> (<code>() -&gt; T</code>), and <code>Consumer&lt;T&gt;</code> (<code>T -&gt; void</code>).</li>
+            <li>Use primitive versions (like <code>IntPredicate</code>, <code>LongToIntFunction</code>, <code>ToDoubleBiFunction</code>) instead of boxed types (like <code>Predicate&lt;Integer&gt;</code>) to avoid slow auto-boxing in loops.</li>
+            <li>If you must write a custom functional interface, always add <code>@FunctionalInterface</code>. Never overload a method with two different functional interfaces in the same parameter spot.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Redundant custom functional interface
+              <pre><code>// Extra custom functional interface not needed
 @FunctionalInterface
 interface EldestEntryRemovalFunction&lt;K, V&gt; {
   boolean remove(Map&lt;K, V&gt; map, Map.Entry&lt;K, V&gt; eldest);
 }
 
-// Deadly boxing in hot loops:
+// Slow boxing in hot loops:
 Predicate&lt;Integer&gt; isEven = n -&gt; n % 2 == 0;</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Standard BiPredicate gives interoperability &amp; .and()/.or()
+              <pre><code>// Standard BiPredicate gives .and() / .or() for free
 BiPredicate&lt;Map&lt;K, V&gt;, Map.Entry&lt;K, V&gt;&gt; evictionPolicy;
 
-// Zero-boxing primitive functional interface:
+// Fast primitive interface with zero boxing:
 IntPredicate isEven = n -&gt; n % 2 == 0;</code></pre>
             </div>
           </div>
@@ -89,15 +89,15 @@ IntPredicate isEven = n -&gt; n % 2 == 0;</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Standard interfaces like <code>ToIntBiFunction&lt;T, T&gt;</code> lack domain-specific documentation and custom contracts—which is why <code>Comparator&lt;T&gt;</code> remains its own interface despite having an identical method signature.</li>
-            <li><strong>When NOT to use:</strong> Write a custom <code>@FunctionalInterface</code> when (a) no standard one fits (3+ arguments or checked exceptions), or (b) like <code>Comparator</code>, it is widely used, has a strong behavioral contract, and benefits from custom default methods.</li>
-            <li><strong>How it breaks:</strong> Overloading a method with two different functional interfaces in the same argument position (like <code>ExecutorService.submit(Callable&lt;T&gt;)</code> and <code>submit(Runnable)</code>) causes ambiguous call errors that force ugly casts on lambdas and method references.</li>
+            <li><strong>Cost / Trade-off:</strong> Standard types like <code>ToIntBiFunction&lt;T, T&gt;</code> do not have domain names or special contract rules. That is why <code>Comparator&lt;T&gt;</code> stays its own interface even though its method shape is identical.</li>
+            <li><strong>When NOT to use:</strong> Write your own <code>@FunctionalInterface</code> when no standard one fits (3+ inputs or checked exceptions), or when, like <code>Comparator</code>, it is widely used, has strict rules, and provides helpful default methods.</li>
+            <li><strong>How it breaks:</strong> Overloading a method with two functional interfaces in the same spot (like <code>ExecutorService.submit(Callable&lt;T&gt;)</code> and <code>submit(Runnable)</code>) causes ambiguous compiler errors and forces ugly casts on callers.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking up Javadoc, derive the exact standard <code>java.util.function</code> interface name for: (a) takes <code>long</code>, returns <code>int</code>; (b) takes <code>T</code> and <code>int</code>, returns nothing; (c) takes two objects <code>T, U</code>, returns <code>double</code>; (d) takes nothing, returns <code>boolean</code>.</p>
+          <p>Without checking Javadoc, name the standard <code>java.util.function</code> interface for each shape: (a) takes <code>long</code>, returns <code>int</code>; (b) takes <code>T</code> and <code>int</code>, returns nothing; (c) takes <code>T</code> and <code>U</code>, returns <code>double</code>; (d) takes nothing, returns <code>boolean</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -105,7 +105,7 @@ IntPredicate isEven = n -&gt; n % 2 == 0;</code></pre>
                 <li>(a) <code>LongToIntFunction</code> (<code>&lt;Src&gt;To&lt;Result&gt;Function</code>)</li>
                 <li>(b) <code>ObjIntConsumer&lt;T&gt;</code></li>
                 <li>(c) <code>ToDoubleBiFunction&lt;T, U&gt;</code></li>
-                <li>(d) <code>BooleanSupplier</code> (the only standard interface naming <code>boolean</code> explicitly)</li>
+                <li>(d) <code>BooleanSupplier</code> (the only standard interface with <code>boolean</code> in its name)</li>
               </ul>
             </div>
           </details>
@@ -114,15 +114,15 @@ IntPredicate isEven = n -&gt; n % 2 == 0;</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: Why would replacing <code>LinkedHashMap.removeEldestEntry(Map.Entry)</code> with a lambda parameter require <code>BiPredicate&lt;Map&lt;K,V&gt;, Map.Entry&lt;K,V&gt;&gt;</code> instead of a single-argument <code>Predicate&lt;Map.Entry&lt;K,V&gt;&gt;</code>?</summary>
+            <summary>Scenario 1: Why does replacing <code>LinkedHashMap.removeEldestEntry(Map.Entry)</code> with a lambda parameter need <code>BiPredicate&lt;Map&lt;K,V&gt;, Map.Entry&lt;K,V&gt;&gt;</code> instead of a one-input <code>Predicate&lt;Map.Entry&lt;K,V&gt;&gt;</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The instance method could call <code>this.size()</code>, but a lambda passed to a constructor/factory cannot capture the map reference because the map does not exist yet—so the map must pass itself alongside the eldest entry.
+              An instance method can call <code>this.size()</code>, but a lambda passed into a constructor or factory cannot capture the map yet because the map is not built yet. Passing the map as the first argument solves this.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: What three protections does annotating a custom interface with <code>@FunctionalInterface</code> give you?</summary>
+            <summary>Scenario 2: What three benefits do you get from putting <code>@FunctionalInterface</code> on a custom interface?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> (1) Communicates in code/Javadoc that it is designed for lambdas, (2) causes a compile error if it doesn't have exactly one abstract method, and (3) prevents future maintainers from accidentally adding a second abstract method.
+              It tells readers and Javadoc that the interface is meant for lambdas, fails compilation if there is not exactly one abstract method, and stops future edits from adding a second abstract method by mistake.
             </div>
           </details>
         </section>

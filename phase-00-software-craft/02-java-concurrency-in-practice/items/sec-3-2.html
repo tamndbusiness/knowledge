@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Encapsulation and invariants only hold if internal mutable objects stay inside their intended scope. <strong>Publishing</strong> an object makes it visible outside its scope; when an object is published unintentionally—or before its constructor completes—it has <strong>escaped</strong>, allowing other threads to mutate private state or observe a half-constructed object whose invariants do not yet hold.</p>
+          <p>Your private fields stay safe only if outside code cannot grab them. <strong>Publishing</strong> an object means making it reachable outside its current scope (for example, storing it in a public field or returning it from a method). When an object is shared by mistake—or shared before its constructor finishes—it has <strong>escaped</strong>. Other threads can then change private data or see a half-built object in a broken state.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Publishing <code>this</code> inside a constructor (<code>ThisEscape</code>) is like handing out keys to a house while the contractors are still pouring the concrete foundation and haven't put up the walls yet. Even if registering the listener is the <em>very last line</em> of your constructor, another thread can immediately walk in via that callback and trip over uninitialized <code>final</code> or invariant fields.</p>
+          <p>Letting <code>this</code> leak out inside a constructor (<code>ThisEscape</code>) is like handing out house keys while builders are still pouring the concrete floor and have not put up the walls yet. Even if registering the listener is the <em>very last line</em> of your constructor, another thread can walk in right away through that callback and see unfinished <code>final</code> fields or broken rules.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Direct &amp; transitive publication:</strong> Storing a reference in a <code>public static</code> field (<code>knownSecrets</code>), returning a private mutable array from a non-private getter (<code>UnsafeStates.getStates()</code>), or adding an item to a published collection publishes all reachable objects.</li>
-            <li><strong>Alien methods:</strong> Passing an object to any method whose behavior is not fully specified by your class (external methods or non-<code>private</code>/non-<code>final</code> overrideable methods) counts as publication.</li>
-            <li><strong>Implicit <code>this</code> escape (<code>ThisEscape</code>):</strong> Creating and registering an inner class (like an anonymous <code>EventListener</code>) inside a constructor implicitly passes the hidden enclosing <code>this</code> reference before construction finishes. Starting a <code>Thread</code> in a constructor does the same.</li>
-            <li><strong>Safe construction (<code>SafeListener</code>):</strong> Keep the constructor <code>private</code> (build the inner listener without registering it yet) and publish/register it only <em>after</em> construction returns inside a <code>public static</code> factory method (<code>newInstance</code>).</li>
+            <li><strong>Direct and chain publication:</strong> Saving an object in a <code>public static</code> field (<code>knownSecrets</code>), returning a private mutable array from a getter (<code>UnsafeStates.getStates()</code>), or adding an item to a shared list publishes that object and everything inside it.</li>
+            <li><strong>Alien methods:</strong> Calling any outside method whose full behavior your class does not control—including non-<code>private</code>, non-<code>final</code> methods that subclasses can override—can publish any object you pass in, plus <code>this</code>.</li>
+            <li><strong>Implicit <code>this</code> escape (<code>ThisEscape</code>):</strong> Creating and registering an inner class (like an anonymous <code>EventListener</code>) inside a constructor secretly passes the outer <code>this</code> reference before construction finishes. Starting a <code>Thread</code> in a constructor causes the same leak.</li>
+            <li><strong>Safe construction (<code>SafeListener</code>):</strong> Make the constructor <code>private</code> so it builds the listener without registering it. Then use a <code>public static</code> factory method (<code>newInstance</code>) to register and return the object only <em>after</em> construction finishes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -102,33 +102,33 @@ public class SafeListener {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Factory methods or explicit <code>start()</code>/<code>initialize()</code> lifecycle methods add one extra method call compared to doing everything inside a constructor, in exchange for guaranteed proper construction.</li>
-            <li><strong>When NOT to use:</strong> Never start a thread, register an event listener, or invoke an overrideable (non-<code>private</code>, non-<code>final</code>) instance method from inside a constructor.</li>
-            <li><strong>How it breaks:</strong> Even if registering a listener is the last line of the constructor, an event can fire immediately on another thread—or JMM <code>final</code>-field initialization safety guarantees are voided because <code>this</code> escaped during construction.</li>
+            <li><strong>Cost / Trade-off:</strong> Using a static factory method or a separate <code>start()</code> method adds one extra step compared to doing all setup in the constructor. In return, you guarantee the object is fully built first.</li>
+            <li><strong>When NOT to use:</strong> Never start a thread, register an event listener, or call an overridable (non-<code>private</code>, non-<code>final</code>) method from inside a constructor.</li>
+            <li><strong>How it breaks:</strong> Even when registering a listener is the last line of the constructor, another thread can fire the callback at once. Worse, letting <code>this</code> escape breaks Java's special safety guarantees for <code>final</code> fields.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, list the three classic ways the <code>this</code> reference can escape during construction, and explain how <code>SafeListener</code> prevents it.</p>
+          <p>Close your notes and list the three common ways <code>this</code> can escape from a constructor. Then explain how <code>SafeListener</code> stops the leak.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Three ways <code>this</code> escapes during construction: (1) publishing an inner-class instance (like an anonymous <code>EventListener</code>) from the constructor; (2) creating <em>and starting</em> a <code>Thread</code> from the constructor (instead of exposing a separate <code>start()</code> method); and (3) calling an overrideable instance method (neither <code>private</code> nor <code>final</code>) from the constructor. <code>SafeListener</code> uses a <code>private</code> constructor to initialize the listener without publishing it, then registers it in a <code>public static</code> factory method after the constructor returns.
+              Three ways <code>this</code> escapes: (1) publishing an inner-class object (like an anonymous <code>EventListener</code>) inside the constructor; (2) creating <em>and starting</em> a <code>Thread</code> inside the constructor instead of calling <code>start()</code> later; and (3) calling a method that subclasses can override (not <code>private</code> and not <code>final</code>) from the constructor. <code>SafeListener</code> keeps its constructor <code>private</code> to create the listener quietly, then registers it inside a <code>public static</code> factory method after the object is fully built.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Is it safe to <em>instantiate</em> a background <code>Thread</code> inside a constructor as long as you do not call <code>thread.start()</code> until a separate <code>start()</code> method is invoked later?</summary>
+            <summary>Scenario: Is it safe to <em>create</em> a background <code>Thread</code> object inside a constructor as long as you wait to call <code>thread.start()</code> inside a separate <code>start()</code> method later?</summary>
             <div class="qa-answer">
-              Yes. Creating the <code>Thread</code> in the constructor is fine; what breaks proper construction is <em>starting</em> it immediately from the constructor, which lets the new thread observe the enclosing object before construction completes.
+              Yes. Creating the <code>Thread</code> object in the constructor is safe. The bug happens only when you <em>start</em> the thread inside the constructor, which lets the new thread touch <code>this</code> before the constructor ends.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A class has a <code>private String[] states = { "AK", "AL" };</code> field and returns it directly from <code>public String[] getStates()</code>. Why is this an escape bug even though <code>states</code> is <code>private</code>?</summary>
+            <summary>Scenario: A class keeps <code>private String[] states = { "AK", "AL" };</code> and returns it directly from <code>public String[] getStates()</code>. Why is this an escape bug even though <code>states</code> is <code>private</code>?</summary>
             <div class="qa-answer">
-              Returning the array reference from a non-private method publishes the mutable array itself—any caller can mutate <code>getStates()[0]</code> concurrently, violating encapsulation and thread safety (<code>UnsafeStates</code>).
+              Returning the array directly hands callers a reference to the real mutable array. Any caller can now change <code>getStates()[0]</code> at any time from any thread, breaking encapsulation and thread safety (<code>UnsafeStates</code>).
             </div>
           </details>
         </section>

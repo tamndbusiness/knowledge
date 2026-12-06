@@ -47,35 +47,35 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Knowing 23 pattern names creates two opposite hazards: paralysis when choosing the right pattern for a messy requirement, and "pattern fever"—stuffing indirection layers into simple code that has no genuine axis of variation. GoF Sections 1.7 and 1.8 give a disciplined workflow for <em>selecting</em> a pattern by isolating what varies, <em>applying</em> it with clear application-domain naming, and knowing when <em>not</em> to apply a pattern at all.</p>
+          <p>Knowing 23 pattern names brings two opposite traps. You might freeze when picking one for a messy problem, or catch "pattern fever"—adding extra layers to simple code that never changes. GoF Sections 1.7 and 1.8 give a clear path: find what varies, name classes after your domain, and know when to skip patterns completely.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of the GoF catalog like a surgeon's instrument tray, not a checklist of tools you must use on every patient. You don't open the tray and force a pattern onto healthy code. Instead, you ask: <em>"What part of this design is likely to change independently without forcing a rewrite?"</em> (GoF Table 1.2: <strong>encapsulate the concept that varies</strong>). Once you identify that axis of change—say, an algorithm vs. a product family vs. traversal—you narrow down from the 23 intents, verify the trade-offs in <em>Consequences</em>, and name your classes after both the domain and the pattern role (like <code>TeXLayoutStrategy</code>) so future readers immediately see the architecture.</p>
+          <p>Think of the GoF catalog like a surgeon's tray, not a checklist of tools to force onto every patient. Do not squeeze a pattern into clean, simple code. Instead, ask: <em>"What part of this design needs to change on its own without rewriting the rest?"</em> (GoF Table 1.2: <strong>encapsulate the concept that varies</strong>—hide the changing part behind one interface). Once you spot what changes—such as an algorithm, a widget family, or a loop—check <em>Consequences</em> for costs, then name your classes after both your app and the pattern role (like <code>TeXLayoutStrategy</code>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Six Ways to Select a Pattern (§1.7):</strong> (1) Review how patterns solve design problems (§1.6); (2) Scan the 23 <em>Intent</em> statements (§1.4) narrowed by Table 1.1 (Purpose &times; Scope); (3) Follow pattern interrelationships (Figure 1.1); (4) Compare patterns of like purpose in Ch. 3–5; (5) Identify your <em>cause of redesign</em>; (6) Ask <em>"What must vary independently without redesign?"</em> (Table 1.2—e.g., product families &rarr; <code>Abstract Factory</code>, algorithm &rarr; <code>Strategy</code>, object state &rarr; <code>State</code>, operations on a stable hierarchy &rarr; <code>Visitor</code>).</li>
-            <li><strong>Seven Steps to Apply a Pattern (§1.8):</strong> (1) Read overview, <em>Applicability</em>, and <em>Consequences</em> first; (2) Study <em>Structure</em>, <em>Participants</em>, and <em>Collaborations</em>; (3) Study <em>Sample Code</em>; (4) Choose meaningful names that blend domain and pattern role (e.g., <code>TeXLayoutStrategy</code>); (5) Define classes/interfaces and update affected collaborators; (6) Use consistent operation names (e.g., <code>create*</code> for factory methods); (7) Implement operations using <em>Implementation</em> hints.</li>
-            <li><strong>The Golden Guardrail (§1.8, p. 51):</strong> Never apply patterns indiscriminately. Flexibility comes via extra levels of indirection, which complicate designs and can hurt performance. Apply a pattern only when the flexibility it provides is actually needed.</li>
+            <li><strong>Six Ways to Pick a Pattern (§1.7):</strong> (1) Review how patterns fix design pain (§1.6); (2) Scan the 23 <em>Intent</em> summaries (§1.4) filtered by Table 1.1 (Purpose &times; Scope); (3) Follow related-pattern links (Figure 1.1); (4) Compare patterns with the same purpose in Ch. 3–5; (5) Spot your <em>cause of redesign</em>; (6) Ask <em>"What should vary without a redesign?"</em> (Table 1.2—for example, product families &rarr; <code>Abstract Factory</code>, algorithm &rarr; <code>Strategy</code>, object state &rarr; <code>State</code>, new operations on a stable tree &rarr; <code>Visitor</code>).</li>
+            <li><strong>Seven Steps to Apply a Pattern (§1.8):</strong> (1) Read the overview, <em>Applicability</em>, and <em>Consequences</em> first; (2) Study <em>Structure</em>, <em>Participants</em>, and <em>Collaborations</em>; (3) Check the <em>Sample Code</em>; (4) Pick clear names blending your domain and pattern role (like <code>TeXLayoutStrategy</code>); (5) Write the classes and interfaces and update callers; (6) Use steady method names (like <code>create*</code> for factories); (7) Code the methods using <em>Implementation</em> tips.</li>
+            <li><strong>The Golden Guardrail (§1.8, p. 51):</strong> Never force patterns everywhere. Flexibility needs extra indirection (extra helper layers), which adds complexity and can slow code down. Use a pattern only when you truly need that flexibility.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Speculative over-engineering: 4 layers of indirection for a
-// single fixed discount formula that has zero variation axis.
+              <pre><code>// Over-engineering: 4 extra layers for one fixed discount rule
+// that never changes.
 public interface DiscountFactory { DiscountStrategy create(); }
 public class DefaultDiscountFactory implements DiscountFactory {
   public DiscountStrategy create() { return new FlatDiscountProxy(); }
 }
-// Unclear generic names hide domain intent and bloat every call site.</code></pre>
+// Vague names hide what the code does and bloat every caller.</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Keep it direct while there is one rule; introduce Strategy
-// only when multiple pricing rules actually vary independently,
-// and name participants after both domain + pattern role.
+              <pre><code>// Keep code simple while there is one rule; add Strategy
+// only when pricing rules actually vary on their own,
+// and combine domain + pattern role in class names.
 public interface PricingStrategy {
   Money totalFor(Order order);
 }
@@ -90,36 +90,36 @@ public final class SeasonalDiscountStrategy implements PricingStrategy {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Indirection Tax:</strong> Every pattern adds classes, interfaces, or message hops. In performance-critical inner loops or tiny CRUD modules, premature patterns double code volume without paying rent.</li>
-            <li><strong>Wrong Axis of Variation:</strong> Choosing <code>Visitor</code> when you frequently add new element classes (instead of new operations), or <code>Abstract Factory</code> when only a single product varies (instead of <code>Factory Method</code>), makes future changes <em>harder</em> than no pattern at all.</li>
-            <li><strong>Opaque Naming:</strong> Naming classes <code>MyStrategy</code> or <code>Handler1</code> hides domain meaning; conversely, hiding pattern intent completely makes onboarding harder—combining domain + role (<code>TeXLayoutStrategy</code>) gives clarity for both.</li>
+            <li><strong>Indirection Cost:</strong> Each pattern adds classes, interfaces, or extra method jumps. In tight loops or tiny CRUD apps, early patterns double your code without helping.</li>
+            <li><strong>Wrong Axis of Change:</strong> Using <code>Visitor</code> when you add new element classes often (instead of new operations), or <code>Abstract Factory</code> when only one product changes (instead of <code>Factory Method</code>), makes edits <em>harder</em> than plain code.</li>
+            <li><strong>Unclear Names:</strong> Names like <code>MyStrategy</code> or <code>Handler1</code> hide domain meaning. Hiding pattern roles also slows down new teammates. Combining both (<code>TeXLayoutStrategy</code>) keeps code clear.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>According to Table 1.2 ("Aspect(s) That Can Vary"), match these four varying axes to their exact GoF pattern: (a) families of product objects, (b) responsibilities of an object without subclassing, (c) how an aggregate's elements are traversed, (d) operations applied to objects without changing their classes.</p>
+          <p>Using GoF Table 1.2 ("Aspect(s) That Can Vary"), match these four changing parts to their exact GoF pattern: (a) families of product objects, (b) duties of an object without subclassing, (c) how items in a collection are walked through, (d) actions run on objects without editing their classes.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               (a) Families of product objects &rarr; <strong>Abstract Factory</strong><br>
-              (b) Responsibilities of an object without subclassing &rarr; <strong>Decorator</strong><br>
-              (c) How an aggregate's elements are accessed/traversed &rarr; <strong>Iterator</strong><br>
-              (d) Operations applied to objects without changing their classes &rarr; <strong>Visitor</strong>
+              (b) Duties of an object without subclassing &rarr; <strong>Decorator</strong><br>
+              (c) How items in a collection are walked through &rarr; <strong>Iterator</strong><br>
+              (d) Actions run on objects without editing their classes &rarr; <strong>Visitor</strong>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A junior developer reads Chapter 3 and wraps a single-implementation <code>ConfigLoader</code> in an <code>AbstractFactory</code>, a <code>Builder</code>, and a <code>Proxy</code> "for future-proofing." What specific GoF Section 1.8 rule did they violate?</summary>
+            <summary>Scenario: A junior developer wraps a single-class <code>ConfigLoader</code> in an <code>AbstractFactory</code>, a <code>Builder</code>, and a <code>Proxy</code> "just in case." Which GoF Section 1.8 rule did they break?</summary>
             <div class="qa-answer">
-              They applied patterns indiscriminately without checking <em>Applicability</em> and <em>Consequences</em>: GoF explicitly warns that patterns achieve flexibility through extra indirection that complicates designs and costs performance, so a pattern should only be applied when its specific flexibility is actually needed.
+              They forced patterns in without checking <em>Applicability</em> and <em>Consequences</em>. GoF warns that patterns buy flexibility using extra indirection, which complicates code and costs speed. Apply a pattern only when you actually need its flexibility.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You decide to apply <code>Strategy</code> for text layout in a Java editor. Should you name your class <code>Strategy1</code>, <code>TeXFormatter</code>, or <code>TeXLayoutStrategy</code> according to GoF Section 1.8?</summary>
+            <summary>Scenario: You apply <code>Strategy</code> for text layout in a Java editor. Should you name your class <code>Strategy1</code>, <code>TeXFormatter</code>, or <code>TeXLayoutStrategy</code> under GoF Section 1.8?</summary>
             <div class="qa-answer">
-              <code>TeXLayoutStrategy</code>: GoF recommends choosing names meaningful in the application domain while incorporating the pattern participant name so the pattern's role remains explicit in the codebase.
+              <code>TeXLayoutStrategy</code>. GoF advises choosing names that make sense in your app domain while including the pattern role so readers spot the structure right away.
             </div>
           </details>
         </section>

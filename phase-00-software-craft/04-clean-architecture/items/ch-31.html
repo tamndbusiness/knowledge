@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Since the 1960s, software has swung like an <strong>endless pendulum</strong> between centralizing computation on servers (mainframes, server farms, server-rendered templates, Node/SSR) and pushing computation out to terminals (client-server, applets, Ajax/SPAs). Worse, UI look-and-feel changes frequently at the whim of "marketing geniuses" (such as Company Q turning a desktop finance app into a browser clone and then back again). Because the Web is simply a GUI—and a GUI is an I/O device—coupling core business rules to HTTP, HTML, or frontend paradigms guarantees painful rewrites on the next swing of the pendulum.</p>
+          <p>Since the 1960s, software has swung like a <strong>pendulum</strong> between running code on central servers (mainframes, server templates, SSR) and running code on user devices (client-server, applets, browser SPAs). Worse, screen styles change often based on marketing trends—like Company Q turning a desktop finance app into a browser clone and then back again. Because the Web is just a user screen (a GUI), and a GUI is an I/O device, tying business rules to HTTP, HTML, or web frameworks forces painful rewrites every time the trend swings back.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of the Web as a lively stage interpreter translating between a visitor and a back-office specialist. The interpreter's "dance" with a web visitor (dropdowns, drag-and-drop, inline validation, page redirects) looks totally different from the dance with a mobile app or CLI user. You don't force the specialist to memorize browser choreography—you let the interpreter handle the chatty back-and-forth until all fields are filled out, hand the specialist a clean <strong>paper order slip</strong> (input data structure), and receive a clean <strong>result slip</strong> (output data structure) to present back on stage.</p>
+          <p>Think of the Web as a skilled stage interpreter working between a visitor and a back-office specialist. The interpreter's "chatty dance" with a web user (dropdowns, drag-and-drop, field checks, page redirects) looks nothing like the dance with a mobile app or command-line user. You do not teach the specialist every browser step. Instead, the interpreter handles the back-and-forth until all fields are ready, hands the specialist a clean <strong>paper order form</strong> (input data), and gets back a clean <strong>result slip</strong> (output data) to show on stage.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Recognize the Web as a GUI / I/O device:</strong> HTTP requests, cookies, JSON/HTML rendering, and browser navigation belong strictly in the outer UI/Adapter circle.</li>
-            <li><strong>Don't try to abstract the "chatty dance" like a UNIX stream:</strong> Unlike simple terminal I/O, modern web/desktop UIs have rich, framework-specific validation, drag-and-drop, and multi-step interactions that cannot be hidden behind a generic character device.</li>
-            <li><strong>Draw the boundary at the Use Case:</strong> Let the UI complete its interactive dance until input data is ready, package it into a plain <strong>Input Data Structure</strong> (request model), and invoke the use case interactor.</li>
-            <li><strong>Return a plain Output Data Structure:</strong> The interactor executes business policy and passes back a plain response model to a presenter/UI adapter, keeping each use case device-independent.</li>
+            <li><strong>Treat the Web as an I/O device:</strong> HTTP requests, cookies, JSON or HTML views, and browser routes belong strictly in the outer UI and adapter layer.</li>
+            <li><strong>Do not force rich UIs into a generic stream:</strong> Unlike simple terminal text in UNIX, web and desktop screens have rich, framework-specific drag-and-drop, popups, and multi-step flows. You cannot hide that interactive "chatty dance" behind one simple device stream.</li>
+            <li><strong>Place the boundary at the Use Case:</strong> Let the UI finish its interactive steps until the user's input is complete. Then pack it into a plain <strong>Input Data Structure</strong> (request model) and call the use case interactor.</li>
+            <li><strong>Return a plain Output Data Structure:</strong> The interactor runs the business rules and returns a plain response object to a presenter or UI adapter. Each use case stays free of any browser or HTTP details.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -97,19 +97,19 @@ public interface TransferInputBoundary {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Over-abstracting UI widgets:</strong> Attempting to build a lowest-common-denominator UI framework so one screen auto-renders identically on desktop, CLI, and SPA fails because the "chatty dance" differs per medium. Abstract at the <em>use-case boundary</em>, not at the widget level.</li>
-            <li><strong>Refining the boundary takes iterations:</strong> Chapter 31 explicitly warns this abstraction is not effortless and often takes several iterations to get the input/output data structures right.</li>
-            <li><strong>Leaking HTTP semantics inward:</strong> Returning HTTP status codes (<code>404</code>, <code>422</code>) or <code>ResponseEntity</code> from interactors ties business logic back to the Web, breaking reuse in CLI jobs, message consumers, or gRPC endpoints.</li>
+            <li><strong>Building one-size-fits-all UI widgets:</strong> Trying to make a shared UI framework that draws the same screen on desktop, CLI, and web fails because each medium works differently. Draw the boundary at the <em>use case</em>, not at buttons and text boxes.</li>
+            <li><strong>Finding the right boundary takes practice:</strong> Chapter 31 warns that separating the UI from use cases is not effortless. It often takes a few tries to shape the input and output data structures cleanly.</li>
+            <li><strong>Leaking HTTP rules inward:</strong> Returning HTTP status codes (<code>404</code>, <code>422</code>) or <code>ResponseEntity</code> from interactors ties business logic to the Web. That blocks you from reusing the same use cases in CLI jobs, message queues, or gRPC services.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain why Uncle Bob concedes you cannot abstract a rich Web UI the way UNIX abstracts a byte-stream device, and show where the clean boundary between Web and Application sits instead.</p>
+          <p>Close your notes and explain why Uncle Bob says you cannot abstract a rich Web UI the way UNIX abstracts a byte stream. Then show where the clean boundary between the Web and the Application sits instead.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The interaction between a user and a Web/GUI is <strong>chatty</strong> and medium-specific (client-side validation, Ajax/drag-and-drop, navigation flows), unlike a simple UNIX character stream. Instead of abstracting the interactive UI dance itself, place the boundary at the <strong>use case</strong>: once the UI dance finishes collecting valid input, it passes a plain Input Data Structure to the use case and receives a plain Output Data Structure back to feed into the UI's presentation dance.
+              The back-and-forth between a user and a Web or GUI screen is <strong>chatty</strong> and tied to that medium (field checks, drag-and-drop, page flows), unlike a simple UNIX stream of bytes. Instead of hiding the screen dance itself, draw the line at the <strong>use case</strong>. Once the UI finishes gathering valid input, it passes a plain Input Data Structure to the use case and gets a plain Output Data Structure back to display.
             </div>
           </details>
         </section>
@@ -117,15 +117,15 @@ public interface TransferInputBoundary {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your company built a server-rendered web portal, and two years later management decides to replace it with a thick SPA + mobile app, and later a GraphQL/CLI tool. What prevents you from rewriting business rules each time?</summary>
+            <summary>Scenario: Your company built a server-rendered web portal. Two years later, leaders switch to a thick SPA and mobile app, and later add GraphQL and a CLI tool. What keeps you from rewriting business rules each time?</summary>
             <div class="qa-answer">
-              Treating the Web as an I/O device detail behind a use-case boundary: controllers/presenters handle HTTP, HTML, or GraphQL choreography and communicate with interactors solely through plain input/output data structures.
+              Treat the Web as an outer I/O detail behind a use-case boundary. Controllers and presenters handle HTTP, HTML, or GraphQL details and talk to interactors only through plain input and output data structures.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: An architect tries to define a generic <code>ScreenWidget</code> abstraction inside the domain layer so use cases can directly draw textboxes and handle button-click events for both desktop and web. Why does Chapter 31 reject this?</summary>
+            <summary>Scenario: An architect designs a generic <code>ScreenWidget</code> interface inside the domain layer so use cases can draw text boxes and handle button clicks for both desktop and web. Why does Chapter 31 reject this?</summary>
             <div class="qa-answer">
-              The chatty dance between a browser and a web app is fundamentally different from a desktop GUI's dance. Abstracting UI interactions into domain-controlled widgets couples domain logic to UI mechanics; use cases should only accept completed input structs and return output structs.
+              The interactive dance in a browser is very different from a desktop app's dance. Letting domain logic control UI widgets locks your core rules to screen mechanics. Use cases should only take finished input structs and return output structs.
             </div>
           </details>
         </section>

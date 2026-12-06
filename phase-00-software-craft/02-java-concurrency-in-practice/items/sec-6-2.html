@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Hard-coding <code>new Thread(runnable).start()</code> couples <em>what</em> work runs with <em>how</em> and <em>where</em> it is scheduled, making it invasive to tune concurrency, bound resources, or shut down cleanly across an entire codebase. Furthermore, <code>java.util.Timer</code> uses a single thread (so long tasks skew other timers) and dies permanently if any <code>TimerTask</code> throws an unchecked exception, leaving the timer stuck in a "Timer already cancelled" state.</p>
+          <p>Writing <code>new Thread(runnable).start()</code> everywhere ties <em>what</em> work runs directly to <em>how</em> and <em>where</em> it runs. That makes it hard to cap threads, tune queues, or shut down cleanly across a big app. Also, <code>java.util.Timer</code> uses just one thread (so slow tasks delay other timers) and dies for good if any <code>TimerTask</code> throws an unchecked exception, leaving the timer stuck in a "Timer already cancelled" state.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><code>Executor</code> is a restaurant order window built on the producer-consumer pattern: waiters (submitting threads) drop order tickets (<code>Runnable</code>s) onto the counter without caring whether one chef, ten chefs, or the waiter themselves cooks the dish. Changing from a single chef to a 10-chef pool happens behind the counter (the execution policy) without rewriting a single ticket at the tables. <code>ExecutorService</code> adds the closing-time sign (<code>shutdown</code> vs. <code>shutdownNow</code>) so the kitchen drains cleanly before locking the doors.</p>
+          <p>An <code>Executor</code> (Java's simple task-runner interface) works like a restaurant order window built on producer-consumer queues. Waiters (calling threads) drop order tickets (<code>Runnable</code>s) on the counter without knowing whether one chef, ten chefs, or the waiter themselves cooks the meal. Switching from one chef to a 10-chef team happens behind the counter (the execution policy) without rewriting the order tickets. <code>ExecutorService</code> adds the closing-time sign (<code>shutdown</code> vs. <code>shutdownNow</code>) so the kitchen finishes open orders before locking up.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Submit tasks through the single-method <code>Executor.execute(Runnable)</code> interface instead of instantiating <code>Thread</code> directly; this decouples submission from the execution policy (thread selection, queue order, concurrency bound, overload rejection, and lifecycle hooks).</li>
-            <li>Choose a standard pool factory in <code>Executors</code>: <code>newFixedThreadPool</code> (bounded threads, replaces failed threads), <code>newCachedThreadPool</code> (reaps idle threads, unbounded growth), <code>newSingleThreadExecutor</code> (sequential order + memory visibility between tasks), or <code>newScheduledThreadPool</code> (multi-threaded replacement for <code>Timer</code>, using relative delays).</li>
-            <li>Manage lifecycle via <code>ExecutorService</code> (states: <em>running</em>, <em>shutting down</em>, <em>terminated</em>): call <code>shutdown()</code> for graceful drain of queued + active tasks, or <code>shutdownNow()</code> to interrupt active tasks and return unstarted queued tasks, followed by <code>awaitTermination()</code>.</li>
-            <li>Handle post-shutdown submissions by catching <code>RejectedExecutionException</code> (as in <code>LifecycleWebServer</code>, checking <code>exec.isShutdown()</code>).</li>
+            <li>Submit tasks with the single method <code>Executor.execute(Runnable)</code> instead of creating <code>Thread</code> objects directly. This separates task submission from execution rules (which thread runs it, queue order, thread limits, overload handling, and lifecycle hooks).</li>
+            <li>Pick a standard pool from <code>Executors</code>: <code>newFixedThreadPool</code> (fixed thread count, replaces crashed threads), <code>newCachedThreadPool</code> (drops idle threads, grows without limit), <code>newSingleThreadExecutor</code> (runs in order plus guarantees memory visibility between tasks), or <code>newScheduledThreadPool</code> (multi-thread replacement for <code>Timer</code> using relative delays).</li>
+            <li>Control shutdown through <code>ExecutorService</code> (states: <em>running</em>, <em>shutting down</em>, <em>terminated</em>). Call <code>shutdown()</code> to finish queued and running tasks gracefully, or <code>shutdownNow()</code> to interrupt active tasks and return waiting ones, then call <code>awaitTermination()</code>.</li>
+            <li>Catch <code>RejectedExecutionException</code> when tasks arrive after shutdown (as in <code>LifecycleWebServer</code>, which checks <code>exec.isShutdown()</code>).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -88,33 +88,33 @@ sched.awaitTermination(5, SECONDS);</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>newFixedThreadPool</code> and <code>newSingleThreadExecutor</code> default to an unbounded <code>LinkedBlockingQueue</code>—while threads stay bounded, an overwhelming arrival rate can still exhaust heap with queued <code>Runnable</code>s; <code>newCachedThreadPool</code> bounds queue depth to zero but lets threads grow without bound.</li>
-            <li><strong>When NOT to use <code>ScheduledThreadPoolExecutor</code>:</strong> It supports only <em>relative</em> delays, not wall-clock absolute times; if a task must react to system-clock adjustments, <code>Timer</code> (or a custom <code>DelayQueue</code> scheduler) behaves differently.</li>
-            <li><strong>How it breaks:</strong> Failing to shut down a non-daemon <code>ExecutorService</code> prevents the JVM from exiting because worker threads remain alive; also, an uncaught exception in a <code>TimerTask</code> kills <code>Timer</code>'s sole thread and silently breaks all future schedules (<code>OutOfTime</code>, Listing 6.9).</li>
+            <li><strong>Cost / Trade-off:</strong> <code>newFixedThreadPool</code> and <code>newSingleThreadExecutor</code> use an unbounded <code>LinkedBlockingQueue</code> by default. Thread count stays capped, yet a flood of tasks can still fill heap memory. By contrast, <code>newCachedThreadPool</code> holds zero queue items, but lets threads grow without limit.</li>
+            <li><strong>When NOT to use <code>ScheduledThreadPoolExecutor</code>:</strong> It supports only <em>relative</em> delays, not exact wall-clock dates. If a job must shift when the system clock changes, <code>Timer</code> (or a custom <code>DelayQueue</code> scheduler) behaves differently.</li>
+            <li><strong>How it breaks:</strong> Forgetting to shut down a non-daemon <code>ExecutorService</code> keeps the JVM alive because worker threads never exit. Also, an uncaught error in a <code>TimerTask</code> kills <code>Timer</code>'s only thread and breaks all later schedules (<code>OutOfTime</code>, Listing 6.9).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>OutOfTime</code> (Listing 6.9) throw <code>IllegalStateException("Timer already cancelled")</code> after 1 second instead of running for 6 seconds, and what memory-visibility guarantee does <code>newSingleThreadExecutor()</code> give beyond merely running one task at a time?</p>
+          <p>Why does <code>OutOfTime</code> (Listing 6.9) throw <code>IllegalStateException("Timer already cancelled")</code> after 1 second instead of running for 6 seconds? Also, what memory-visibility promise does <code>newSingleThreadExecutor()</code> give beyond running one task at a time?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              In <code>OutOfTime</code>, the first <code>ThrowTask</code> throws <code>RuntimeException</code> inside the single <code>Timer</code> thread, which does not catch it—killing the thread without replacement and marking the <code>Timer</code> as cancelled, so the second <code>schedule()</code> fails with <code>IllegalStateException("Timer already cancelled")</code>. For <code>newSingleThreadExecutor</code>, even if the worker thread dies and is replaced, the executor provides internal synchronization guaranteeing that all memory writes from one task are visible to the next task (thread confinement across tasks).
+              In <code>OutOfTime</code>, the first <code>ThrowTask</code> throws a <code>RuntimeException</code> inside <code>Timer</code>'s single thread. That thread does not catch it, so it dies without replacement and marks the <code>Timer</code> cancelled. The second <code>schedule()</code> call then throws <code>IllegalStateException("Timer already cancelled")</code>. For <code>newSingleThreadExecutor</code>, even if the worker thread dies and gets replaced, the executor uses internal synchronization so all memory writes from one task are visible to the next task.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your Java CLI batch tool submits work to <code>Executors.newFixedThreadPool(4)</code>, computes the final answer on the main thread, and returns from <code>main()</code>—yet the JVM process never exits. What happened?</summary>
+            <summary>Scenario: Your CLI tool sends tasks to <code>Executors.newFixedThreadPool(4)</code>, finishes in <code>main()</code>, and prints the answer—yet the JVM never exits. What happened?</summary>
             <div class="qa-answer">
-              Default pool threads created by <code>Executors</code> are non-daemon threads. Because the JVM cannot exit until all non-daemon threads terminate, you must call <code>exec.shutdown()</code> (and typically <code>awaitTermination</code>) when the service is no longer needed.
+              Default threads made by <code>Executors</code> are non-daemon threads. Because the JVM waits for all non-daemon threads to end before exiting, you must call <code>exec.shutdown()</code> (and usually <code>awaitTermination</code>) when the work is done.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In <code>LifecycleWebServer</code>, the main loop catches <code>RejectedExecutionException</code> around <code>exec.execute(task)</code>. Why is checking <code>if (!exec.isShutdown())</code> inside that <code>catch</code> block essential?</summary>
+            <summary>Scenario: In <code>LifecycleWebServer</code>, the server loop catches <code>RejectedExecutionException</code> around <code>exec.execute(task)</code>. Why is checking <code>if (!exec.isShutdown())</code> inside that <code>catch</code> block important?</summary>
             <div class="qa-answer">
-              Once <code>stop()</code> calls <code>exec.shutdown()</code>, any connection accepted just before the loop exits will be rejected by the executor. Distinguishing expected post-shutdown rejections from unexpected overload rejections prevents spurious error logs during clean shutdown.
+              Once <code>stop()</code> calls <code>exec.shutdown()</code>, any connection accepted right before the loop ends gets rejected by the executor. Checking <code>isShutdown()</code> separates normal shutdown rejections from real overload errors so you do not log false alarms.
             </div>
           </details>
         </section>

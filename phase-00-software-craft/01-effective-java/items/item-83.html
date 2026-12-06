@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Developers often add lazy initialization expecting a speedup, only to make every subsequent read slower and introduce subtle multithreaded race conditions (such as broken double-checked locking without <code>volatile</code>). Unless a field is costly to compute and rarely accessed, eager <code>final</code> initialization is both faster and safer.</p>
+          <p>Developers often delay creating a field (lazy initialization) hoping for faster startup. Instead, they slow down every later read and risk nasty thread bugs—like broken double-checked locking without <code>volatile</code>. Unless a field is very costly to build and rarely read, normal upfront <code>final</code> setup is both faster and safer.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Lazy initialization is like waiting to buy a winter coat until the first blizzard hits: you save closet space in July, but pay a rush hassle every morning checking whether you own a coat yet. For a shared company coat (static field), let the building manager put it in a locked side room that unlocks automatically on first entry (the <em>holder class idiom</em>). For a personal instance field, check once without locking, then lock and check a second time before buying (<em>double-check idiom</em>).</p>
+          <p>Lazy initialization is like waiting to buy a winter coat until the first snowstorm. You save closet space in summer, but every morning you have to check if you own a coat yet. For a shared company coat (a <code>static</code> field), put it in a side room that the JVM unlocks once on first use (the <em>holder class idiom</em>). For a personal coat (an instance field), check once without a lock, then lock and check again before buying (the <em>double-check idiom</em>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Default to normal eager initialization: <code>private final FieldType field = computeFieldValue();</code>.</li>
-            <li>To break an initialization circularity cleanly, use a simple <code>synchronized</code> accessor.</li>
-            <li>For high-performance lazy initialization of a <code>static</code> field, use the <strong>lazy initialization holder class idiom</strong> (JVM guarantees thread-safe class initialization with zero ongoing lock cost).</li>
-            <li>For high-performance lazy initialization of an <strong>instance</strong> field, use the <strong>double-check idiom</strong> with a <code>volatile</code> field and a local <code>result</code> variable.</li>
+            <li>Start with normal upfront setup: <code>private final FieldType field = computeFieldValue();</code>.</li>
+            <li>If two classes create each other in a loop (circularity), break the loop with a simple <code>synchronized</code> getter.</li>
+            <li>For fast lazy setup of a <code>static</code> field, use the <strong>holder class idiom</strong>. The JVM handles thread-safe setup once when the class loads, with zero lock cost later.</li>
+            <li>For fast lazy setup of an <strong>instance</strong> field, use the <strong>double-check idiom</strong> with a <code>volatile</code> field and a local <code>result</code> variable.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Broken DCL: missing volatile exposes half-constructed object!
+              <pre><code>// Broken double-check: missing volatile exposes half-built object!
 private FieldType field;
 private FieldType getField() {
     if (field == null) {
@@ -74,7 +74,7 @@ private FieldType getField() {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Static: Holder class idiom (zero sync overhead)
+              <pre><code>// Static: Holder class idiom (zero lock cost on reads)
 private static class FieldHolder {
     static final FieldType field = computeFieldValue();
 }
@@ -85,14 +85,14 @@ private static FieldType getField() { return FieldHolder.field; }</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Lazy initialization lowers startup/construction cost while increasing field access cost and code complexity—always benchmark before and after (Item 67).</li>
-            <li><strong>When NOT to use:</strong> Never apply the double-check idiom to a <code>static</code> field (the holder class idiom is cleaner and faster), and don't use the single-check or racy single-check idioms unless repeated initialization is completely harmless (and never racy single-check on <code>long</code>/<code>double</code>).</li>
-            <li><strong>How it breaks:</strong> Omitting <code>volatile</code> on the field in double-checked locking allows another thread to see a non-null reference to a partially initialized object before its constructor writes complete.</li>
+            <li><strong>Cost / Trade-off:</strong> Lazy setup cuts startup cost, but makes field reads slower and adds tricky code. Always measure before and after (Item 67).</li>
+            <li><strong>When NOT to use:</strong> Never use double-checked locking for a <code>static</code> field (the holder class idiom is simpler and faster). Skip single-check or racy single-check tricks unless running setup twice causes zero harm—and never drop <code>volatile</code> on <code>long</code> or <code>double</code>.</li>
+            <li><strong>How it breaks:</strong> Leaving off <code>volatile</code> in double-checked locking can let another thread see a non-null pointer to a half-built object before its constructor finishes.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the complete, fast double-check idiom for an instance field <code>private volatile FieldType field;</code>, including the local <code>result</code> optimization.</p>
+          <p>Without looking at your notes, write the full, fast double-check idiom for an instance field <code>private volatile FieldType field;</code>, including the local <code>result</code> speedup.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -100,31 +100,31 @@ private static FieldType getField() { return FieldHolder.field; }</code></pre>
 
 private FieldType getField() {
     FieldType result = field;
-    if (result == null) { // First check (no locking)
+    if (result == null) { // First check (no lock)
         synchronized (this) {
-            if (field == null) { // Second check (with locking)
+            if (field == null) { // Second check (with lock)
                 field = result = computeFieldValue();
             }
         }
     }
     return result;
 }</code></pre>
-              <strong>Check:</strong> Local <code>result</code> ensures the <code>volatile</code> field is read only once in the common already-initialized case (roughly 1.4x faster than reading <code>field</code> twice).
+              <strong>Check:</strong> Saving to local <code>result</code> reads the <code>volatile</code> field only once when already set (about 1.4x faster than reading <code>field</code> twice).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: In the double-check idiom, why is the seemingly redundant local variable <code>FieldType result = field;</code> worth keeping?</summary>
+            <summary>Scenario: In the double-check idiom, why should you keep the extra local variable <code>FieldType result = field;</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Because <code>field</code> is <code>volatile</code>, reading it directly in both the <code>if (field == null)</code> check and <code>return field;</code> performs two volatile memory reads. Caching it in <code>result</code> ensures only one volatile read on the fast path.
+              <strong>Answer:</strong> Since <code>field</code> is <code>volatile</code>, reading it in both <code>if (field == null)</code> and <code>return field;</code> does two slow volatile memory reads. Copying it into <code>result</code> makes the fast path do only one volatile read.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You want to lazily initialize an <code>int</code> field on an instance where computing it twice across threads is harmless. Can you drop <code>volatile</code> in a racy single-check? What if the field is a <code>long</code>?</summary>
+            <summary>Scenario: You want to lazily set an <code>int</code> field where computing it twice across threads is harmless. Can you drop <code>volatile</code> in a racy single-check? What if the field is a <code>long</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> For an <code>int</code> (any primitive except <code>long</code>/<code>double</code>) whose repeated computation is benign, the exotic racy single-check drops <code>volatile</code>. For a <code>long</code> or <code>double</code>, dropping <code>volatile</code> is illegal because 64-bit writes without <code>volatile</code> are not guaranteed atomic (word tearing).
+              <strong>Answer:</strong> For an <code>int</code> (or any primitive except <code>long</code> and <code>double</code>), dropping <code>volatile</code> is allowed when extra computation is harmless. For a <code>long</code> or <code>double</code>, dropping <code>volatile</code> is illegal because 64-bit writes can split in half (word tearing).
             </div>
           </details>
         </section>

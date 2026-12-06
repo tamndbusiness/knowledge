@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Finalizers (deprecated in Java 9) and Java 9 cleaners are not deterministic C++ destructors: the JVM gives zero guarantee of when—or even whether—they will run, they impose ~5x to 50x overhead, and finalizers silently swallow uncaught exceptions and enable finalizer attacks on partially constructed objects. Relying on them to release critical resources like file descriptors or locks causes exhaustion and data corruption.</p>
+          <p>Java finalizers (marked deprecated in Java 9) and Java 9 cleaners are not reliable cleanup tools: Java makes no promise about when—or even if—they will run. They also make objects 5x to 50x slower to create and clean up, hide thrown exceptions, and open security holes. If you rely on them to close files or locks, your app can run out of files or corrupt data.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Thinking of a finalizer or cleaner as a C++ destructor is like assuming a hotel's lost-and-found department will immediately lock your safe and cancel your credit card the second you walk out the door. In reality, the cleaner only wanders through whenever they feel like it—maybe hours later, maybe never if the hotel closes for the night (<code>JVM exit</code>). If you actually care about returning keys and locking doors reliably, implement <code>AutoCloseable</code> and hand the key directly to the front desk via <code>try-with-resources</code>; at best, a <code>Cleaner</code> is a last-resort backup janitor.</p>
+          <p>Using a finalizer or cleaner to close a file is like checking out of a hotel and assuming a cleaner will lock your room safe and cancel your card right away. In reality, the cleaner might come hours later—or never if the hotel closes for the night (the program exits). If you want keys returned and doors locked on time, implement <code>AutoCloseable</code> and hand the key directly to the front desk using <code>try-with-resources</code>. At most, a <code>Cleaner</code> is a last-resort backup.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Implement <code>AutoCloseable</code> on any class holding non-memory resources, track a <code>closed</code> state flag, and throw <code>IllegalStateException</code> if methods are called after <code>close()</code>.</li>
-            <li>Require clients to wrap instances in <code>try-with-resources</code> (Item 9) rather than waiting for GC.</li>
-            <li>Only if you genuinely need a safety net or noncritical native-peer cleanup, register a <code>java.lang.ref.Cleaner</code> using a <code>static</code> nested <code>State implements Runnable</code> class.</li>
-            <li>Ensure <code>State</code> holds <strong>no reference</strong> to the outer enclosing instance (no nonstatic inner class or capturing lambda) so GC is not prevented from collecting it.</li>
+            <li>Implement <code>AutoCloseable</code> on any class that holds a file, socket, or native resource. Keep a <code>closed</code> boolean flag and throw <code>IllegalStateException</code> if someone uses the object after <code>close()</code>.</li>
+            <li>Tell callers to use <code>try-with-resources</code> (Item 9) instead of waiting for garbage collection.</li>
+            <li>Only if you want a backup safety net (or cleanup for native C/C++ memory), register a <code>java.lang.ref.Cleaner</code> with a <code>static</code> nested <code>State implements Runnable</code> class.</li>
+            <li>Make sure <code>State</code> holds <strong>no link back</strong> to the outer object (never use a non-static inner class or a lambda that uses <code>this</code>), or the outer object will never be cleaned up.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Deprecated, slow (~50x), swallows exceptions,
-// and vulnerable to finalizer attacks!
+              <pre><code>// Deprecated, slow (~50x), hides errors,
+// and unsafe against constructor attacks!
 public class Resource {
   @Override protected void finalize() throws Throwable {
     releaseNativeHandle();
@@ -76,7 +76,7 @@ public class Resource {
               <span class="code-label">Prefer</span>
               <pre><code>public class Room implements AutoCloseable {
   private static final Cleaner cleaner = Cleaner.create();
-  // MUST be static nested class (no ref to Room!)
+  // MUST be static so it has NO link back to Room!
   private static class State implements Runnable {
     int numJunkPiles;
     State(int n) { this.numJunkPiles = n; }
@@ -96,33 +96,33 @@ public class Resource {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Even using a <code>Cleaner</code> solely as a safety net adds ~5x object lifecycle overhead (and ~50x if used to clean every instance instead of <code>close()</code>).</li>
-            <li><strong>When NOT to use:</strong> Never use finalizers or cleaners to release time-critical resources (files, sockets), update persistent state (distributed DB locks), or run any action that must execute before program exit.</li>
-            <li><strong>How it breaks:</strong> Making <code>State</code> a nonstatic inner class or a lambda capturing <code>this</code> creates a reference cycle back to <code>Room</code>, so <code>Room</code> never becomes phantom-reachable and the cleaner never fires; throwing an exception inside a constructor of a nonfinal class without a <code>final</code> no-op <code>finalize()</code> lets a malicious subclass resurrect the half-baked object.</li>
+            <li><strong>Cost / Trade-off:</strong> Even using a <code>Cleaner</code> just as a safety net slows down object creation and cleanup by ~5x (and ~50x if you skip <code>close()</code> and rely on it every time).</li>
+            <li><strong>When NOT to use:</strong> Never use finalizers or cleaners for anything time-sensitive (closing files, network sockets) or shared state (database locks), or anything that must finish before the app exits.</li>
+            <li><strong>How it breaks:</strong> Making <code>State</code> a non-static inner class or a lambda that reads <code>this</code> keeps <code>Room</code> alive forever so the cleaner never runs. Also, if a non-<code>final</code> class throws an error in its constructor without a <code>final</code> empty <code>finalize()</code> method, an attacker's subclass can resurrect the half-built object.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why must <code>Room.State</code> be a <code>static</code> nested class (and never a lambda capturing <code>Room</code>), and how do you defend a nonfinal class whose constructor throws validation errors against a finalizer attack?</p>
+          <p>Why must <code>Room.State</code> be a <code>static</code> nested class (never a lambda touching <code>Room</code>), and how do you protect a non-<code>final</code> class whose constructor can throw errors from a finalizer attack?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              1) A nonstatic inner class (or a lambda referencing outer members) holds a hidden reference to the enclosing <code>Room</code> instance; that keeps <code>Room</code> reachable from the <code>Cleaner</code>'s <code>Cleanable</code>/<code>State</code>, preventing GC from ever triggering cleanup. 2) Defend a nonfinal class against finalizer attacks by declaring an empty <code>@Override protected final void finalize() {}</code> (or making the class <code>final</code>).
+              1) A non-static inner class (or a lambda using outer fields) keeps a hidden link to the outer <code>Room</code> object. That keeps <code>Room</code> alive in memory so GC never runs the cleaner. 2) Protect a non-<code>final</code> class by adding an empty <code>@Override protected final void finalize() {}</code> method (or making the class <code>final</code>).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You run <code>new Room(99); System.out.println("Peace out");</code> in <code>main()</code> and exit without calling <code>close()</code> or <code>try-with-resources</code>. Why does <code>"Cleaning room"</code> often never print—even if you add <code>System.gc()</code> on another JVM?</summary>
+            <summary>Scenario: You run <code>new Room(99); System.out.println("Peace out");</code> in <code>main()</code> and exit without calling <code>close()</code>. Why does <code>"Cleaning room"</code> often never print—even if you add <code>System.gc()</code>?</summary>
             <div class="qa-answer">
-              Cleaners run asynchronously in a background thread under GC control with zero guarantee of promptness or execution before JVM exit (nor during <code>System.exit</code>). <code>System.gc()</code> is only a hint and makes no portable guarantee across JVMs.
+              Cleaners run on a background thread controlled by the GC, with zero guarantee about when they run or whether they run before the JVM exits. <code>System.gc()</code> is only a suggestion to the JVM, not a command.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A GUI app mysteriously dies with <code>OutOfMemoryError</code> even though graphics objects go out of scope quickly. Heap inspection shows thousands of dead objects queued for finalization. Why did adding a finalizer cause OOM?</summary>
+            <summary>Scenario: A graphics app crashes with <code>OutOfMemoryError</code> even though old drawing objects are no longer used. A memory dump shows thousands of dead objects waiting in the finalizer queue. Why did adding a finalizer cause this crash?</summary>
             <div class="qa-answer">
-              The finalizer thread ran at lower priority than the UI/rendering threads, so objects were allocated and queued faster than the finalizer thread could drain them—arbitrarily delaying memory reclamation until the heap filled up.
+              The finalizer thread ran at lower priority than the main drawing threads. Objects were created and thrown into the finalizer queue faster than that slow thread could clean them, so memory filled up until the app crashed.
             </div>
           </details>
         </section>

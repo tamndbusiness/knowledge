@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Users trigger Lexi actions—opening files, cutting text, changing fonts, turning pages, quitting—from pull-down <code>MenuItem</code>s, toolbar buttons, and keyboard shortcuts, while the actual implementations live scattered across document and window classes. Subclassing <code>MenuItem</code> and <code>Button</code> for every operation explodes into <code>widgets &times; requests</code> classes and locks actions to specific UI controls. Even parameterizing widgets with plain functions/lambdas fails because functions cannot easily carry per-invocation undo state, support <code>unexecute()</code>, or be extended/reused across an unlimited undo/redo history.</p>
+          <p>Users run Lexi actions—opening files, cutting text, changing fonts, turning pages, quitting—from menus (<code>MenuItem</code>), toolbar buttons, and shortcuts. The code for those actions lives across many document and window classes. Subclassing <code>MenuItem</code> and <code>Button</code> for every action explodes into <code>widgets &times; requests</code> classes and ties actions to single buttons. Even plain callback functions or lambdas fall short because they cannot cleanly hold undo state, run <code>unexecute()</code>, or be extended for multi-level undo and redo.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a restaurant order ticket: the waiter (<code>MenuItem</code> or <code>Button</code>) doesn't cook the meal—they just fill out a standardized ticket (<code>Command</code>) and ring the bell (<code>execute()</code>). Better yet, each ticket can record what the table looked like beforehand so a kitchen mistake can be reversed (<code>unexecute()</code>), and a stack of past tickets with a sliding "present" bookmark acts like a time machine: stepping left undoes actions, stepping right redoes them, while non-reversible tickets like "Quit" or no-op font changes never enter the undo timeline.</p>
+          <p>Think of a restaurant order slip. The waiter (<code>MenuItem</code> or <code>Button</code>) does not cook the dish—they just fill out a standard ticket (<code>Command</code>) and ring the kitchen bell (<code>execute()</code>). Better yet, each ticket can record what changed so a mistake can be rolled back (<code>unexecute()</code>). A list of past tickets with a sliding "present" bookmark works like a time machine: stepping left undoes edits, stepping right redoes them, while one-way tickets like "Quit" or no-change font clicks stay out of the undo stack.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong><code>Command</code> Interface:</strong> Declares <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code> (returning <code>false</code> for non-undoable actions like <code>SaveCommand</code>/<code>QuitCommand</code> or spurious no-ops like setting text to the font it already has).</li>
-            <li><strong>UI Parameterization:</strong> Widgets such as <code>MenuItem</code> and <code>Button</code> store a <code>Command</code> object; on click, the widget simply invokes <code>command.execute()</code> without knowing what the command modifies.</li>
-            <li><strong>State Capture for Undo:</strong> Stateful commands like <code>FontCommand</code> record the target text range and original fonts during <code>execute()</code> so <code>unexecute()</code> can restore them accurately.</li>
-            <li><strong><code>CommandHistory</code> Timeline:</strong> Maintains an ordered list of executed commands with a <code>present</code> index. <strong>Undo</strong> calls <code>unexecute()</code> on the command left of <code>present</code> and shifts <code>present</code> left; <strong>Redo</strong> calls <code>execute()</code> on the command right of <code>present</code> and shifts <code>present</code> right.</li>
+            <li><strong><code>Command</code> Interface:</strong> Defines <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code> (returning <code>false</code> for non-undoable actions like <code>SaveCommand</code> or <code>QuitCommand</code>, or empty clicks like setting text to the font it already has).</li>
+            <li><strong>Connecting UI Controls:</strong> Controls like <code>MenuItem</code> and <code>Button</code> store one <code>Command</code> object. When clicked, the button simply calls <code>command.execute()</code> without knowing what the command changes.</li>
+            <li><strong>Saving Undo State:</strong> Stateful commands like <code>FontCommand</code> save the selected range and old fonts during <code>execute()</code> so <code>unexecute()</code> can put them back cleanly.</li>
+            <li><strong><code>CommandHistory</code> Timeline:</strong> Keeps a list of past commands with a <code>present</code> cursor. <strong>Undo</strong> runs <code>unexecute()</code> on the command left of <code>present</code> and moves <code>present</code> left. <strong>Redo</strong> runs <code>execute()</code> on the command right of <code>present</code> and moves <code>present</code> right.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Subclassing UI controls per action couples UI to domain logic
-// and provides no uniform way to track multi-level undo/redo.
+              <pre><code>// Subclassing UI buttons per action couples UI to document code
+// and gives no clean way to build multi-level undo/redo.
 public class PasteMenuItem extends MenuItem {
   @Override public void clicked() { document.paste(clipboard); }
 }
@@ -99,11 +99,11 @@ public class FontCommand implements Command {
 }
 public class CommandHistory {
   private final List&lt;Command&gt; history = new ArrayList&lt;&gt;();
-  private int present = 0; // points right after the most recent executed command
+  private int present = 0; // points right after the last run command
   public void perform(Command cmd) {
     cmd.execute();
     if (cmd.isReversible()) {
-      history.subList(present, history.size()).clear(); // discard stale redo branch
+      history.subList(present, history.size()).clear(); // drop old redo branch
       history.add(cmd);
       present++;
     }
@@ -117,34 +117,34 @@ public class CommandHistory {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Three Reasons Plain Functions/Lambdas Fall Short (GoF p. 80):</strong> A bare callback function (1) doesn't support undo/redo, (2) struggles to hold execution/undo state cleanly across invocations, and (3) cannot easily be subclassed or extended for reuse.</li>
-            <li><strong>Spurious Undo Noise:</strong> Without <code>isReversible()</code>, repeating a no-op command (changing bold text to bold again) forces the user to press Undo multiple times before anything visibly changes.</li>
-            <li><strong>Unbounded History &amp; Stale Redo Branch:</strong> Forgetting to truncate commands to the right of <code>present</code> when a new command executes after an Undo corrupts history; similarly, huge document edits may need a Memento or bounded history cap.</li>
+            <li><strong>Three Limits of Plain Functions/Lambdas (GoF p. 80):</strong> A bare callback function (1) does not support undo/redo, (2) has no clean place to store per-run undo state, and (3) cannot be subclassed or extended for reuse.</li>
+            <li><strong>No-Op Undo Clutter:</strong> Without <code>isReversible()</code>, clicking "Bold" on already-bold text adds fake steps, forcing users to press Undo multiple times before seeing a real change.</li>
+            <li><strong>Stale Redo Branch &amp; Memory Cap:</strong> Forgetting to clear commands to the right of <code>present</code> when a new edit happens after an Undo breaks history. Large edits may also need a <code>Memento</code> or a max history limit.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the <strong>three operations</strong> on Lexi's <code>Command</code> interface, and trace what happens to the <code>present</code> cursor in <code>CommandHistory</code> during Undo followed by Redo.</p>
+          <p>Name the <strong>three methods</strong> on Lexi's <code>Command</code> interface, and trace how the <code>present</code> cursor moves in <code>CommandHistory</code> during Undo and Redo.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Operations:</strong> <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code>.<br>
-              <strong>Cursor trace:</strong> On <em>Undo</em>, call <code>unexecute()</code> on the command immediately to the left of <code>present</code> and move <code>present</code> one slot left. On <em>Redo</em>, call <code>execute()</code> on the command immediately to the right of <code>present</code> and advance <code>present</code> one slot right.
+              <strong>Methods:</strong> <code>execute()</code>, <code>unexecute()</code>, and <code>isReversible()</code>.<br>
+              <strong>Cursor trace:</strong> On <em>Undo</em>, call <code>unexecute()</code> on the command just left of <code>present</code> and step <code>present</code> one slot left. On <em>Redo</em>, call <code>execute()</code> on the command just right of <code>present</code> and step <code>present</code> one slot right.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate suggests replacing Lexi's <code>Command</code> hierarchy with <code>Runnable</code> lambdas passed to <code>MenuItem</code>. What three GoF objections from Section 2.7 apply?</summary>
+            <summary>Scenario: A teammate wants to replace Lexi's <code>Command</code> classes with <code>Runnable</code> lambdas inside <code>MenuItem</code>. Which three GoF reasons from Section 2.7 argue against this?</summary>
             <div class="qa-answer">
-              (1) A <code>Runnable</code> doesn't address undo/redo (<code>unexecute()</code>), (2) it is awkward for associating mutable undo state (like affected range + prior fonts), and (3) functions/lambdas cannot be extended or reused via inheritance like command classes.
+              (1) A <code>Runnable</code> does not handle undo/redo (<code>unexecute()</code>). (2) It cannot cleanly store mutable undo state (like the text range and old fonts). (3) Lambdas or functions cannot be subclassed or extended like command classes.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A user selects Arial text, clicks "Set Font: Arial" three times, and then hits Undo once. What happens if <code>FontCommand.isReversible()</code> always returns <code>true</code>?</summary>
+            <summary>Scenario: A user selects Arial text, clicks "Set Font: Arial" three times, then presses Undo once. What happens if <code>FontCommand.isReversible()</code> always returns <code>true</code>?</summary>
             <div class="qa-answer">
-              Three spurious no-op commands enter <code>CommandHistory</code>, forcing the user to hit Undo three extra times before undoing the last meaningful edit. <code>isReversible()</code> should evaluate runtime criteria and return <code>false</code> when the command had no net effect.
+              Three useless no-op commands get saved in <code>CommandHistory</code>. The user has to press Undo three extra times before undoing their last real edit. <code>isReversible()</code> should check at run-time and return <code>false</code> when nothing actually changed.
             </div>
           </details>
         </section>

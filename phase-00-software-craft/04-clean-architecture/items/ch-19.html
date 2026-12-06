@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Every software system is a statement of policy describing how inputs transform into outputs. In real systems, some policies (like business calculations) change rarely and for major strategic reasons, while others (like I/O formatting, console/UI devices, or file formats) change frequently and urgently for minor reasons. To stop trivial I/O churn from breaking core business rules, policies must be grouped by change reason into a DAG where <strong>low-level components depend on high-level components</strong>—and Ch 19 gives "level" a strict, non-arbitrary definition: <strong>the distance from the inputs and outputs</strong>.</p>
+          <p>Every software system is a set of rules (policies) that turn inputs into outputs. Some rules, like core business math, change rarely and for big business reasons. Other rules, like screen layout, I/O devices, or file formats, change often for small reasons. To keep trivial I/O edits from breaking core rules, group policies by why they change so <strong>low-level components depend on high-level components</strong>. Ch 19 gives "level" one clear meaning: <strong>how far a policy sits from the system's inputs and outputs</strong>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine a water-filtration plant. Dirty water enters at the intake pipe (input), passes through the central purification reactor (the <em>Translate</em> policy), and exits through the tap (output). Data flows <em>Input &rarr; Translate &rarr; Output</em>. If you weld the central reactor directly onto today's PVC intake pipe and brass faucet, replacing a leaky faucet forces you to tear open the reactor! Instead, the reactor owns standardized pipe flanges (<code>CharReader</code> and <code>CharWriter</code> interfaces), and the intake/output adapters bolt onto those flanges from below. <strong>Data flow</strong> and <strong>source-code dependencies</strong> do <em>not</em> have to point in the same direction: data flows through the system, while compile-time <code>import</code>s always climb upward away from I/O toward the highest-level policy.</p>
+          <p>Think of a water filter plant. Dirty water enters through the intake pipe (input), flows through the main filter tank (the <em>Translate</em> policy), and leaves through the tap (output). Water flows from <em>Input &rarr; Translate &rarr; Output</em>. If you weld the main tank directly onto today's PVC pipe and brass tap, fixing a leaky tap forces you to cut open the tank! Instead, the tank owns standard pipe connectors (<code>CharReader</code> and <code>CharWriter</code> interfaces), and the pipes bolt on from below. <strong>Data flow</strong> and <strong>source-code imports</strong> do <em>not</em> have to go the same way. Data flows through the app, while compile-time <code>import</code>s always climb away from I/O toward the highest-level policy.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Group Policies by Change Reason (SRP + CCP):</strong> Policies that change for the same reasons and at the same times live at the same level in the same component; policies changing for different reasons sit at different levels in separate components.</li>
-            <li><strong>Define Level by I/O Distance:</strong> The farther a policy sits from both the inputs and the outputs of the system, the higher its level (what structured design called the <em>Central Transform</em>).</li>
-            <li><strong>Decouple Dependencies from Data Flow:</strong> In Martin's encryption program, <code>Encrypt</code> plus its <code>CharReader</code> and <code>CharWriter</code> interfaces form the high-level <code>Encryption</code> component. Concrete <code>ConsoleReader</code> and <code>ConsoleWriter</code> live in the low-level <code>IODevices</code> component and plug into <code>Encryption</code> via DIP.</li>
-            <li><strong>Synthesize All Six Principles:</strong> Grouping uses <strong>SRP/CCP</strong>; protecting policy uses <strong>OCP</strong>; inverting I/O edges uses <strong>DIP</strong>; and having volatile I/O depend on stable, abstract policy interfaces satisfies <strong>SDP</strong> and <strong>SAP</strong>.</li>
+            <li><strong>Group Policies by Change Reason (SRP + CCP):</strong> Keep policies that change for the same reasons at the same level in one component. Put policies that change for different reasons at different levels in separate components.</li>
+            <li><strong>Measure Level by Distance from I/O:</strong> The farther a policy sits from both inputs and outputs, the higher its level (structured design called this the <em>Central Transform</em>).</li>
+            <li><strong>Separate Imports from Data Flow:</strong> In Martin's encryption example, <code>Encrypt</code> plus its <code>CharReader</code> and <code>CharWriter</code> interfaces form the high-level <code>Encryption</code> component. Concrete <code>ConsoleReader</code> and <code>ConsoleWriter</code> live in the low-level <code>IODevices</code> component and plug into <code>Encryption</code> using DIP.</li>
+            <li><strong>Combine All Six Principles:</strong> Grouping uses <strong>SRP and CCP</strong>; protecting policy uses <strong>OCP</strong>; flipping I/O arrows uses <strong>DIP</strong>; and having fast-changing I/O depend on stable, abstract policy interfaces satisfies <strong>SDP</strong> and <strong>SAP</strong>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
               <pre><code>// High-level encrypt policy directly calls concrete I/O:
-// source-code dependencies follow data flow toward volatile I/O
+// source-code imports follow data flow toward changing I/O
 package com.app.encryption;
 
 public class Encryptor {
@@ -106,33 +106,33 @@ public class Encryptor {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Inverting I/O dependencies means introducing reader/writer/gateway interfaces around core transforms instead of calling I/O libraries directly—extra indirection that pays off whenever I/O channels change or need fast in-memory testing.</li>
-            <li><strong>Why "importance" alone fails as a definition of level:</strong> Saying "high-level means important" is vague; measuring <em>distance from inputs and outputs</em> gives an objective structural rule for placing dependencies.</li>
-            <li><strong>How it breaks:</strong> Letting data flow dictate compile-time <code>import</code>s (so the transform imports the reader and writer concretions) traps high-level policy in the blast radius of urgent, trivial I/O changes—like swapping console I/O for a socket, file, or HTTP stream.</li>
+            <li><strong>Cost / Trade-off:</strong> Inverting I/O links means adding reader, writer, or gateway interfaces around core transforms instead of calling I/O libraries directly. That small extra step pays off when I/O channels change or when you want fast in-memory tests.</li>
+            <li><strong>Why "importance" fails to define level:</strong> Saying "high-level means important" is subjective. Measuring <em>distance from inputs and outputs</em> gives a clear rule for where dependencies should point.</li>
+            <li><strong>How it breaks:</strong> Letting data flow control your <code>import</code> lines (so core transforms import concrete readers and writers) drags high-level rules into every small I/O change—such as moving from console I/O to a socket, file, or HTTP stream.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In Ch 19's encryption program, what is the strict definition of "level," which class/component is highest level, and how do data flow and source-code dependencies differ between <code>Translate</code>, <code>Read</code>, and <code>Write</code>?</p>
+          <p>In Ch 19's encryption app, what is the exact definition of "level," which component is highest level, and how do data flow and source-code dependencies differ across <code>Translate</code>, <code>Read</code>, and <code>Write</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Level</strong> is strictly defined as the <strong>distance from the inputs and outputs</strong>. <code>Translate</code> (the <code>Encryption</code> component containing <code>Encrypt</code>, <code>CharReader</code>, and <code>CharWriter</code>) is farthest from both I/O ends and therefore highest level. <strong>Data flows</strong> from input &rarr; <code>Translate</code> &rarr; output, whereas <strong>source-code dependencies</strong> point from both low-level I/O ends (<code>ConsoleReader</code>, <code>ConsoleWriter</code> in <code>IODevices</code>) inward/upward toward <code>Encryption</code>.
+              <strong>Level</strong> means <strong>distance from the inputs and outputs</strong>. <code>Translate</code> (the <code>Encryption</code> component holding <code>Encrypt</code>, <code>CharReader</code>, and <code>CharWriter</code>) sits farthest from both I/O ends, so it is highest level. <strong>Data flows</strong> from input &rarr; <code>Translate</code> &rarr; output, while <strong>source-code imports</strong> point from both low-level I/O ends (<code>ConsoleReader</code> and <code>ConsoleWriter</code> in <code>IODevices</code>) inward toward <code>Encryption</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: In a Java ETL pipeline, <code>CsvReader</code> feeds records to <code>TaxNormalizer</code>, which passes results to <code>ParquetWriter</code>. Currently <code>TaxNormalizer</code> imports both <code>CsvReader</code> and <code>ParquetWriter</code>. How should the imports be restructured?</summary>
+            <summary>Scenario: In a Java ETL job, <code>CsvReader</code> sends records to <code>TaxNormalizer</code>, which writes results to <code>ParquetWriter</code>. Right now <code>TaxNormalizer</code> imports both <code>CsvReader</code> and <code>ParquetWriter</code>. How should you fix the imports?</summary>
             <div class="qa-answer">
-              <code>TaxNormalizer</code> is farthest from both I/O ends (highest level), while <code>CsvReader</code> and <code>ParquetWriter</code> are closest to I/O (lowest level). Move <code>RecordReader</code> and <code>RecordWriter</code> interfaces into <code>TaxNormalizer</code>'s component, and have <code>CsvReader</code> and <code>ParquetWriter</code> import and implement them—so I/O plugins depend on policy, not policy on I/O.
+              <code>TaxNormalizer</code> is farthest from both I/O ends (highest level), while <code>CsvReader</code> and <code>ParquetWriter</code> sit right at the I/O edges (lowest level). Put <code>RecordReader</code> and <code>RecordWriter</code> interfaces inside <code>TaxNormalizer</code>'s component, and have <code>CsvReader</code> and <code>ParquetWriter</code> import and implement them—so I/O plugins depend on policy, never policy on I/O.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: At the end of Ch 19, Martin challenges the reader to spot six earlier principles inside the Encryption/IODevices design. Which six principles are combined here?</summary>
+            <summary>Scenario: At the end of Ch 19, Martin asks readers to spot six earlier principles in the Encryption and IODevices design. Which six principles work together here?</summary>
             <div class="qa-answer">
-              <strong>SRP</strong> and <strong>CCP</strong> (grouping policies that change together, separating I/O churn from translation rules), <strong>OCP</strong> (extending I/O devices without modifying <code>Encrypt</code>), <strong>DIP</strong> (inverting <code>Encrypt &rarr; ConsoleWriter</code> through <code>CharWriter</code>), and <strong>SDP + SAP</strong> (volatile concrete <code>IODevices</code> depending on the stable, abstract <code>Encryption</code> component).
+              <strong>SRP</strong> and <strong>CCP</strong> (grouping rules that change together and separating I/O churn from translation rules), <strong>OCP</strong> (adding new I/O devices without editing <code>Encrypt</code>), <strong>DIP</strong> (flipping <code>Encrypt &rarr; ConsoleWriter</code> with <code>CharWriter</code>), and <strong>SDP + SAP</strong> (making volatile concrete <code>IODevices</code> depend on the stable, abstract <code>Encryption</code> component).
             </div>
           </details>
         </section>

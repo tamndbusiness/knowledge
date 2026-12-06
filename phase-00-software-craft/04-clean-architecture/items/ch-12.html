@@ -47,23 +47,23 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>A component is the <strong>unit of deployment</strong>—the smallest entity that can be deployed as part of a system (<code>.jar</code> files in Java, <code>.gem</code> files in Ruby, <code>.dll</code>s in .NET). Before relocatable binaries and linkers, programmers had to hard-code physical memory origin addresses (like <code>*200</code> on the PDP-8), concatenate library source decks onto every program, or manually split programs around fixed library addresses. Components exist so parts of a system can be compiled, linked, and deployed independently—and therefore developed independently by separate teams.</p>
+          <p>A component is the <strong>unit of deployment</strong>—the smallest part of a system you can deploy on its own (such as <code>.jar</code> files in Java, <code>.gem</code> files in Ruby, or <code>.dll</code> files in .NET). Before relocatable binaries (code that can load anywhere in memory) and linkers, programmers had to hard-code physical memory addresses (like <code>*200</code> on the PDP-8). They had to paste library source code into every program or split code around fixed library addresses. Components exist so teams can compile, link, and deploy parts of a system separately, which lets different teams build them independently.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of early non-relocatable software like pouring concrete rooms directly into a single foundation: if the kitchen grows, you have to jackhammer the living room out of the way. Relocatability turned rooms into modular shipping containers with standardized hooks. First came <em>linking loaders</em> (which resolved names at load time, until slow magnetic tapes made startup take an hour), then separate offline <em>linkers</em> plus fast loaders (which still choked on multi-hour builds under Murphy's law of program size), and finally Moore's law made hardware fast enough in the mid-1990s to bring back runtime linking. Today, dropping a mod <code>.jar</code> into a plugins folder or a DLL into an IDE is effortless—component plugin architecture is the casual default.</p>
+          <p>Early fixed-address software was like pouring concrete rooms into one solid foundation. If the kitchen grew, you had to break up the living room to make space. Relocatable code turned rooms into shipping containers with standard hooks. First came <em>linking loaders</em>, which matched names at startup until slow magnetic tapes made loading take an hour. Next came offline <em>linkers</em> paired with fast loaders, though builds still took hours as programs grew to fill all available link time (Murphy's law). By the mid-1990s, Moore's law made hardware fast enough to bring back runtime linking. Today, dropping a mod <code>.jar</code> into a plugins folder or a DLL into an IDE is effortless, so plugin architecture is the normal default.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Relocatability &amp; External Metadata:</strong> Compilers emit position-independent/relocatable binaries annotated with external references (calls) and external definitions (exports), allowing a loader or linker to place modules anywhere in memory and wire them together.</li>
-            <li><strong>Granule of Deployment:</strong> Whether components are linked into one executable, bundled into a <code>.war</code> archive, or loaded dynamically at runtime as separate <code>.jar</code> plugins, well-designed components always preserve <em>independent deployability</em>.</li>
-            <li><strong>Dynamic Linking at Load/Run Time:</strong> Because modern CPUs, disks, and RAM caches resolve symbols in milliseconds, Java applications can keep core logic in one JAR and dynamically discover extension JARs at startup via interfaces and <code>ServiceLoader</code>.</li>
+            <li><strong>Relocatable Binaries &amp; Metadata:</strong> Compilers create code that can run at any memory address. They add metadata listing external calls (what the module needs) and external exports (what it offers), so a loader or linker can place modules anywhere and wire them up.</li>
+            <li><strong>Unit of Deployment:</strong> You might link components into one program, pack them into a <code>.war</code> file, or load them at runtime as separate <code>.jar</code> plugins. In every case, well-designed components keep their <em>independent deployability</em>.</li>
+            <li><strong>Dynamic Linking at Load/Run Time:</strong> Because modern CPUs, disks, and RAM caches match names in milliseconds, Java apps can keep core logic in one JAR and discover extension JARs at startup using interfaces and <code>ServiceLoader</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// One monolithic build where core code hard-wires
+              <pre><code>// One big build where core code hard-codes
 // every concrete plugin, forcing full rebuilds on changes
 package com.app.billing;
 
@@ -109,33 +109,33 @@ public class CheckoutService {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Splitting a codebase into many deployable JARs introduces build-graph, versioning, and classpath/module-path coordination overhead compared to a single compilation unit.</li>
-            <li><strong>When NOT to over-split:</strong> When modules always change and ship in lockstep within a tiny team, creating dozens of separately versioned artifacts adds ceremony without real deployment independence.</li>
-            <li><strong>How it breaks:</strong> Packaging classes into separate JARs while keeping bidirectional or concrete source-code imports between them yields "fake components"—you get multi-JAR ceremony but still have to recompile and redeploy everything together, just like the 1980s static-linker bottleneck.</li>
+            <li><strong>Cost / Trade-off:</strong> Splitting a codebase into many deployable JARs adds extra build-graph, version, and classpath work compared to one single build.</li>
+            <li><strong>When NOT to over-split:</strong> When modules always change and ship together inside a small team, creating dozens of separate versioned artifacts adds busywork without real deployment independence.</li>
+            <li><strong>How it breaks:</strong> Packing classes into separate JARs while keeping two-way or concrete imports between them creates "fake components." You pay the cost of multiple JARs, yet you still have to rebuild and redeploy everything together, just like the 1980s static-linker bottleneck.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at the notes, explain why dynamic linking at load time died in the late 1960s and why it returned in the mid-1990s as <code>.jar</code> files and DLL plugins.</p>
+          <p>Without looking at your notes, explain why load-time dynamic linking died in the late 1960s and why it returned in the mid-1990s as <code>.jar</code> files and DLL plugins.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              In the late 1960s/1970s, linking loaders had to scan dozens or hundreds of binary libraries over slow magnetic tapes and disks, pushing load times past an hour; separating an offline linker from a fast relocating loader solved load time but still hit hour-long compile-link bottlenecks under Murphy's law ("programs grow to fill available compile and link time"). By the mid-1990s, Moore's law made disks, RAM caching, and CPUs (1 MHz &rarr; 100 MHz) fast enough that link time shrank to seconds, making runtime/load-time linking of <code>.jar</code>s, DLLs, and plugins practical again.
+              In the late 1960s and 1970s, linking loaders had to scan dozens or hundreds of libraries on slow magnetic tapes and disks, pushing load times past an hour. Separating an offline linker from a fast relocating loader fixed load time, but builds still hit hour-long compile-and-link delays under Murphy's law ("programs grow to fill available compile and link time"). By the mid-1990s, Moore's law made disks, RAM caches, and CPUs (1 MHz &rarr; 100 MHz) fast enough that link time shrank to seconds, making load-time and runtime linking of <code>.jar</code>s, DLLs, and plugins practical again.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your team packages a Java web app as a single fat <code>.war</code> file containing 6 internal Maven modules. A teammate argues that because everything ships in one <code>.war</code>, component boundaries don't matter. How does Martin refute this?</summary>
+            <summary>Scenario: Your team packs a Java web app into one fat <code>.war</code> file containing 6 internal Maven modules. A teammate argues that component boundaries do not matter because everything ships in one <code>.war</code>. How does Martin answer this?</summary>
             <div class="qa-answer">
-              Even when components are aggregated into a single <code>.war</code> or executable at the final step, well-designed components still retain the ability to be <strong>independently deployable and independently developable</strong>. Clean boundaries let teams build, test, and release their modules in isolation—and switch to dynamically loaded plugin JARs later if needed.
+              Even when components are packed into one <code>.war</code> or executable at the final step, well-designed components still stay <strong>independently deployable and independently developable</strong>. Clean boundaries let teams build, test, and release their modules on their own—and switch to dynamically loaded plugin JARs later if needed.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You want third-party vendors to add custom report exporters to your Java CLI without recompiling or redistributing your core JAR. Which historical mechanism from Ch 12 enables this?</summary>
+            <summary>Scenario: You want third-party vendors to add custom report exporters to your Java CLI without recompiling or reshipping your core JAR. Which mechanism from Ch 12 makes this work?</summary>
             <div class="qa-answer">
-              A <strong>component plugin architecture</strong> using dynamically linked relocatable binaries (<code>.jar</code> files on the classpath/plugin directory) discovered at load time via a shared interface and <code>ServiceLoader</code>—the exact same mechanism behind Minecraft JAR mods or Visual Studio DLL plugins.
+              A <strong>component plugin architecture</strong> using dynamically linked relocatable binaries (<code>.jar</code> files on the classpath or plugin folder). Your core app finds them at load time through a shared interface and <code>ServiceLoader</code>—the exact same mechanism behind Minecraft JAR mods and Visual Studio DLL plugins.
             </div>
           </details>
         </section>

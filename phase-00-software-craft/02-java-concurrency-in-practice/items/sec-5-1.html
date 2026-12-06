@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Legacy synchronized collections (<code>Vector</code>, <code>Hashtable</code>, and <code>Collections.synchronizedXxx</code> wrappers) achieve thread safety by locking every public method on the collection instance. However, individual method safety does not protect <strong>compound actions</strong> (<code>getLast</code>, <code>deleteLast</code>, iteration, or hidden iteration via <code>toString()</code>), which still throw <code>ArrayIndexOutOfBoundsException</code> or <code>ConcurrentModificationException</code> unless callers use client-side locking on the collection itself.</p>
+          <p>Old synchronized collections (<code>Vector</code>, <code>Hashtable</code>, and <code>Collections.synchronizedXxx</code>) make each single method thread-safe by locking on the collection itself. However, one-method safety does not protect <strong>multi-step actions</strong> like <code>getLast</code>, <code>deleteLast</code>, looping, or hidden loops in <code>toString()</code>. Those can still throw <code>ArrayIndexOutOfBoundsException</code> or <code>ConcurrentModificationException</code> unless callers lock on the collection (client-side locking).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of <code>Vector</code> as a shelf with an automatic swinging gate that closes after every single reach. Asking <code>size()</code> ("there are 10 books") opens and shuts the gate; reaching for <code>get(9)</code> opens it again—just after another thread removed book #10! Even sneaky actions like logging <code>"DEBUG: " + set</code> in <code>HiddenIterator</code> quietly walk down the entire shelf via <code>toString()</code> without holding the gate closed.</p>
+          <p>Think of <code>Vector</code> as a bookshelf with a gate that shuts after each single grab. Calling <code>size()</code> ("10 books") opens and shuts the gate. Calling <code>get(9)</code> opens it again—right after another thread removed book #10! Even logging <code>"DEBUG: " + set</code> in <code>HiddenIterator</code> quietly loops through the whole shelf via <code>toString()</code> without keeping the gate closed.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Compound-action races (<code>getLast</code> / <code>deleteLast</code>):</strong> Calling <code>list.size()</code> then <code>list.get(lastIndex)</code> releases the collection lock in between; wrapping both in <code>synchronized (list)</code> restores atomicity via client-side locking.</li>
-            <li><strong>Iteration &amp; fail-fast iterators:</strong> Standard iterators and <code>for-each</code> loops check an unsynchronized modification counter and throw <code>ConcurrentModificationException</code> (CME) on a best-effort basis if mutated mid-iteration.</li>
-            <li><strong>Locking vs. cloning for iteration:</strong> Either hold <code>synchronized (collection)</code> across the entire loop (blocking other threads and risking deadlock if calling alien methods) or lock briefly to clone the collection and iterate the thread-confined copy.</li>
-            <li><strong>Hidden iterators (<code>HiddenIterator</code>):</strong> String concatenation (<code>"DEBUG: " + set</code> &rarr; <code>set.toString()</code>), <code>hashCode()</code>, <code>equals()</code>, <code>containsAll()</code>, <code>removeAll()</code>, <code>retainAll()</code>, and collection copy constructors all iterate internally and can throw CME if unlocked.</li>
+            <li><strong>Multi-step races (<code>getLast</code> / <code>deleteLast</code>):</strong> Calling <code>list.size()</code> and then <code>list.get(lastIndex)</code> drops the lock between calls. Wrap both inside <code>synchronized (list)</code> (client-side locking) so they run as one step.</li>
+            <li><strong>Looping and fail-fast iterators:</strong> Standard iterators and <code>for-each</code> loops check an unlocked change counter. If another thread edits the collection mid-loop, the iterator tries to fail fast with <code>ConcurrentModificationException</code> (CME).</li>
+            <li><strong>Locking vs. copying for loops:</strong> You can hold <code>synchronized (collection)</code> around the whole loop (which blocks other threads and risks deadlock if you call outside code). Or you can lock briefly, clone the collection, and loop over the private copy.</li>
+            <li><strong>Hidden loops (<code>HiddenIterator</code>):</strong> String joining (<code>"DEBUG: " + set</code> calls <code>set.toString()</code>), <code>hashCode()</code>, <code>equals()</code>, <code>containsAll()</code>, <code>removeAll()</code>, <code>retainAll()</code>, and copy constructors all loop inside and can throw CME if unlocked.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -100,33 +100,33 @@ synchronized (vector) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Synchronized collections serialize <em>every</em> access on one collection-wide lock, hurting throughput; locking for an entire iteration stalls all other threads and risks deadlock if loop bodies acquire other locks.</li>
-            <li><strong>When NOT to use:</strong> Do not use synchronized collections when concurrent throughput matters (prefer <code>ConcurrentHashMap</code> / <code>CopyOnWriteArrayList</code>), and do not assume fail-fast CME catches every concurrent modification (the counter check is unsynchronized).</li>
-            <li><strong>How it breaks:</strong> The greater the distance between state and its lock (as in <code>HiddenIterator</code> logging a bare <code>HashSet</code>), the easier it is to forget synchronization inside <code>toString</code>, <code>equals</code>, or <code>hashCode</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Synchronized collections force <em>all</em> calls through one collection-wide lock, which slows down busy apps. Holding that lock across a whole loop stalls other threads and risks deadlock if the loop grabs other locks.</li>
+            <li><strong>When NOT to use:</strong> Skip synchronized collections when high parallel speed matters (use <code>ConcurrentHashMap</code> or <code>CopyOnWriteArrayList</code> instead). Also never rely on fail-fast CME to catch every race, because its counter check has no lock.</li>
+            <li><strong>How it breaks:</strong> The farther a field sits from its lock (as when <code>HiddenIterator</code> logs a bare <code>HashSet</code>), the easier it is to miss a lock inside <code>toString</code>, <code>equals</code>, or <code>hashCode</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain why <code>getLast(Vector)</code> throwing <code>ArrayIndexOutOfBoundsException</code> does not mean <code>Vector</code> isn't thread-safe, and list five places where iteration happens "hidden" inside standard collection calls.</p>
+          <p>Without looking at your notes, explain why <code>getLast(Vector)</code> throwing <code>ArrayIndexOutOfBoundsException</code> does not mean <code>Vector</code> is broken. Then list five places where Java collections loop in secret.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>Vector</code>'s internal state remains valid and throwing <code>ArrayIndexOutOfBoundsException</code> on an out-of-range index conforms to its specification—the bug is in the caller's unlocked compound action (<code>size()</code> then <code>get()</code>). Five hidden iterators: (1) <code>toString()</code> (e.g., string concatenation); (2) <code>hashCode()</code>; (3) <code>equals()</code>; (4) <code>containsAll</code> / <code>removeAll</code> / <code>retainAll</code>; and (5) constructors taking another <code>Collection</code>.
+              <code>Vector</code>'s own data stays valid, and throwing <code>ArrayIndexOutOfBoundsException</code> for a bad index matches its contract. The bug is the caller's unlocked two-step sequence (<code>size()</code> then <code>get()</code>). Five hidden loops: (1) <code>toString()</code> (such as string joining), (2) <code>hashCode()</code>, (3) <code>equals()</code>, (4) <code>containsAll</code> / <code>removeAll</code> / <code>retainAll</code>, and (5) constructors that copy another <code>Collection</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why can a fail-fast iterator occasionally <em>fail</em> to throw <code>ConcurrentModificationException</code> even when another thread modifies the collection mid-iteration?</summary>
+            <summary>Scenario: Why can a fail-fast iterator sometimes <em>miss</em> throwing <code>ConcurrentModificationException</code> even when another thread edits the collection during a loop?</summary>
             <div class="qa-answer">
-              To avoid synchronization overhead on every <code>hasNext()</code>/<code>next()</code> call, the iterator checks the collection's modification count <em>without synchronization</em>. A thread can read a stale modification count and miss the concurrent edit. Fail-fast iterators are only a good-faith early-warning indicator, not a concurrency guarantee.
+              To avoid locking overhead on every <code>hasNext()</code> and <code>next()</code> call, the iterator reads the collection's edit counter <em>without synchronization</em>. A thread can read an old count and miss the edit. Fail-fast iterators are only a helpful warning tool, not a hard safety guarantee.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You need to iterate a large synchronized list and perform slow I/O on each element without blocking writers for seconds. What alternative does Section 5.1.2 suggest?</summary>
+            <summary>Scenario: You must loop over a large synchronized list and do slow I/O on each item without blocking writers for seconds. What option does Section 5.1.2 suggest?</summary>
             <div class="qa-answer">
-              Acquire the collection lock briefly to <strong>clone</strong> the collection into a local copy, release the lock, and iterate the thread-confined clone without locking (or migrate to a concurrent collection like <code>CopyOnWriteArrayList</code> if reads vastly outnumber writes).
+              Hold the collection lock briefly to <strong>clone</strong> the list into a local copy, drop the lock, and loop over the local copy without locking (or switch to <code>CopyOnWriteArrayList</code> if reads happen far more often than writes).
             </div>
           </details>
         </section>

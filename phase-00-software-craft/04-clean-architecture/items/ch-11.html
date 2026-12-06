@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>The Dependency Inversion Principle states that the most flexible systems are those in which <strong>source code dependencies refer only to abstractions, not to concretions</strong>—meaning <code>import</code> statements in Java target interfaces or abstract classes rather than concrete implementations. Crucially, Martin warns against taking this literally for <em>stable</em> platform facilities like <code>java.lang.String</code>, which rarely change and are tightly controlled. Instead, DIP targets <strong>volatile concrete elements</strong>—modules actively under development and changing frequently. Because changing a concrete implementation rarely requires changing its interface, <strong>abstract interfaces are far more stable than concrete implementations</strong>. Even object creation (<code>new ConcreteImpl()</code>) creates a forbidden dependency on a volatile concretion, so DIP uses <strong>Abstract Factories</strong> and gathers unavoidable concrete wiring inside isolated startup components like <code>main</code>.</p>
+          <p>The <strong>Dependency Inversion Principle (DIP)</strong> says the most flexible systems are ones where <strong>source code dependencies point only to abstractions, never to concrete classes</strong>. In Java, that means your <code>import</code> lines point to interfaces or abstract classes, not concrete implementations. Martin warns against applying this blindly to <em>stable</em> platform classes like <code>java.lang.String</code>, which rarely change and are tightly controlled. Instead, DIP targets <strong>volatile concrete classes</strong>—code you are actively writing and changing often. Interfaces change far less often than concrete code. Even calling <code>new ConcreteImpl()</code> creates a risky link to a concrete class, so DIP uses <strong>Abstract Factories</strong> and keeps concrete wiring inside isolated startup code like <code>main</code>.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine drawing a curved chalk line down the middle of your workshop floor. Everything on the left (<strong>Abstract Component</strong>) holds your high-level business rules and interfaces (<code>Application</code>, <code>Service</code>, <code>ServiceFactory</code>). Everything on the right (<strong>Concrete Component</strong>) holds volatile implementation details (<code>ServiceFactoryImpl</code>, <code>ConcreteImpl</code>) plus the <code>main</code> entry point that wires them up. When <code>Application</code> needs a new <code>Service</code>, it cannot say <code>new ConcreteImpl()</code>—that would reach across the chalk line to touch a volatile concretion! Instead, it calls <code>ServiceFactory.makeSvc()</code>. Every arrow crossing that curved line points <strong>from right to left—from Concrete to Abstract</strong>—even though runtime control flows outward across the line. That curved line is the seed of the <strong>Dependency Rule</strong>.</p>
+          <p>Imagine drawing a curved chalk line across your workshop floor. Everything on the left (<strong>Abstract Component</strong>) holds your high-level business rules and interfaces (<code>Application</code>, <code>Service</code>, <code>ServiceFactory</code>). Everything on the right (<strong>Concrete Component</strong>) holds changing implementation classes (<code>ServiceFactoryImpl</code>, <code>ConcreteImpl</code>) plus the <code>main</code> startup code that connects them. When <code>Application</code> needs a new <code>Service</code>, it cannot write <code>new ConcreteImpl()</code>—that would reach across the line to touch a changing concrete class! Instead, it calls <code>ServiceFactory.makeSvc()</code>. Every arrow crossing that curved line points <strong>from right to left—from Concrete to Abstract</strong>—even though runtime calls flow the opposite way. That line is the seed of the <strong>Dependency Rule</strong>.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Ignore stable concretions; isolate volatile ones:</strong> Depend freely on stable standard-library types like <code>String</code> or <code>List</code>, but eliminate source references to volatile concrete classes.</li>
-            <li><strong>Follow the 4 DIP coding practices:</strong> (a) Don't refer to volatile concrete classes—refer to abstract interfaces; (b) Don't derive from volatile concrete classes (inheritance is the strongest, most rigid source dependency); (c) Don't override concrete functions (overriding inherits their concrete dependencies; make the function abstract with multiple implementations); (d) Never mention the name of anything concrete and volatile.</li>
-            <li><strong>Use an Abstract Factory for instantiation:</strong> Put <code>Service</code> and <code>ServiceFactory</code> (with <code>makeSvc()</code>) on the abstract side; implement <code>ServiceFactoryImpl</code> and <code>ConcreteImpl</code> on the concrete side so source dependencies cross the boundary in one direction toward abstractions.</li>
-            <li><strong>Quarantine DIP violations in <code>main</code>:</strong> Instantiate <code>ServiceFactoryImpl</code> inside <code>Main</code> (outside the abstract boundary) and inject it into the application so high-level policy never names any volatile concretion.</li>
+            <li><strong>Skip stable platform classes; guard against changing ones:</strong> Import stable standard classes like <code>String</code> or <code>List</code> freely, but remove source links to changing concrete classes.</li>
+            <li><strong>Follow the 4 DIP coding rules:</strong> (a) Do not refer to changing concrete classes—use abstract interfaces; (b) Do not extend changing concrete classes (inheritance is the strongest, hardest-to-break link); (c) Do not override concrete methods (overriding drags in their concrete imports; keep the method abstract); (d) Never name anything concrete and changing.</li>
+            <li><strong>Use an Abstract Factory to create objects:</strong> Keep <code>Service</code> and <code>ServiceFactory</code> (with <code>makeSvc()</code>) on the abstract side. Put <code>ServiceFactoryImpl</code> and <code>ConcreteImpl</code> on the concrete side so every cross-line arrow points toward abstractions.</li>
+            <li><strong>Isolate concrete wiring in <code>main</code>:</strong> Create <code>ServiceFactoryImpl</code> inside <code>Main</code> (on the concrete side) and pass it into the app, so business rules never name a changing concrete class.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -112,21 +112,21 @@ public class Main {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Applying DIP via Abstract Factories and separate interface/implementation modules introduces indirection and extra factory/DI wiring code compared to calling <code>new</code> directly.</li>
-            <li><strong>When NOT to use:</strong> Do <em>not</em> invert dependencies on stable, non-volatile platform facilities like <code>java.lang.String</code>, <code>BigDecimal</code>, or JDK collections—abstracting stable primitives adds clutter with zero architectural gain.</li>
-            <li><strong>How it breaks:</strong> Inheriting from a volatile concrete base class or overriding a concrete method silently drags in all of that concrete class's transitive source dependencies; also leaking a concrete factory name into business rules breaks the curved boundary line.</li>
+            <li><strong>Cost / Trade-off:</strong> Using Abstract Factories and split interface/implementation packages adds indirection and extra wiring code compared to calling <code>new</code> directly.</li>
+            <li><strong>When NOT to use:</strong> Do <em>not</em> wrap stable platform classes like <code>java.lang.String</code>, <code>BigDecimal</code>, or JDK collections in interfaces—that adds clutter with zero benefit.</li>
+            <li><strong>How it breaks:</strong> Extending a changing concrete class or overriding a concrete method quietly pulls in all of that class's hidden imports. Also, naming a concrete factory inside business logic breaks the curved boundary line.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>List all four specific DIP coding practices from Chapter 11, explain why <code>java.lang.String</code> is exempt, and draw/describe the Abstract Factory boundary (<code>Application</code>, <code>Service</code>, <code>ServiceFactory</code>, <code>ServiceFactoryImpl</code>, <code>ConcreteImpl</code>, <code>main</code>).</p>
+          <p>List all four DIP coding rules from Chapter 11 and explain why <code>java.lang.String</code> is exempt. Then describe the Abstract Factory boundary (<code>Application</code>, <code>Service</code>, <code>ServiceFactory</code>, <code>ServiceFactoryImpl</code>, <code>ConcreteImpl</code>, <code>main</code>).</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>4 Rules:</strong> (1) Don't refer to volatile concrete classes; (2) Don't derive from volatile concrete classes; (3) Don't override concrete functions; (4) Never mention the name of anything concrete and volatile.<br>
-              <strong>Why <code>String</code> is exempt:</strong> <code>java.lang.String</code> is extremely stable and tightly controlled; DIP targets <em>volatile</em> concretions that change frequently.<br>
-              <strong>Abstract Factory boundary:</strong> <code>Application</code> uses <code>Service</code> and <code>ServiceFactory</code> (<code>makeSvc()</code>) on the abstract side. Across the curved boundary line, <code>ServiceFactoryImpl</code> implements <code>ServiceFactory</code> and instantiates <code>ConcreteImpl</code> (which implements <code>Service</code>). All arrows crossing the curve point toward the abstract side; <code>main</code> (concrete component) wires <code>ServiceFactoryImpl</code>.
+              <strong>4 Rules:</strong> (1) Do not refer to changing concrete classes; (2) Do not extend changing concrete classes; (3) Do not override concrete methods; (4) Never name anything concrete and changing.<br>
+              <strong>Why <code>String</code> is exempt:</strong> <code>java.lang.String</code> is rock-solid and tightly controlled. DIP protects you from <em>changing</em> concrete modules.<br>
+              <strong>Abstract Factory boundary:</strong> <code>Application</code> uses <code>Service</code> and <code>ServiceFactory</code> (<code>makeSvc()</code>) on the abstract side. Across the curved line, <code>ServiceFactoryImpl</code> implements <code>ServiceFactory</code> and creates <code>ConcreteImpl</code> (which implements <code>Service</code>). All arrows crossing the line point toward the abstract side; <code>main</code> (concrete side) creates and passes in <code>ServiceFactoryImpl</code>.
             </div>
           </details>
         </section>
@@ -134,15 +134,15 @@ public class Main {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A developer takes DIP literally and proposes creating a <code>MyString</code> interface wrapping <code>java.lang.String</code> everywhere in your domain layer so zero concrete classes are imported. How do you respond using Chapter 11?</summary>
+            <summary>Scenario: A developer takes DIP literally and wants to wrap <code>java.lang.String</code> in a <code>MyString</code> interface across your domain layer so no concrete classes are imported. How do you answer using Chapter 11?</summary>
             <div class="qa-answer">
-              Explain that Martin explicitly calls this unrealistic and counterproductive: <code>java.lang.String</code> is a <strong>stable background platform facility</strong> that changes rarely under strict control. DIP exists to shield your architecture from <strong>volatile concrete modules</strong> under active development—not stable JDK primitives.
+              Point out that Martin calls this unrealistic and wasteful. <code>java.lang.String</code> is a <strong>stable platform class</strong> that rarely changes and is strictly controlled. DIP exists to shield your system from <strong>changing concrete modules</strong> under active work—not stable JDK primitives.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your domain class <code>OrderWorkflow</code> extends an abstract-sounding concrete base class <code>BaseJpaWorkflow</code> and overrides its concrete <code>audit()</code> method to customize logging. Why does Chapter 11 explicitly forbid both actions?</summary>
+            <summary>Scenario: Your domain class <code>OrderWorkflow</code> extends a concrete base class <code>BaseJpaWorkflow</code> and overrides its concrete <code>audit()</code> method to change logging. Why does Chapter 11 forbid both steps?</summary>
             <div class="qa-answer">
-              In statically typed languages like Java, inheritance is the strongest, most rigid source-code relationship, and overriding a concrete method does <em>not</em> erase its concrete source dependencies—you inherit them! Make <code>audit()</code> abstract on a pure interface/abstract contract and supply independent concrete implementations instead.
+              In Java, inheritance is the strongest, hardest-to-change source link. Also, overriding a concrete method does <em>not</em> drop its concrete dependencies—you still inherit them! Make <code>audit()</code> abstract on a pure interface or abstract contract and provide separate concrete classes instead.
             </div>
           </details>
         </section>

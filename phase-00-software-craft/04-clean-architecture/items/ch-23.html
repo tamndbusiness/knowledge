@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>GUIs, SQL databases, and network service endpoints are notoriously hard to unit-test directly. If formatting logic, conditional display rules, or business orchestration live inside GUI widgets, ORM entities, or HTTP handlers, automated tests become slow, brittle, or impossible. The <strong>Humble Object pattern</strong> (Gerard Meszaros) resolves this by splitting every boundary into two parts: a thin, dumb "humble" object stripped down to the barest hard-to-test I/O mechanics, and a rich, easily unit-testable module holding all surrounding logic—thereby revealing and protecting Clean Architecture's boundaries.</p>
+          <p>GUIs, SQL databases, and network endpoints are very hard to unit-test directly. If display rules, formatting logic, or business steps sit inside UI widgets, ORM classes, or HTTP handlers, your tests become slow and fragile. The <strong>Humble Object pattern</strong> (by Gerard Meszaros) fixes this by splitting every boundary into two parts. One part is a thin, dumb "humble" shell that only touches hard-to-test I/O. The other part holds all the logic in plain code that you can unit-test fast. This split marks and protects Clean Architecture's boundaries.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a news anchor reading off a teleprompter. The teleprompter operator (<strong>Presenter</strong>) handles every decision—formatting dates, rounding currency, coloring negative balances red, deciding which buttons are grayed out—and writes plain text and true/false flags onto a script card (<strong>View Model</strong>). The anchor (<strong>View</strong>) is deliberately "humble": zero improvisation, zero math, just reading the script card aloud onto the screen. You can unit-test the script card in milliseconds without ever turning on the TV studio cameras. The same split appears at database boundaries (<strong>Database Gateways</strong> + ORM <strong>Data Mappers</strong>) and external <strong>Service Listeners</strong>.</p>
+          <p>Think of a TV news anchor reading from a teleprompter. The writer behind the scenes (the <strong>Presenter</strong>) makes every formatting choice—formatting dates, rounding money, picking red text for negative balances, and deciding which buttons are active. They write plain words and true/false flags onto a script card (the <strong>View Model</strong>). The anchor (the <strong>View</strong>) stays completely "humble": no math, no guessing, just reading the card onto the screen. You can test the script card in milliseconds without turning on a camera. You use this same split at database boundaries (<strong>Database Gateways</strong> and ORM <strong>Data Mappers</strong>) and at <strong>Service Listeners</strong>.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Presenters &amp; Views:</strong> The <code>Presenter</code> accepts domain outputs (<code>LocalDate</code>, <code>BigDecimal</code>/currency) and populates a <code>ViewModel</code> made strictly of display-ready <code>String</code>s, <code>boolean</code>s (e.g., <code>isNegativeRed</code>, <code>submitEnabled</code>), and <code>enum</code>s. The humble <code>View</code> only copies <code>ViewModel</code> properties into UI controls.</li>
-            <li><strong>Database Gateways:</strong> Polymorphic interfaces (e.g., <code>UserGateway.getLastNamesOfUsersWhoLoggedInAfter(Instant)</code>) sit between Use Case Interactors and the DB. The SQL-executing implementation is the humble object; interactors stay testable using in-memory stubs/doubles.</li>
-            <li><strong>Data Mappers (ORMs):</strong> Because objects expose behavior while hiding private data, "Object-Relational Mappers" like Hibernate are actually <em>data mappers</em> loading relational rows into data structures. ORMs belong strictly in the <strong>database layer</strong>, forming another Humble Object boundary between gateways and the DB.</li>
-            <li><strong>Service Listeners:</strong> Outbound adapters convert simple DTOs to wire formats and send them; inbound service listeners parse incoming wire requests into simple data structures before crossing inward.</li>
+            <li><strong>Presenters &amp; Views:</strong> The <code>Presenter</code> takes domain values (such as <code>LocalDate</code> or <code>BigDecimal</code>) and fills a <code>ViewModel</code> holding only display-ready <code>String</code>s, <code>boolean</code>s (like <code>highlightNegative</code> or <code>submitEnabled</code>), and <code>enum</code>s. The humble <code>View</code> only copies <code>ViewModel</code> fields onto UI controls.</li>
+            <li><strong>Database Gateways:</strong> Polymorphic interfaces (like <code>UserGateway.getLastNamesOfUsersWhoLoggedInAfter(Instant)</code>) sit between Use Case Interactors and the database. The SQL code is the humble object, so you can test interactors fast with simple in-memory fakes.</li>
+            <li><strong>Data Mappers (ORMs):</strong> True objects hide private data and expose actions. Tools like Hibernate load table rows into public data structures, so they are really <em>data mappers</em>, not object-relational mappers. Keep ORMs strictly in the <strong>database layer</strong> as a humble boundary between gateways and SQL.</li>
+            <li><strong>Service Listeners:</strong> Outbound senders turn simple DTOs into wire messages and send them. Inbound service listeners read wire messages into plain data objects before passing them inward.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -110,19 +110,19 @@ public final class BalanceSwingView {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Moving every label, button state, and formatting rule into a <code>Presenter</code> + <code>ViewModel</code> doubles the number of UI-boundary types, which can feel verbose for static labels that never change.</li>
-            <li><strong>Where ORMs break the boundary:</strong> Treating JPA/Hibernate <code>@Entity</code> classes as domain Entities pulls database schema and lazy-loading proxy mechanics straight into Use Cases—violating the boundary between Business Rules and the Data Mapper humble layer.</li>
-            <li><strong>How it breaks:</strong> Letting even one <code>if</code> branch creep into the View (or letting raw SQL leak into a Use Case Interactor) erodes testability and forces slow UI/DB integration tests for trivial logic.</li>
+            <li><strong>Cost / Trade-off:</strong> Moving every label, button flag, and format rule into a <code>Presenter</code> and <code>ViewModel</code> doubles the UI-boundary classes. That can feel heavy for static labels that never change.</li>
+            <li><strong>Where ORMs break the boundary:</strong> Using JPA or Hibernate <code>@Entity</code> classes as domain Entities drags table schemas and lazy-loading proxies right into Use Cases. That breaks the wall between Business Rules and the Data Mapper layer.</li>
+            <li><strong>How it breaks:</strong> Even one <code>if</code> statement inside the View—or raw SQL inside a Use Case Interactor—weakens testability and forces slow UI or database tests for simple rules.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain why Robert C. Martin says <em>"There is no such thing as an object relational mapper (ORM)"</em>, state what ORMs actually are, and name the architectural layer where Hibernate belongs.</p>
+          <p>Without looking at your notes, explain why Robert C. Martin says <em>"There is no such thing as an object relational mapper (ORM)"</em>. State what ORMs really are, and name the layer where Hibernate belongs.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              From a user's point of view, an <strong>object</strong> is a set of operations hiding private data, whereas a <strong>data structure</strong> is a set of public data variables with no implied behavior. ORMs load relational table rows into data structures—not true objects—so they are really <strong>Data Mappers</strong>. They belong strictly in the <strong>database layer</strong> (an outer Humble Object boundary between the Database Gateway interface and the relational database).
+              From a user's view, an <strong>object</strong> exposes operations and hides private data. A <strong>data structure</strong> exposes public fields with no behavior. ORMs load database rows into data structures—not true objects—so they are really <strong>Data Mappers</strong>. They belong strictly in the <strong>database layer</strong>, acting as an outer Humble Object boundary between the Database Gateway interface and the database.
             </div>
           </details>
         </section>
@@ -130,18 +130,18 @@ public final class BalanceSwingView {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your team tests invoice totals through Selenium browser tests because negative balances turn red inside a React/JSP template. How does the Humble Object pattern eliminate those fragile UI tests?</summary>
+            <summary>Scenario: Your team tests invoice totals through slow Selenium browser tests because negative balances turn red inside a React or JSP template. How does the Humble Object pattern fix this?</summary>
             <div class="qa-answer">
-              Extract all formatting and conditional flag logic into a testable <code>InvoicePresenter</code> that produces an <code>InvoiceViewModel</code> containing <code>formattedTotal</code> (<code>String</code>) and <code>isNegative</code> (<code>boolean</code>). Fast JUnit tests verify the Presenter directly; the View becomes a humble shell that simply binds ViewModel fields to DOM elements.
+              Move all formatting and display flags into a testable <code>InvoicePresenter</code> that builds an <code>InvoiceViewModel</code> with <code>formattedTotal</code> (<code>String</code>) and <code>isNegative</code> (<code>boolean</code>). Fast JUnit tests can check the Presenter directly, while the View stays a humble shell that binds ViewModel fields to the screen.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Name the four Humble Object boundaries highlighted in Chapter 23 and identify which side is "humble" in each.</summary>
+            <summary>Scenario: Name the four Humble Object boundaries from Chapter 23 and point out which side is "humble" in each one.</summary>
             <div class="qa-answer">
-              1. <strong>Presenter / View:</strong> View is humble.<br>
-              2. <strong>Use Case Interactor / Database Gateway Impl:</strong> Gateway implementation (SQL/DB access) is humble.<br>
-              3. <strong>Gateway / ORM Data Mapper:</strong> ORM/database mapping layer is humble.<br>
-              4. <strong>Application / Service Listener (or Sender):</strong> Service listener/sender formatting wire payloads is humble.
+              1. <strong>Presenter / View:</strong> The View is humble.<br>
+              2. <strong>Use Case Interactor / Database Gateway Impl:</strong> The Gateway implementation (running SQL/DB calls) is humble.<br>
+              3. <strong>Gateway / ORM Data Mapper:</strong> The ORM mapping layer is humble.<br>
+              4. <strong>Application / Service Listener (or Sender):</strong> The Service listener or sender handling wire formats is humble.
             </div>
           </details>
         </section>

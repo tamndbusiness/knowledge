@@ -44,31 +44,31 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Mixing checked exceptions, runtime exceptions, and errors blurs whether a caller is supposed to recover from a failure or fix a bug in their own code. Forcing callers to catch unrecoverable precondition bugs pollutes every call site with dead boilerplate, while throwing unchecked exceptions for recoverable failures lets callers accidentally ignore conditions they could have handled.</p>
+          <p>Mixing checked exceptions, runtime exceptions, and errors hides whether a caller should recover from a problem or fix a bug in their code. Forcing callers to catch unfixable bugs fills code with useless boilerplate, while using unchecked exceptions for recoverable problems lets callers skip handling them.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine driving a car: a "Low Fuel" dashboard light is a <strong>checked exception</strong>—it is a normal road hazard you are expected to recover from by pulling into a gas station. Putting diesel into a gasoline engine is a <strong>runtime exception</strong>—a violation of the rules that breaks the engine and requires fixing the driver's mistake, not retrying. A snapped timing belt on the highway is an <strong>Error</strong>—the hardware itself failed and the car must stop immediately.</p>
+          <p>Think of driving a car. A "Low Fuel" light is a <strong>checked exception</strong>: it is a normal road event you can recover from by stopping for gas. Putting diesel into a gas engine is a <strong>runtime exception</strong>: a rule violation that shows a mistake in the driver's code, not something to retry. A snapped timing belt on the highway is an <strong>Error</strong>: the hardware broke and the car must stop.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Throw a checked exception (subclass of <code>Exception</code>, not <code>RuntimeException</code>) only when the caller can reasonably recover (e.g., insufficient gift card balance, transient I/O timeout).</li>
-            <li>Throw a <code>RuntimeException</code> subclass for programming errors and precondition violations (e.g., negative index or <code>null</code> argument).</li>
-            <li>Never define or throw custom <code>Error</code> subclasses (reserve <code>Error</code> for JVM failures, aside from <code>AssertionError</code>), and never subclass <code>Throwable</code> directly.</li>
-            <li>Add accessor methods to checked exceptions so callers can inspect failure details programmatically without parsing <code>toString()</code>.</li>
+            <li>Throw a checked exception (a subclass of <code>Exception</code>, not <code>RuntimeException</code>) only when the caller can reasonably recover (such as low gift card balance or a short network timeout).</li>
+            <li>Throw a <code>RuntimeException</code> subclass for coding bugs and broken input rules (such as a negative index or a forbidden <code>null</code>).</li>
+            <li>Never create or throw your own <code>Error</code> subclasses (keep <code>Error</code> for JVM failures, aside from <code>AssertionError</code>), and never extend <code>Throwable</code> directly.</li>
+            <li>Add getter methods on checked exceptions so callers can read failure details in code without parsing <code>toString()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Caller forced to parse message string, or subclassing Error
+              <pre><code>// Forces caller to parse text, or misuses Error
 public class InsufficientFundsError extends Error {
     public InsufficientFundsError(String msg) { super(msg); }
 }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Checked exception with recovery accessor
+              <pre><code>// Checked exception with a getter method for recovery
 public class InsufficientFundsException extends Exception {
     private final BigDecimal shortfall;
     public InsufficientFundsException(BigDecimal shortfall) {
@@ -83,14 +83,14 @@ public class InsufficientFundsException extends Exception {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Checked exceptions enforce handling at compile time, increasing reliability at the cost of caller verbosity (<code>try-catch</code> or <code>throws</code> propagation).</li>
-            <li><strong>When NOT to use:</strong> When it is ambiguous whether a condition (such as resource exhaustion) is recoverable or a programming bug, favor an unchecked <code>RuntimeException</code> (Item 71).</li>
-            <li><strong>How it breaks:</strong> Omitting recovery accessors on a checked exception forces callers to regex-parse <code>e.getMessage()</code>, which breaks whenever exception wording changes across releases or locales.</li>
+            <li><strong>Cost / Trade-off:</strong> Checked exceptions force callers to handle problems at compile time, which improves safety at the cost of extra <code>try-catch</code> or <code>throws</code> code.</li>
+            <li><strong>When NOT to use:</strong> If it is unclear whether a problem (like running out of resources) is recoverable or a coding bug, choose an unchecked <code>RuntimeException</code> (Item 71).</li>
+            <li><strong>How it breaks:</strong> Leaving out getter methods on a checked exception forces callers to parse <code>e.getMessage()</code> with text rules, which breaks whenever wording or language changes.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Design a checked exception <code>RateLimitExceededException</code> thrown by an API client that lets the caller know how many milliseconds to wait before retrying, without parsing any string message.</p>
+          <p>Design a checked exception <code>RateLimitExceededException</code> for an API client. It should tell the caller how many milliseconds to wait before retrying without parsing any message text.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -106,22 +106,22 @@ public class InsufficientFundsException extends Exception {
         return retryAfterMillis;
     }
 }</code></pre>
-              <strong>Check:</strong> Extends <code>Exception</code> (checked, recoverable), captures failure state in the message, and exposes <code>getRetryAfterMillis()</code> for programmatic backoff.
+              <strong>Check:</strong> It extends <code>Exception</code> (checked and recoverable), stores the wait time in the message, and exposes <code>getRetryAfterMillis()</code> for code-based retry delays.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A colleague creates <code>class ConfigMissingError extends Error</code> so callers don't have to declare <code>throws</code>. Why does Effective Java forbid this?</summary>
+            <summary>Scenario: A teammate writes <code>class ConfigMissingError extends Error</code> so callers do not need <code>throws</code>. Why does Effective Java forbid this?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> By strong convention, <code>Error</code> is reserved for the JVM to signal unrecoverable resource deficiencies or invariant failures. Custom unchecked exceptions must subclass <code>RuntimeException</code>; the only <code>Error</code> user code should throw is <code>AssertionError</code>.
+              <strong>Answer:</strong> By strong Java rule, <code>Error</code> is reserved for the JVM to signal serious system failures. Custom unchecked exceptions must extend <code>RuntimeException</code>; the only <code>Error</code> your code should ever throw is <code>AssertionError</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Someone defines <code>class WeirdFailure extends Throwable {}</code> directly (not extending <code>Exception</code>, <code>RuntimeException</code>, or <code>Error</code>). How does Java treat it, and should you ever do this?</summary>
+            <summary>Scenario: Someone creates <code>class WeirdFailure extends Throwable {}</code> directly (not extending <code>Exception</code>, <code>RuntimeException</code>, or <code>Error</code>). How does Java treat it, and should you ever do this?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Java treats direct <code>Throwable</code> subclasses as ordinary checked exceptions (must be caught or declared), but you should never define them because they offer zero advantages over <code>Exception</code> and confuse API users.
+              <strong>Answer:</strong> Java treats direct <code>Throwable</code> subclasses as checked exceptions (callers must catch or declare them). Never do this, because it gives no benefits over <code>Exception</code> and confuses API users.
             </div>
           </details>
         </section>

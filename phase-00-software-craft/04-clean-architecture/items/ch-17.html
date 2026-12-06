@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Software architecture is the art of drawing <strong>boundary lines</strong> that restrict one side from knowing about the other—specifically preventing coupling to <em>premature decisions</em> about databases, web servers, frameworks, utility libraries, and DI containers. The sad stories of Company P (distributed three-tier serialization for a server farm that was never sold) and Company W (premature enterprise SOA with WSDLs and BPEL for a local car fleet) prove how early coupling destroys engineering productivity; <strong>FitNesse</strong> proves how boundary lines let you defer those decisions almost indefinitely.</p>
+          <p>Software architecture is the art of drawing <strong>boundary lines</strong> that keep one side from knowing about the other. These lines protect core code from locking into early guesses about databases, web servers, frameworks, helper libraries, and DI tools. Company P (which built heavy 3-tier serialization for a server farm it never sold) and Company W (which added complex enterprise SOA, WSDLs, and BPEL for a simple car fleet app) show how early coupling slows teams to a crawl. <strong>FitNesse</strong> shows how clean boundaries let you delay those choices almost forever.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of <strong>ReSharper and Visual Studio</strong>: JetBrains depends on Microsoft's extension APIs, never the reverse—so ReSharper cannot accidentally break Visual Studio, while Visual Studio stays completely immune. That asymmetric firewall is a <strong>plugin architecture</strong>. In FitNesse, Robert and Micah Martin treated both the web server and the database as plugins behind boundaries: they put a <code>WikiPage</code> interface between wiki rules and storage, stubbed it with <code>MockWikiPage</code> for 3 months, ran an in-memory hash table (<code>InMemoryPage</code>) for a whole year, switched to flat files (<code>FileSystemWikiPage</code>), and deferred MySQL out of existence—yet a customer still plugged in <code>MySqlWikiPage</code> in a single day! Boundaries turn databases and UIs into replaceable accessories rather than bosses of your business rules.</p>
+          <p>Think of <strong>ReSharper and Visual Studio</strong>. JetBrains depends on Microsoft's plugin APIs, never the reverse, so ReSharper cannot break Visual Studio. That one-way wall is a <strong>plugin architecture</strong>. In FitNesse, Robert and Micah Martin made both the web server and the database work like plugins. They placed a <code>WikiPage</code> interface between wiki rules and storage. They ran <code>MockWikiPage</code> stubs for 3 months, then used an in-memory hash table (<code>InMemoryPage</code>) for a year, and later moved to flat files (<code>FileSystemWikiPage</code>). They never needed MySQL—yet a customer still plugged in <code>MySqlWikiPage</code> in one day! Good boundaries turn databases and UIs into swappable accessories instead of bosses of your business logic.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Draw Lines Along Axes of Change (SRP):</strong> Separate things that matter (core business rules) from things that don't (GUI, database, frameworks) whenever the two sides change at different rates and for different reasons.</li>
-            <li><strong>Place the Boundary Below the Interface:</strong> The interface (e.g., <code>DatabaseInterface</code> or <code>WikiPage</code>) lives inside the <code>BusinessRules</code> component; the concrete <code>DatabaseAccess</code> implementation lives in the <code>Database</code> component and implements/imports inward.</li>
-            <li><strong>Treat I/O and Persistence as Plugins:</strong> Because <code>BusinessRules</code> never mentions <code>DatabaseAccess</code>, SQL, schemas, or GUI widgets, dependency arrows cross the boundary in one direction only—toward the core business rules (applying DIP and SAP).</li>
+            <li><strong>Draw Lines Where Reasons to Change Differ (SRP):</strong> Separate things that matter (core business rules) from things that do not (GUI, database, frameworks) when the two sides change for different reasons and at different speeds.</li>
+            <li><strong>Place the Boundary Below the Interface:</strong> Put the interface (such as <code>DatabaseInterface</code> or <code>WikiPage</code>) inside the <code>BusinessRules</code> component. Put the real <code>DatabaseAccess</code> class in the <code>Database</code> component so it imports inward.</li>
+            <li><strong>Treat I/O and Storage as Plugins:</strong> Because <code>BusinessRules</code> never names <code>DatabaseAccess</code>, SQL, tables, or UI widgets, all dependency arrows cross the boundary in one direction—pointing inward toward core business rules (applying DIP and SAP).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Premature DB &amp; framework coupling inside business rules:
-// forces schema, connection pool, and slow DB setup just to test!
+              <pre><code>// Early DB &amp; framework coupling inside business rules:
+// needs schemas, pools, and slow DB setup just to run tests!
 package com.fitnesse.core;
 
 import java.sql.Connection;
@@ -75,7 +75,7 @@ public class WikiPageRenderer {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Interface lives inside core BusinessRules; storage plugs in from outside
+              <pre><code>// Interface lives in core BusinessRules; storage plugs in from outside
 package com.fitnesse.core;
 
 public interface WikiPageStore {
@@ -83,7 +83,7 @@ public interface WikiPageStore {
   void save(WikiPage page);
 }
 
-// Outer plugin component (can start in-memory, later flat-file or MySQL):
+// Outer plugin component (starts in-memory, later flat-file or MySQL):
 // package com.fitnesse.persistence.mysql;
 public class MySqlWikiPageStore implements WikiPageStore {
   public WikiPage find(String name) { /* JDBC/SQL isolated here */ return null; }
@@ -95,33 +95,33 @@ public class MySqlWikiPageStore implements WikiPageStore {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Drawing plugin boundaries requires defining explicit gateway/data-access interfaces and translation code in outer components. Even with a plugin boundary, major paradigm shifts (e.g., replacing a web UI with a thick client-server UI) can still require reworking parts of the boundary communication—it becomes <em>practical</em>, not magic zero-effort.</li>
-            <li><strong>When premature boundaries backfire:</strong> Confusing a deployment <em>topology</em> (like Company P's 3-tier distributed processes or Company W's enterprise SOA) with an <em>architecture</em> multiplies serialization, marshaling, and testing costs when a single process with in-memory interface boundaries would have sufficed.</li>
-            <li><strong>How it breaks:</strong> Letting ORM annotations, SQL row types, or HTTP request objects leak inward across the boundary line reverses the dependency arrow and turns your business rules into a hostage of external tools.</li>
+            <li><strong>Cost / Trade-off:</strong> Plugin boundaries require extra data-access interfaces and translation code in outer modules. Even with clean boundaries, big UI shifts (like moving from a web UI to a rich desktop client) still take work—boundaries make them <em>doable</em>, not free.</li>
+            <li><strong>When early boundaries backfire:</strong> Confusing a deployment <em>topology</em> (like Company P's 3-tier servers or Company W's enterprise SOA) with an <em>architecture</em> adds heavy serialization and testing cost when simple in-memory interfaces in one process would work better.</li>
+            <li><strong>How it breaks:</strong> Letting ORM annotations, SQL row classes, or HTTP request objects leak inside the boundary reverses the dependency arrow and traps your business rules inside external tools.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In Figures 17.1–17.3, where exactly is the boundary line drawn between <code>BusinessRules</code> and <code>Database</code>, which component owns <code>DatabaseInterface</code>, and which way does the dependency arrow point?</p>
+          <p>In Figures 17.1–17.3, where is the boundary line drawn between <code>BusinessRules</code> and <code>Database</code>, which side owns <code>DatabaseInterface</code>, and which way does the dependency arrow point?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The boundary line cuts across the inheritance/implementation relationship <strong>just below <code>DatabaseInterface</code></strong>. <code>DatabaseInterface</code> lives inside the <code>BusinessRules</code> component, and <code>DatabaseAccess</code> lives inside the <code>Database</code> component. Both dependency arrows leave <code>DatabaseAccess</code> and point <strong>toward <code>BusinessRules</code></strong>—meaning <code>Database</code> depends on <code>BusinessRules</code>, while <code>BusinessRules</code> knows nothing about <code>Database</code>.
+              The boundary line cuts across the implementation link <strong>right below <code>DatabaseInterface</code></strong>. <code>DatabaseInterface</code> sits inside <code>BusinessRules</code>, while <code>DatabaseAccess</code> sits inside <code>Database</code>. All dependency arrows leave <code>DatabaseAccess</code> and point <strong>toward <code>BusinessRules</code></strong>, so <code>Database</code> depends on <code>BusinessRules</code>, and <code>BusinessRules</code> knows nothing about <code>Database</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: What specific architectural benefits did FitNesse gain by deferring MySQL behind the <code>WikiPage</code> interface for 18 months?</summary>
+            <summary>Scenario: What exact benefits did FitNesse gain by putting off MySQL behind the <code>WikiPage</code> interface for 18 months?</summary>
             <div class="qa-answer">
-              For 18 months, the team avoided schema migrations, query tuning, DB server administration, password/connection-timeout issues, and slow database-backed tests—allowing fast in-memory tests (<code>MockWikiPage</code> &rarr; <code>InMemoryPage</code>) and letting flat files (<code>FileSystemWikiPage</code>) satisfy production while still allowing a customer to add <code>MySqlWikiPage</code> in one day.
+              For 18 months, the team skipped schema migrations, SQL tuning, DB admin work, connection-timeout bugs, and slow database tests. They ran fast in-memory tests (<code>MockWikiPage</code> &rarr; <code>InMemoryPage</code>) and shipped with flat files (<code>FileSystemWikiPage</code>), yet a customer still added <code>MySqlWikiPage</code> in one day.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does Ch 17 call Company P's "three-tier architecture" a topology rather than an architecture, and what did it cost them?</summary>
+            <summary>Scenario: Why does Ch 17 call Company P's "three-tier architecture" a topology instead of an architecture, and what did that mistake cost them?</summary>
             <div class="qa-answer">
-              A three-tier distributed layout is a physical deployment topology—the kind of detail a good architecture defers. Committing to it prematurely forced Company P to duplicate every domain object across 3 tiers, maintain 4 message protocols and 8 handlers, and pay serialization/socket overhead on a single server for a server farm they never sold.
+              A three-tier distributed setup is a physical deployment layout—a detail that good architecture delays. Locking it in early forced Company P to copy every domain object across 3 tiers, maintain 4 message protocols and 8 handlers, and pay slow socket and serialization costs on a single box for a server farm they never sold.
             </div>
           </details>
         </section>

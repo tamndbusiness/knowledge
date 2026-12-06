@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Standard generic containers like <code>Map&lt;K, V&gt;</code> parameterize the container itself, locking you into a fixed number of type parameters—making it impossible to store a database row or preferences registry with arbitrarily many differently typed columns in a typesafe way.</p>
+          <p>Normal generic classes like <code>Map&lt;K, V&gt;</code> put type parameters on the container itself. That locks you into a fixed number of types. You cannot easily build a database row or settings map with many columns of different types in a type-safe way.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A normal <code>Map&lt;K, V&gt;</code> is a coat-check room where every single hook can only hold the same type of item (say, hats). A <strong>typesafe heterogeneous container</strong> flips the design: the room itself holds generic <code>Object</code>s, and instead you parameterize the <em>claim ticket</em> (a <code>Class&lt;T&gt;</code> token like <code>String.class</code> or <code>Integer.class</code>). When you drop off <code>"Java"</code> with ticket <code>String.class</code>, later presenting <code>String.class</code> uses <code>type.cast(...)</code> to hand you back a guaranteed <code>String</code>—so one container safely stores favorites of infinitely many types.</p>
+          <p>A normal <code>Map&lt;K, V&gt;</code> is a coat-check room where every hook holds the same kind of item, such as hats. A <strong>typesafe heterogeneous container</strong> flips that idea. The room stores plain <code>Object</code>s, and you put the type on the <em>key</em> instead—using a <code>Class&lt;T&gt;</code> ticket like <code>String.class</code> or <code>Integer.class</code>. Drop off <code>"Java"</code> with <code>String.class</code>, and later <code>type.cast(...)</code> hands back a real <code>String</code>.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Back the container with a private map whose wildcard is on the <em>key</em>, not the map: <code>private Map&lt;Class&lt;?&gt;, Object&gt; favorites = new HashMap&lt;&gt;();</code>.</li>
-            <li>Accept a <strong>type token</strong> (<code>Class&lt;T&gt;</code>) on both insertion and retrieval: <code>&lt;T&gt; void putFavorite(Class&lt;T&gt; type, T instance)</code> and <code>&lt;T&gt; T getFavorite(Class&lt;T&gt; type)</code>.</li>
-            <li>Defend against raw <code>Class</code> clients at runtime by calling <code>type.cast(instance)</code> in <code>putFavorite</code> (just like <code>Collections.checkedMap</code>), and re-establish the type link on retrieval via <code>return type.cast(favorites.get(type));</code>.</li>
-            <li>When keys must be restricted (e.g., annotations), use a <strong>bounded type token</strong> (<code>Class&lt;? extends Annotation&gt;</code>) and <code>Class.asSubclass</code> to cast an unknown <code>Class&lt;?&gt;</code> safely without unchecked warnings.</li>
+            <li>Store items in a private map whose wildcard is on the <em>key</em>, not the map: <code>private Map&lt;Class&lt;?&gt;, Object&gt; favorites = new HashMap&lt;&gt;();</code>.</li>
+            <li>Take a <strong>type token</strong> (<code>Class&lt;T&gt;</code>) when saving and reading: <code>&lt;T&gt; void putFavorite(Class&lt;T&gt; type, T instance)</code> and <code>&lt;T&gt; T getFavorite(Class&lt;T&gt; type)</code>.</li>
+            <li>Protect against raw <code>Class</code> callers by running <code>type.cast(instance)</code> inside <code>putFavorite</code>. Restore the type on read with <code>return type.cast(favorites.get(type));</code>.</li>
+            <li>When keys must match a parent type (like annotations), use a <strong>bounded type token</strong> (<code>Class&lt;? extends Annotation&gt;</code>) and <code>Class.asSubclass</code> to cast safely without warnings.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -92,15 +92,15 @@ public &lt;T&gt; T getFavorite(Class&lt;T&gt; type) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Adding <code>type.cast(instance)</code> in <code>putFavorite</code> costs a tiny runtime dynamic check in exchange for failing immediately if a client passes a raw <code>Class</code>.</li>
-            <li><strong>When NOT to use:</strong> Cannot key on non-reifiable parameterized types like <code>List&lt;String&gt;</code>, because <code>List&lt;String&gt;.class</code> does not exist—<code>List&lt;String&gt;</code> and <code>List&lt;Integer&gt;</code> share the single <code>List.class</code> object.</li>
-            <li><strong>How it breaks:</strong> Without <code>type.cast(instance)</code> in <code>putFavorite</code>, calling <code>f.putFavorite((Class) Integer.class, "not an int")</code> succeeds silently and only crashes later when someone calls <code>f.getFavorite(Integer.class)</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Calling <code>type.cast(instance)</code> inside <code>putFavorite</code> adds a tiny runtime check, but catches bad inputs right away if someone passes a raw <code>Class</code>.</li>
+            <li><strong>When NOT to use:</strong> You cannot use non-reifiable types like <code>List&lt;String&gt;</code> as keys. <code>List&lt;String&gt;.class</code> does not exist—<code>List&lt;String&gt;</code> and <code>List&lt;Integer&gt;</code> both share one <code>List.class</code> object.</li>
+            <li><strong>How it breaks:</strong> Without <code>type.cast(instance)</code> in <code>putFavorite</code>, calling <code>f.putFavorite((Class) Integer.class, "not an int")</code> saves the wrong value quietly. It only crashes later when someone calls <code>f.getFavorite(Integer.class)</code>.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a static helper <code>getAnnotation(AnnotatedElement el, String annotationClassName)</code> that dynamically loads an annotation class by name and invokes <code>el.getAnnotation(Class&lt;T&gt;)</code> with zero compiler warnings and no unchecked cast.</p>
+          <p>Write a static helper <code>getAnnotation(AnnotatedElement element, String annotationTypeName)</code> that loads an annotation class by name and calls <code>element.getAnnotation(...)</code> with zero compiler warnings and no unchecked cast.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -115,7 +115,7 @@ public &lt;T&gt; T getFavorite(Class&lt;T&gt; type) {
   return element.getAnnotation(
     annotationType.asSubclass(Annotation.class));
 }</code></pre>
-              <p><code>Class.asSubclass(Annotation.class)</code> dynamically verifies that the loaded class is a subtype of <code>Annotation</code> and returns <code>Class&lt;? extends Annotation&gt;</code> cleanly without any unchecked cast warning.</p>
+              <p><code>Class.asSubclass(Annotation.class)</code> checks at runtime that the loaded class extends <code>Annotation</code>. It returns <code>Class&lt;? extends Annotation&gt;</code> cleanly with no unchecked cast warning.</p>
             </div>
           </details>
         </section>
@@ -123,15 +123,15 @@ public &lt;T&gt; T getFavorite(Class&lt;T&gt; type) {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: In Item 26 you learned you can't put anything except <code>null</code> into a <code>Collection&lt;?&gt;</code>. Why does <code>favorites.put(type, instance)</code> work on <code>Map&lt;Class&lt;?&gt;, Object&gt;</code>?</summary>
+            <summary>Scenario 1: In Item 26 you learned you can only put <code>null</code> into a <code>Collection&lt;?&gt;</code>. Why does <code>favorites.put(type, instance)</code> work on <code>Map&lt;Class&lt;?&gt;, Object&gt;</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The wildcard is nested inside the key type (<code>Class&lt;?&gt;</code>), not on the map itself. That means the map's keys can be different parameterized <code>Class</code> tokens (<code>Class&lt;String&gt;</code>, <code>Class&lt;Integer&gt;</code>), while the map's value type is simply <code>Object</code>.
+              <strong>Answer:</strong> The wildcard is inside the key type (<code>Class&lt;?&gt;</code>), not on the map itself. That means the map keys can be different <code>Class</code> tokens (like <code>Class&lt;String&gt;</code> or <code>Class&lt;Integer&gt;</code>), while the map values are simply <code>Object</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: A developer wants to store both a favorite <code>List&lt;String&gt;</code> and a favorite <code>List&lt;Integer&gt;</code> in <code>Favorites</code>. Why is this impossible with standard <code>Class&lt;T&gt;</code> tokens?</summary>
+            <summary>Scenario 2: A developer wants to store both a favorite <code>List&lt;String&gt;</code> and a favorite <code>List&lt;Integer&gt;</code> in <code>Favorites</code>. Why does this fail with standard <code>Class&lt;T&gt;</code> tokens?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Non-reifiable types like <code>List&lt;String&gt;</code> and <code>List&lt;Integer&gt;</code> have no distinct class literals—both erase to the single <code>List.class</code> token, so <code>List&lt;String&gt;.class</code> is a syntax error.
+              <strong>Answer:</strong> Parameterized types like <code>List&lt;String&gt;</code> and <code>List&lt;Integer&gt;</code> have no separate class objects—both erase to <code>List.class</code>, and <code>List&lt;String&gt;.class</code> does not compile.
             </div>
           </details>
         </section>

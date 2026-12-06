@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When teams organize top-level packages and modules around technical stereotypes (<code>controllers</code>, <code>services</code>, <code>repositories</code>, <code>models</code>) dictated by a web or ORM framework, the architecture locks the business domain inside framework constraints and makes it impossible to test or evolve without booting the framework. Drawing on Ivar Jacobson's <em>A Use Case Driven Approach</em>, Clean Architecture demands that the structure support the system's <strong>use cases</strong>—so frameworks remain replaceable tools rather than the foundation of the codebase.</p>
+          <p>Many teams group their top-level packages by technical roles like <code>controllers</code>, <code>services</code>, <code>repositories</code>, and <code>models</code>. That layout comes from a web or database framework, not from the business. It locks your core domain inside framework rules and makes tests slow because you have to start the framework just to check logic. Inspired by Ivar Jacobson's <em>A Use Case Driven Approach</em>, <strong>Screaming Architecture</strong> says your top-level structure should highlight the system's <strong>use cases</strong>—so frameworks stay replaceable tools, not the base of your app.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Unroll an architect's blueprint for a building. If you see a foyer, living room, kitchen, and dining room, the blueprint screams <strong>"HOME!"</strong> If you see a check-out counter, reading rooms, and book-stack galleries, it screams <strong>"LIBRARY!"</strong> It never screams "BRICKS!" or "CEDAR SIDING!"—the architect deliberately leaves exterior material choices flexible while guaranteeing the building serves its purpose. Your top-level Java packages should scream <strong>"Health Care System"</strong> or <strong>"Accounting System"</strong>, not <strong>"Spring/Hibernate"</strong> or <strong>"Rails"</strong>.</p>
+          <p>Unroll a building blueprint. If you see a front hall, living room, kitchen, and dining room, the plan screams <strong>"HOME!"</strong> If you see a checkout desk, reading rooms, and book aisles, it screams <strong>"LIBRARY!"</strong> It never screams "BRICKS!" or "WOOD SIDING!" A good architect keeps building materials flexible while making the building's purpose clear at a glance. Your top-level Java packages should scream <strong>"Health Care System"</strong> or <strong>"Accounting System"</strong>, not <strong>"Spring/Hibernate"</strong> or <strong>"Rails"</strong>.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Center top-level packages on use cases &amp; domain capabilities:</strong> Organize high-level modules by business intent (e.g., <code>patientintake</code>, <code>billing</code>, <code>clinicalrecords</code>) so a newcomer immediately understands what the system does without knowing how it is delivered.</li>
-            <li><strong>Treat the web as a delivery mechanism (I/O device):</strong> Do not let HTTP, REST, or MVC dictate your core package layout; the same use cases should work whether delivered over the web, a console CLI, a desktop GUI, or a background service.</li>
-            <li><strong>View frameworks with a jaded eye:</strong> Framework tutorials promote an all-encompassing, "let the framework do everything" style. Keep framework annotations and base classes out of Entities and Use Cases so you can defer choosing Spring, Hibernate, Tomcat, or MySQL—and swap them later.</li>
-            <li><strong>Verify testability in situ:</strong> All Entities (plain old Java objects) and Use Cases must unit-test fast in memory without launching a web server or connecting to a database.</li>
+            <li><strong>Build top-level packages around use cases:</strong> Name main folders after business actions (such as <code>intake</code>, <code>scheduling</code>, and <code>billing</code>). A new developer should see what the app does right away, without knowing how it is delivered.</li>
+            <li><strong>Treat the web as a delivery tool (an I/O device):</strong> Do not let HTTP, REST, or MVC shape your core package structure. The same use cases should run over a website, a command-line tool, a desktop app, or a background job.</li>
+            <li><strong>Keep frameworks at arm's length:</strong> Framework guides push you to put framework annotations everywhere. Keep framework classes and annotations out of Entities and Use Cases so you can delay picking Spring, Hibernate, Tomcat, or MySQL—and swap them later.</li>
+            <li><strong>Test core logic directly in memory:</strong> Keep Entities as plain Java objects and test all Use Cases in milliseconds without starting a web server or database.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -90,19 +90,19 @@ com.acme.healthcare
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Resisting a framework's default scaffolding requires writing thin adapter glue instead of placing <code>@Entity</code>, <code>@Autowired</code>, and <code>@RestController</code> directly on domain classes, which feels slower during day-one CRUD demos.</li>
-            <li><strong>When NOT to over-isolate:</strong> For disposable throwaway prototypes or trivial CRUD admin panels with no real domain rules, isolating every Entity from framework annotations may add ceremony without payback—though keeping core calculations out of controllers still pays off.</li>
-            <li><strong>How it breaks:</strong> Letting framework authors' "true believer" conventions govern your domain creates tight coupling: a major Spring/ORM upgrade, a shift from REST to gRPC/CLI, or unit testing a simple rule forces you to boot the entire container.</li>
+            <li><strong>Cost / Trade-off:</strong> Avoiding a framework's default setup means writing small adapter classes instead of putting <code>@Entity</code>, <code>@Autowired</code>, and <code>@RestController</code> straight on domain classes. That feels slower during day-one CRUD demos.</li>
+            <li><strong>When NOT to over-isolate:</strong> For quick throwaway prototypes or tiny admin screens with no real business rules, separating every class from framework annotations can add extra work for little gain. Even then, keeping core math out of controllers helps.</li>
+            <li><strong>How it breaks:</strong> Letting framework habits control your core packages creates tight coupling. Upgrading Spring or Hibernate, switching from REST to CLI, or testing a simple rule forces you to boot the whole container.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, suppose a new engineer opens your repository, sees domain Entities and Use Cases for an Inventory Management System, and asks: "Where are the views and controllers?" What should the architecture allow you to answer, and what does that prove about your test suite?</p>
+          <p>Without looking at your notes, suppose a new engineer opens your repo, sees Entities and Use Cases for an Inventory System, and asks: "Where are the views and controllers?" What should you be able to answer, and what does that prove about your tests?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              You should be able to answer: <em>"Those are delivery details that needn't concern us yet—we'll decide on them (or plug them in) separately."</em> This proves your Entities are plain Java objects and your Use Cases orchestrate them with zero dependency on HTTP, MVC views, or databases—meaning your entire core test suite runs in milliseconds with no web server or DB running.
+              You should be able to say: <em>"Those are delivery details that do not matter yet—we will choose or plug them in separately."</em> This proves your Entities are plain Java objects and your Use Cases run with zero ties to HTTP, views, or databases. Your core test suite runs in milliseconds without a web server or database.
             </div>
           </details>
         </section>
@@ -110,16 +110,16 @@ com.acme.healthcare
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your company is building a web-based loan origination portal. The lead developer says, "Since it's a web app, our architecture IS Spring MVC + Hibernate—why fight the framework?" What is the core flaw in this claim?</summary>
+            <summary>Scenario: Your team is building a web loan portal. The lead says, "Because it is a web app, our architecture IS Spring MVC + Hibernate—why fight the framework?" What is wrong with this idea?</summary>
             <div class="qa-answer">
-              <strong>The web is a delivery mechanism (an I/O device), and frameworks are tools—not architectures.</strong> Conforming your core structure to Spring MVC and Hibernate prevents your architecture from centering on use cases, couples business logic to framework lifecycles, and blocks framework deferral or replacement.
+              <strong>The web is just a delivery tool (an I/O device), and frameworks are tools—not architectures.</strong> Shaping your core code around Spring MVC and Hibernate hides your use cases, ties business rules to framework lifecycles, and stops you from delaying or swapping frameworks later.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You inherit a Java repo whose root packages are <code>controller</code>, <code>dto</code>, <code>service</code>, <code>repository</code>, and tests require <code>@SpringBootTest</code> with H2 just to verify discount rules. What two Screaming Architecture diagnostics failed?</summary>
+            <summary>Scenario: You open a Java repo whose top packages are <code>controller</code>, <code>dto</code>, <code>service</code>, and <code>repository</code>, and tests need <code>@SpringBootTest</code> with H2 just to check discount rules. Which two Screaming Architecture checks failed?</summary>
             <div class="qa-answer">
-              1. <strong>Directory intent:</strong> Top-level packages scream the technical pattern/framework rather than the domain use cases.<br>
-              2. <strong>Testability in situ:</strong> Because Entities and Use Cases were not kept as plain framework-free Java objects at arm's length from Spring/JPA, unit tests cannot run without booting the framework and database.
+              1. <strong>Unclear intent:</strong> Top-level packages scream the framework pattern instead of the business use cases.<br>
+              2. <strong>Hard to test directly:</strong> Because Entities and Use Cases depend on Spring and JPA, unit tests cannot run without booting the framework and database.
             </div>
           </details>
         </section>

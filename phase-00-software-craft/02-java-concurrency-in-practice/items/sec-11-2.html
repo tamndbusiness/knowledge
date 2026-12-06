@@ -44,21 +44,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Every concurrent program contains some fraction <code>F</code> of work that must execute serially—such as dequeuing from a shared task queue, acquiring a lock, or merging results. Amdahl's Law proves mathematically that this serial bottleneck caps maximum speedup at <code>1 / F</code> no matter how many CPU cores you add, and shows how processor utilization collapses as core counts grow.</p>
+          <p>Every concurrent program has some part <code>F</code> that must run one step at a time—such as taking a task from a shared queue, holding a lock, or merging results. <em>Amdahl's Law</em> proves with simple math that this serial part caps your top speedup at <code>1 / F</code>, no matter how many CPU cores you buy. It also shows how much of each CPU goes unused as core counts rise.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a farm crew harvesting a field: hiring more workers speeds up picking crops, but if every worker has to walk back and weigh their basket on a single scale (the serial fraction <code>F</code>), adding a hundredth worker leaves 90 of them standing in line at the scale. Even if the scale takes only 10% of the job, you can never finish more than 10&times; faster—and with 100 workers, you only get 9.2&times; speedup (9% efficiency)!</p>
+          <p>Think of farm workers picking crops in a field. Hiring more pickers speeds up harvesting, but if everyone must walk back and weigh their basket on one single scale (the serial part <code>F</code>), hiring 100 workers leaves 90 of them standing in line at the scale. Even if weighing takes just 10% of the job, you can never finish more than 10&times; faster—and with 100 workers, you only reach 9.2&times; speedup (9% efficiency)!</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Amdahl's Formula:</strong> If <code>F</code> is the serial fraction and <code>N</code> is the number of processors, maximum speedup satisfies:
-              <code>Speedup &le; 1 / (F + (1 - F) / N)</code>. As <code>N &rarr; &infin;</code>, maximum speedup converges to <code>1 / F</code>.
+            <li><strong>Amdahl's Formula:</strong> If <code>F</code> is the serial fraction and <code>N</code> is the number of CPUs, top speedup is:
+              <code>Speedup &le; 1 / (F + (1 - F) / N)</code>. As <code>N &rarr; &infin;</code>, speedup caps at <code>1 / F</code>.
             </li>
-            <li><strong>Quantitative impact:</strong> With <code>F = 0.10</code> (10% serial), 10 CPUs yield at most 5.3&times; speedup (53% utilization); 100 CPUs yield at most 9.2&times; (9% utilization). With <code>F = 0.50</code>, max speedup is 2&times; forever.</li>
-            <li><strong>Hidden serialization in frameworks:</strong> In <code>WorkerThread</code> (<code>queue.take(); task.run();</code>), even independent tasks serialize on <code>queue.take()</code> and on result aggregation (shared logs/containers or a final merge). Swapping <code>Collections.synchronizedList(new LinkedList&lt;&gt;())</code> (whole-operation lock) for non-blocking <code>ConcurrentLinkedQueue</code> (atomic per-pointer CAS updates) shrinks <code>F</code> dramatically: on an 8-way Sparc V880, <code>ConcurrentLinkedQueue</code> scales up to CPU count while synchronized <code>LinkedList</code> peaks at 3 threads and collapses by 4–5 threads under context-switch contention.</li>
-            <li><strong>"In the limit" thinking:</strong> Evaluate designs as if running on hundreds or thousands of cores: lock splitting (2 locks) hits a fixed ceiling quickly, whereas lock striping (<code>K</code> locks) can grow <code>K</code> with core count.</li>
+            <li><strong>Real numbers:</strong> With <code>F = 0.10</code> (10% serial), 10 CPUs give at most 5.3&times; speedup (53% CPU use). With 100 CPUs, you get at most 9.2&times; (9% CPU use). With <code>F = 0.50</code>, top speedup is 2&times; forever.</li>
+            <li><strong>Hidden queues in frameworks:</strong> In <code>WorkerThread</code> (<code>queue.take(); task.run();</code>), even independent tasks wait in line on <code>queue.take()</code> and when saving results. Replacing <code>Collections.synchronizedList(new LinkedList&lt;&gt;())</code> (one lock for the whole operation) with non-blocking <code>ConcurrentLinkedQueue</code> (atomic pointer updates using CAS) shrinks <code>F</code> sharply. On an 8-way Sparc V880, <code>ConcurrentLinkedQueue</code> scales up with CPUs, while synchronized <code>LinkedList</code> peaks at 3 threads and drops by 4–5 threads due to lock traffic.</li>
+            <li><strong>Think "in the limit":</strong> Picture your code running on hundreds or thousands of cores. Splitting a lock in two hits a ceiling fast, whereas <em>lock striping</em> (using <code>K</code> locks) lets <code>K</code> grow along with core count.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -81,21 +81,21 @@ Queue&lt;Task&gt; queue = new ConcurrentLinkedQueue&lt;Task&gt;();
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Algorithms that scale well to high core counts (e.g., lock striping or non-blocking queues) are more complex than coarse-locked structures; if concrete requirements are already met by splitting a lock in two, over-engineering striping is unnecessary.</li>
-            <li><strong>When NOT to use:</strong> Do not assume a program that scales cleanly on a 4-core laptop will scale on 64+ cores—hidden serial fractions stay invisible until <code>N</code> grows large.</li>
-            <li><strong>How it breaks:</strong> Ignoring result-handling serialization (writing every worker result to a shared synchronized log file or single map) restores a large <code>F</code> even when the work queue itself is lock-free.</li>
+            <li><strong>Cost / Trade-off:</strong> Algorithms built for many cores—like lock striping or lock-free queues—are harder to write than a single coarse lock. If splitting one lock in two already meets your speed goal, do not overcomplicate it.</li>
+            <li><strong>When NOT to use:</strong> Do not assume code that scales well on a 4-core laptop will scale on 64+ cores. Small serial parts stay hidden until <code>N</code> gets big.</li>
+            <li><strong>How it breaks:</strong> Making the work queue lock-free does not help if every worker writes results into one shared synchronized log or single map, which brings back a big serial <code>F</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Compute the maximum Amdahl speedup and per-CPU utilization for a program where <code>F = 0.10</code> (10% serial) on <code>N = 10</code> processors vs. <code>N = 100</code> processors.</p>
+          <p>Calculate the top Amdahl speedup and per-CPU efficiency for a program where <code>F = 0.10</code> (10% serial) on <code>N = 10</code> CPUs vs. <code>N = 100</code> CPUs.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <p><strong>Check:</strong></p>
               <ul>
-                <li><code>N = 10</code>: <code>1 / (0.10 + 0.90 / 10) = 1 / 0.19 &asymp; 5.26</code> (5.3&times;, ~53% utilization).</li>
-                <li><code>N = 100</code>: <code>1 / (0.10 + 0.90 / 100) = 1 / 0.109 &asymp; 9.17</code> (9.2&times;, ~9% utilization).</li>
+                <li><code>N = 10</code>: <code>1 / (0.10 + 0.90 / 10) = 1 / 0.19 &asymp; 5.26</code> (5.3&times;, ~53% CPU use).</li>
+                <li><code>N = 100</code>: <code>1 / (0.10 + 0.90 / 100) = 1 / 0.109 &asymp; 9.17</code> (9.2&times;, ~9% CPU use).</li>
                 <li>Limit (<code>N &rarr; &infin;</code>): <code>1 / 0.10 = 10&times;</code>.</li>
               </ul>
             </div>
@@ -104,15 +104,15 @@ Queue&lt;Task&gt; queue = new ConcurrentLinkedQueue&lt;Task&gt;();
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Each worker thread in a pool runs completely independent CPU work, stores results in a thread-local list, and merges all lists into a single shared summary at the end. Is <code>F = 0</code>?</summary>
+            <summary>Scenario: Each worker thread runs independent CPU work, saves results in its own thread-local list, and merges all lists into one summary at the end. Is <code>F = 0</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> No. Both dequeuing tasks from the shared work queue and the final merge step are serial components (<code>F &gt; 0</code>). As JCIP notes, all concurrent applications have some sources of serialization.
+              <strong>Answer:</strong> No. Both pulling tasks from the shared queue and the final merge run one step at a time (<code>F &gt; 0</code>). As JCIP points out, every concurrent app has some serial parts.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why did <code>ConcurrentLinkedQueue</code> scale to CPU count while <code>synchronizedList(LinkedList)</code> collapsed after 3 threads in Figure 11.2, even though both executed the exact same worker tasks?</summary>
+            <summary>Scenario: Why did <code>ConcurrentLinkedQueue</code> scale up to CPU count while <code>synchronizedList(LinkedList)</code> crashed after 3 threads in Figure 11.2, even though both ran the exact same worker tasks?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>synchronizedList(LinkedList)</code> holds one exclusive lock for the entire <code>offer</code>/<code>remove</code> call, causing heavy lock contention and context switches above 3 threads; <code>ConcurrentLinkedQueue</code> uses a non-blocking algorithm that serializes only atomic pointer updates.
+              <strong>Answer:</strong> <code>synchronizedList(LinkedList)</code> holds one lock for the whole <code>offer</code> or <code>remove</code> call, causing heavy lock waiting and thread switches past 3 threads. <code>ConcurrentLinkedQueue</code> uses a non-blocking design that only syncs short atomic pointer updates.
             </div>
           </details>
         </section>

@@ -47,29 +47,29 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Modern compilers and multicore CPUs achieve huge speedups via instruction reordering, register caching, out-of-order execution, store buffers, and relaxed cache coherency—all preserving <em>within-thread as-if-serial</em> semantics. Because enforcing global <em>sequential consistency</em> across cores at every memory access would destroy performance, the Java Memory Model (JMM) defines the exact minimal visibility contract—the <strong>happens-before</strong> partial ordering—telling the JVM when it must insert memory barriers so writes by thread A are guaranteed visible to thread B.</p>
+          <p>Compilers and multicore CPUs gain huge speed by reordering steps, keeping values in registers, and delaying cache writes. Single threads never notice because results stay the same as running top to bottom (<em>as-if-serial</em>). Syncing every CPU cache on every read would ruin speed. Instead, the Java Memory Model (JMM) defines the <strong>happens-before</strong> order—the exact rules telling the JVM when writes from thread A must become visible to thread B.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of each CPU core as an office worker with a private scratchpad (registers/store buffer/L1 cache) and a shared company bulletin board (main memory). As long as a worker only reads their own notes, they can rearrange steps in any order that gives the same final memo (<em>as-if-serial</em>). Without a synchronization checkpoint (a lock release/acquire or <code>volatile</code> write/read), two workers can post and read sticky notes out of order—producing "impossible" outcomes like <code>PossibleReordering</code> printing <code>(0, 0)</code>! <strong>Happens-before</strong> is the formal set of handoff rules forcing the scratchpad to flush to the board before the next worker reads it.</p>
+          <p>Think of each CPU core as a worker with a private desk notepad (registers and CPU cache) and one shared office whiteboard (main memory). As long as a worker only reads their own notes, they can reorder steps freely without changing their final report. Without a handoff checkpoint (like unlocking or writing a <code>volatile</code> field), two workers post and read notes out of order. That causes "impossible" bugs like <code>PossibleReordering</code> printing <code>(0, 0)</code>. <strong>Happens-before</strong> is the rulebook forcing one worker's notepad onto the board before the next worker reads it.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Data races &amp; sequential consistency:</strong> A <em>data race</em> occurs when a variable is read by &gt;1 thread and written by &ge;1 thread without a happens-before ordering. A <em>correctly synchronized</em> (data-race-free) program exhibits <strong>sequential consistency</strong>—all actions appear to execute in one fixed global order.</li>
+            <li><strong>Data races &amp; global order:</strong> A <em>data race</em> happens when two threads touch the same variable, at least one writes, and no happens-before rule orders them. A program with zero data races acts with <strong>sequential consistency</strong>—all steps appear to run in one clean global order.</li>
             <li><strong>The 8 happens-before rules:</strong>
               <ul>
-                <li><em>Program order rule:</em> Each action in a thread happens-before every subsequent action in that thread in program order.</li>
-                <li><em>Monitor lock rule:</em> An unlock on a monitor lock (or explicit <code>Lock</code>) happens-before every subsequent lock on that same lock.</li>
-                <li><em>Volatile variable rule:</em> A write to a <code>volatile</code> field (or atomic variable) happens-before every subsequent read of that same field.</li>
-                <li><em>Thread start rule:</em> <code>Thread.start()</code> happens-before every action in the started thread.</li>
-                <li><em>Thread termination rule:</em> Any action in a thread happens-before another thread detects termination via <code>Thread.join()</code> or <code>Thread.isAlive() == false</code>.</li>
-                <li><em>Interruption rule:</em> Calling <code>interrupt()</code> happens-before the interrupted thread detects it (via <code>InterruptedException</code>, <code>isInterrupted</code>, or <code>interrupted</code>).</li>
+                <li><em>Program order rule:</em> Within one thread, each step happens-before every later step in code order.</li>
+                <li><em>Monitor lock rule:</em> Unlocking a lock (built-in or explicit <code>Lock</code>) happens-before every later lock on that same lock.</li>
+                <li><em>Volatile variable rule:</em> Writing a <code>volatile</code> field (or atomic variable) happens-before every later read of that same field.</li>
+                <li><em>Thread start rule:</em> Calling <code>Thread.start()</code> happens-before any step inside the started thread.</li>
+                <li><em>Thread termination rule:</em> Every step in a thread happens-before another thread sees it finish via <code>Thread.join()</code> or <code>Thread.isAlive() == false</code>.</li>
+                <li><em>Interruption rule:</em> Calling <code>interrupt()</code> happens-before the target thread sees it (via <code>InterruptedException</code>, <code>isInterrupted</code>, or <code>interrupted</code>).</li>
                 <li><em>Finalizer rule:</em> The end of a constructor happens-before the start of its finalizer.</li>
                 <li><em>Transitivity:</em> If A happens-before B and B happens-before C, then A happens-before C.</li>
               </ul>
             </li>
-            <li><strong>Synchronization piggybacking (Listing 16.2):</strong> Combining program order + an existing happens-before edge (e.g., <code>FutureTask</code> writes non-volatile <code>result</code> before <code>releaseShared(0)</code>, and <code>innerGet()</code> reads <code>result</code> after <code>acquireSharedInterruptibly(0)</code>), plus standard library guarantees (<code>BlockingQueue</code> put&rarr;take, <code>CountDownLatch</code> countDown&rarr;await, <code>Semaphore</code> release&rarr;acquire, <code>Executor</code> submit&rarr;run, <code>CyclicBarrier</code>/<code>Exchanger</code> arrive&rarr;release).</li>
+            <li><strong>Piggybacking on existing order (Listing 16.2):</strong> You can chain program order onto an existing happens-before edge. For example, <code>FutureTask</code> writes plain <code>result</code> before calling <code>releaseShared(0)</code>, and <code>innerGet()</code> reads <code>result</code> after <code>acquireSharedInterruptibly(0)</code>. Standard classes like <code>BlockingQueue</code>, <code>CountDownLatch</code>, <code>Semaphore</code>, <code>Executor</code>, <code>CyclicBarrier</code>, and <code>Exchanger</code> give similar handoff guarantees.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -95,33 +95,33 @@ return result;                 // 4. guaranteed to see v by transitivity!</code>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Reasoning directly in terms of happens-before is like "concurrency assembly language"—use higher-level rules (<code>@GuardedBy</code>, safe publication, library synchronizers) for application code.</li>
-            <li><strong>When NOT to use piggybacking:</strong> Piggybacking on non-volatile fields via an existing volatile/AQS edge is extremely fragile and sensitive to statement reordering—reserve it for critical library code like <code>ReentrantLock</code> and <code>FutureTask</code>.</li>
-            <li><strong>How it breaks:</strong> Synchronizing Thread A and Thread B on <em>different</em> locks creates <strong>no</strong> happens-before relationship between them! Reordering a plain write past a volatile write breaks piggybacking silently.</li>
+            <li><strong>Cost / Trade-off:</strong> Reasoning directly with happens-before rules is like writing assembly language for threads. In normal app code, stick to higher-level tools like <code>@GuardedBy</code>, safe object sharing, and standard library synchronizers.</li>
+            <li><strong>When NOT to use piggybacking:</strong> Piggybacking plain fields onto an existing volatile or AQS edge breaks easily if lines get reordered. Save it for low-level library classes like <code>ReentrantLock</code> and <code>FutureTask</code>.</li>
+            <li><strong>How it breaks:</strong> Locking Thread A and Thread B on <em>different</em> locks creates <strong>no</strong> happens-before link between them. Moving a plain write after a volatile write silently breaks piggybacking.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why can <code>PossibleReordering</code> (Listing 16.1) print <code>(0, 0)</code>, and how does transitivity in <code>FutureTask.Sync</code> (Listing 16.2) guarantee <code>innerGet()</code> sees <code>result</code> even though <code>result</code> is not <code>volatile</code>?</p>
+          <p>Why can <code>PossibleReordering</code> (Listing 16.1) print <code>(0, 0)</code>? Also, how does transitivity in <code>FutureTask.Sync</code> (Listing 16.2) guarantee <code>innerGet()</code> sees <code>result</code> when <code>result</code> is not <code>volatile</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              In <code>PossibleReordering</code>, <code>a = 1</code> and <code>x = b</code> have no dataflow dependence (nor do <code>b = 1</code> and <code>y = a</code>) and share no synchronization, so the compiler/CPU/cache can reorder the reads before the writes, allowing both <code>x</code> and <code>y</code> to read <code>0</code>. In <code>FutureTask.Sync</code>, <code>result = v</code> happens-before <code>releaseShared(0)</code> (program order), <code>releaseShared(0)</code> writes volatile AQS state which happens-before <code>acquireSharedInterruptibly(0)</code> reads it (volatile rule), and that happens-before <code>return result</code> (program order)—so by transitivity, writing <code>result</code> happens-before reading <code>result</code>.
+              In <code>PossibleReordering</code>, <code>a = 1</code> and <code>x = b</code> do not depend on each other (same for <code>b = 1</code> and <code>y = a</code>) and use no locks. The CPU or compiler can run the reads before the writes, so both <code>x</code> and <code>y</code> read <code>0</code>. In <code>FutureTask.Sync</code>, <code>result = v</code> happens-before <code>releaseShared(0)</code> (program order). That writes volatile AQS state, which happens-before <code>acquireSharedInterruptibly(0)</code> reads it (volatile rule), which happens-before <code>return result</code> (program order). By transitivity, writing <code>result</code> happens-before reading it.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Thread A writes <code>x = 42</code> inside <code>synchronized (lock1) { x = 42; }</code>, and Thread B later reads <code>x</code> inside <code>synchronized (lock2) { read(x); }</code>. Is Thread B guaranteed to see <code>42</code>?</summary>
+            <summary>Scenario: Thread A runs <code>synchronized (lock1) { x = 42; }</code>, and Thread B later runs <code>synchronized (lock2) { read(x); }</code>. Is Thread B guaranteed to see <code>42</code>?</summary>
             <div class="qa-answer">
-              <strong>No!</strong> The monitor lock rule only creates a happens-before edge between an unlock and a subsequent lock on the <strong>same</strong> monitor lock. Using two different locks creates no happens-before edge.
+              <strong>No!</strong> The monitor lock rule only links an unlock and a later lock on the <strong>same</strong> lock object. Using two different locks gives zero happens-before ordering.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A main thread sets <code>config.port = 8080;</code> (non-volatile) and then calls <code>workerThread.start();</code>. Later, the main thread calls <code>workerThread.join();</code> and reads <code>workerResult</code> (non-volatile). Why are both reads safe without extra locks?</summary>
+            <summary>Scenario: Main thread sets <code>config.port = 8080;</code> (non-volatile) and calls <code>workerThread.start();</code>. Later, main calls <code>workerThread.join();</code> and reads <code>workerResult</code> (non-volatile). Why are both reads safe without extra locks?</summary>
             <div class="qa-answer">
-              By the <strong>Thread start rule</strong>, everything before <code>start()</code> happens-before any action in <code>workerThread</code>. By the <strong>Thread termination rule</strong>, every action in <code>workerThread</code> happens-before <code>workerThread.join()</code> returns in the main thread.
+              By the <strong>Thread start rule</strong>, everything before <code>start()</code> happens-before every step in <code>workerThread</code>. By the <strong>Thread termination rule</strong>, every step in <code>workerThread</code> happens-before <code>workerThread.join()</code> returns to the main thread.
             </div>
           </details>
         </section>

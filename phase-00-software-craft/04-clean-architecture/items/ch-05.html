@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Typical slogans—"combining data and function" or "modeling the real world"—fail to define OO. Examining the three magic words reveals a surprise: <strong>Encapsulation</strong> was actually <em>stronger</em> in C (opaque forward-declared <code>struct</code> in <code>.h</code>, fields hidden in <code>.c</code>) before C++ exposed private fields in headers and Java/C# abolished the header/implementation split altogether (0 points for OO). <strong>Inheritance</strong> existed via C struct-prefix masquerading (<code>NamedPoint</code> ordering <code>x, y</code> before <code>name</code> and casting to <code>Point*</code>); OO merely made upcasting safe and convenient (half-point). <strong>Polymorphism</strong> existed via C function pointers (UNIX <code>struct FILE</code> with <code>open, close, read, write, seek</code>), which were notoriously bug-prone. OO makes polymorphism trivial and safe—imposing <strong>discipline on indirect transfer of control</strong>—giving architects <strong>absolute control over source code dependency direction</strong> via Dependency Inversion.</p>
+          <p>Common slogans like "combine data and functions" or "model the real world" do not explain Object-Oriented (OO) programming. Checking the three big OO words reveals a surprise. <strong>Encapsulation</strong> (hiding data) was actually <em>stronger</em> in C, where header files hid fields inside <code>.c</code> files; C++ exposed private fields in headers, and Java/C# dropped headers completely (0 points for OO). <strong>Inheritance</strong> already existed in C by ordering struct fields and casting pointers (<code>NamedPoint</code> to <code>Point*</code>); OO only made it safer and easier (half a point). <strong>Polymorphism</strong> (one interface with many implementations) also existed via C function pointers (like UNIX's <code>struct FILE</code> with <code>open, close, read, write, seek</code>), but raw pointers were bug-prone. OO makes polymorphism safe and easy. It controls indirect jumps and gives architects <strong>full control over which way source dependencies point</strong> via Dependency Inversion.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Before OO, a program's source code dependencies were chained to its runtime call tree like dominoes: if <code>main</code> called <code>OrderService</code>, which called <code>PostgresOrderRepo</code>, then <code>OrderService</code> had to <code>import PostgresOrderRepo</code>. You couldn't swap punched cards for magnetic tape—or Postgres for DynamoDB—without modifying the caller. Safe OO polymorphism works like a universal wall socket: the business rules (<code>HL1</code>) define an interface (<code>I</code>), and the database or UI plugin (<code>ML1</code>) implements <code>I</code>. At runtime, control still flows from business rules into the database, <strong>but in source code, the arrow points backward</strong>—the database and UI depend on the business rules, not vice versa.</p>
+          <p>Before OO, source code imports followed the runtime call path like falling dominoes. If <code>main</code> called <code>OrderService</code>, and <code>OrderService</code> called <code>PostgresOrderRepo</code>, then <code>OrderService</code> had to import <code>PostgresOrderRepo</code>. You could not swap punched cards for magnetic tape—or Postgres for DynamoDB—without editing the caller. Safe OO polymorphism works like a universal wall socket. Your business rules (<code>HL1</code>) define an interface (<code>I</code>), and the database or UI plugin (<code>ML1</code>) implements <code>I</code>. At runtime, calls still flow from business rules to the database. <strong>In source code, however, the arrow points backward</strong>—the database and UI depend on the business rules, not the other way around.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Identify where a high-level policy module (<code>HL1</code>) currently imports a low-level detail module (<code>ML1</code>) simply because flow of control moves from <code>HL1</code> to <code>ML1</code>.</li>
-            <li>Insert a polymorphic interface <code>I</code> owned by the high-level policy module; have <code>HL1</code> invoke <code>I</code>'s methods instead of naming <code>ML1</code>.</li>
-            <li>Make the low-level detail <code>ML1</code> implement <code>I</code>—inverting the source code dependency (<code>ML1 &rarr; I &larr; HL1</code>) against the runtime flow of control.</li>
-            <li>Package business rules, UI, and database into separate deployment units (e.g., <code>.jar</code> files) so details act as replaceable plugins, unlocking <strong>independent deployability</strong> and <strong>independent developability</strong>.</li>
+            <li>Find places where a high-level policy class (<code>HL1</code>) imports a low-level detail class (<code>ML1</code>) just because it calls <code>ML1</code> at runtime.</li>
+            <li>Create a polymorphic interface <code>I</code> owned by the high-level module. Have <code>HL1</code> call methods on <code>I</code> instead of naming <code>ML1</code>.</li>
+            <li>Make the low-level detail <code>ML1</code> implement <code>I</code>. This flips the source dependency arrow (<code>ML1 &rarr; I &larr; HL1</code>) opposite to the runtime call flow.</li>
+            <li>Package business rules, UI, and database into separate deployable units (such as <code>.jar</code> files). Now details become plugins, giving you <strong>independent deployability</strong> and <strong>independent team development</strong>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -108,19 +108,20 @@ public final class PayrollProcessor {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Inserting interfaces across boundaries adds extra types, constructors, and wiring/DI plumbing at the composition root compared to direct concrete calls.</li>
-            <li><strong>When NOT to use:</strong> Do not wrap internal, non-boundary helper classes or stable JDK utilities in gratuitous 1-to-1 interfaces; reserve polymorphic boundaries for crossing architectural lines (business rules vs. DB/UI/external I/O).</li>
-            <li><strong>How it breaks:</strong> Returning database-specific types (e.g., JPA <code>@Entity</code> classes or <code>ResultSet</code>) through the interface leaks low-level details back across the boundary—defeating independent deployability because the business rules must still recompile when the DB library changes.</li>
+            <li><strong>Cost / Trade-off:</strong> Putting interfaces at boundaries adds extra files, constructors, and startup wiring compared to direct concrete calls.</li>
+            <li><strong>When NOT to use:</strong> Do not wrap internal helper classes or stable JDK tools in 1-to-1 interfaces. Save polymorphic interfaces for crossing real boundaries (business rules vs. database, UI, or network I/O).</li>
+            <li><strong>How it breaks:</strong> Returning database-tied types (like JPA <code>@Entity</code> classes or <code>ResultSet</code>) across the interface leaks low-level details into business rules. You lose independent deployability because business code still has to rebuild when the database library changes.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why did Robert C. Martin give OO 0 points for encapsulation, 0.5 for inheritance, and full credit for polymorphism? Then show how an interface turns a Java business module and a JDBC repository into independently deployable <code>.jar</code> components.</p>
+          <p>Why did Robert C. Martin give OO 0 points for encapsulation, 0.5 for inheritance, and full points for polymorphism? Then show how an interface turns a Java business module and a JDBC database module into separately deployable <code>.jar</code> files.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Scorecard:</strong> C had perfect header/impl encapsulation (C++ broke it by putting private fields in headers; Java abolished headers); C had struct-prefix casting for inheritance (OO just made upcasting convenient); C had polymorphism via raw function pointers, which were unsafe without manual discipline—OO makes polymorphism safe and effortless. <strong>Plugin JARs:</strong> Put <code>PayrollProcessor</code> + <code>PayrollGateway</code> in <code>policy.jar</code> (zero JDBC imports); put <code>JdbcPayrollGateway implements PayrollGateway</code> in <code>db-plugin.jar</code>, which depends on <code>policy.jar</code>. Updating SQL or swapping to REST requires redeploying only <code>db-plugin.jar</code>.
+              <strong>Scorecard:</strong> C had better header/file hiding (C++ leaked private fields into headers; Java dropped headers). C already had struct-prefix casting for inheritance (OO just made upcasting safer). C also had polymorphism via raw function pointers, which caused bugs—OO made polymorphism safe and easy.<br>
+              <strong>Plugin JARs:</strong> Put <code>PayrollProcessor</code> and <code>PayrollGateway</code> in <code>policy.jar</code> with zero JDBC imports. Put <code>JdbcPayrollGateway implements PayrollGateway</code> in <code>db-plugin.jar</code>, which depends on <code>policy.jar</code>. Updating SQL or switching to REST only redeploys <code>db-plugin.jar</code>.
             </div>
           </details>
         </section>
@@ -128,15 +129,15 @@ public final class PayrollProcessor {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your team claims "Our Java app is pure OO because every class has private fields and getters/setters, and <code>Service</code> extends <code>BaseRepository</code>." Why does Martin say this misses the architectural essence of OO?</summary>
+            <summary>Scenario: Your team says, "Our Java app is pure OO because every class has private fields, getters/setters, and <code>Service</code> extends <code>BaseRepository</code>." Why does Martin say this misses the core point of OO?</summary>
             <div class="qa-answer">
-              Private fields and implementation inheritance are weak proxies for OO—in fact, extending <code>BaseRepository</code> locks high-level business logic directly to persistence! To an architect, OO is using <strong>polymorphism</strong> to invert source dependencies so high-level policies never depend on low-level details, enabling independent deployability and developability.
+              Private fields and subclassing do not capture OO's real power. Worse, extending <code>BaseRepository</code> locks your business logic straight to the database! For an architect, OO means using <strong>polymorphism</strong> to flip source dependencies so high-level rules never depend on low-level details, letting teams build and deploy parts separately.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In a classic UNIX <code>copy()</code> loop reading from <code>STDIN</code> and writing to <code>STDOUT</code>, why doesn't <code>copy()</code> need recompilation when you plug in a new handwriting-recognition device?</summary>
+            <summary>Scenario: In the classic UNIX <code>copy()</code> loop reading from <code>STDIN</code> and writing to <code>STDOUT</code>, why does <code>copy()</code> not need recompiling when you plug in a new handwriting reader?</summary>
             <div class="qa-answer">
-              Because <code>copy()</code> depends only on the uniform 5-function <code>FILE</code> contract (<code>open, close, read, write, seek</code>), not on any device driver's source code. New drivers implement that contract as plugins—the exact same plugin architecture OO polymorphism makes safe across all application boundaries.
+              Because <code>copy()</code> depends only on the standard 5-function <code>FILE</code> interface (<code>open, close, read, write, seek</code>), never on a specific device driver. New drivers plug into that contract—the exact same plugin pattern that OO polymorphism makes safe across application boundaries.
             </div>
           </details>
         </section>

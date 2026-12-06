@@ -47,75 +47,75 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>The GoF catalog explicitly warns that it does not invent new algorithms or provide a mechanical recipe for generating whole programs. Instead, design patterns exist to solve four practical engineering problems: establishing a <strong>common design vocabulary</strong>, serving as a <strong>documentation and learning aid</strong>, bridging the gap between <strong>analysis models and reusable OO code</strong>, and acting as <strong>targets for refactoring</strong> as software ages through expansion and consolidation.</p>
+          <p>The GoF catalog clearly warns that it does not invent new algorithms or automatically build whole programs. Instead, design patterns solve four practical problems. They give teams a <strong>shared design vocabulary</strong>, act as <strong>clear documentation</strong>, bridge <strong>domain models and flexible OO code</strong>, and serve as <strong>refactoring goals</strong> as software grows and gets cleaned up.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Learning design patterns is like learning chess motifs ("fork," "pin," "discovered attack") or architectural idioms from Christopher Alexander. Naming a motif lets two teammates communicate an entire structural trade-off in two words ("Let's use Strategy here"). But playing a chess move just to show off that you know the name of a motif—when no piece is threatened—weakens your board. Patterns are <em>destinations for refactoring</em> and <em>responses to real forces of change</em>, not decorations to bolt onto every class.</p>
+          <p>Learning design patterns is like learning chess ideas ("fork," "pin," "discovered attack") or building idioms from Christopher Alexander. Naming an idea lets two teammates explain a full design trade-off in two words ("Let's use Strategy here"). But making a clever chess move just to show off—when no piece is under threat—hurts your game. Patterns are <em>goals for refactoring</em> and <em>answers to real change</em>, not stickers to glue onto every class.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Common Design Vocabulary (PDF p. 372):</strong> Experts organize knowledge in conceptual chunks, not syntax. Naming a pattern elevates discussions above low-level code ("let's decouple these via Observer") and documents intent without reverse-engineering.</li>
-            <li><strong>Adjunct to OO Methods (PDF p. 373):</strong> Real-world analysis models ("Customer", "Invoice") don't contain abstractions like <code>Strategy</code>, <code>State</code>, or <code>Composite</code>. Patterns bridge the non-smooth transition from domain nouns to flexible implementation—showing <em>why</em> a design uses indirection.</li>
-            <li><strong>Target for Refactoring (Foote's 3 Phases, PDF pp. 373-375):</strong> Software evolves through <em>prototyping</em> (white-box inheritance), <em>expansionary</em> (new features make hierarchies "arthritic"), and <em>consolidating</em> (refactoring into black-box composition and frameworks). Patterns capture the end-state of consolidation—either preventing rework upfront where requirements clearly vary, or guiding refactoring once pain appears.</li>
-            <li><strong>Catalog vs. Pattern Language &amp; Density (PDF pp. 376-378):</strong> Unlike Alexander's architectural pattern language, GoF is a <em>catalog</em>—not an ordered step-by-step generator. As Alexander's closing quote notes, loosely stringing patterns together creates a shallow assembly; great designs let patterns <em>dovetail and intertwine</em> naturally only where forces overlap.</li>
+            <li><strong>Shared Design Vocabulary (PDF p. 372):</strong> Experienced developers think in high-level blocks, not raw syntax. Naming a pattern lifts talks above low-level code ("let's decouple these with Observer") and explains your intent without forcing readers to trace every class.</li>
+            <li><strong>Bridge to OO Design (PDF p. 373):</strong> Business domain models ("Customer", "Invoice") do not include helpers like <code>Strategy</code>, <code>State</code>, or <code>Composite</code>. Patterns bridge the gap from domain nouns to flexible code and explain <em>why</em> extra wrapper classes exist.</li>
+            <li><strong>Goal for Refactoring (Foote's 3 Phases, PDF pp. 373-375):</strong> Software grows through <em>prototyping</em> (fast white-box inheritance), <em>expansion</em> (new features make class trees stiff and "arthritic"), and <em>consolidation</em> (splitting code into black-box composed objects). Patterns show you the clean target for that consolidation—either upfront where changes are certain, or later when code gets painful.</li>
+            <li><strong>Catalog vs. Pattern Language (PDF pp. 376-378):</strong> Unlike Alexander's architectural rules, GoF is a <em>catalog</em>, not a step-by-step recipe generator. Simply bolting patterns together creates stiff, noisy code. Good designs let patterns <em>fit and overlap</em> naturally only where real needs meet.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// "Patternitis" (Over-engineering): forcing 4 patterns onto static logic
-// when only ONE greeting format exists and nothing varies:
+              <pre><code>// "Patternitis" (Over-engineering): forcing 4 patterns onto simple code
+// when only ONE greeting style exists and nothing changes:
 GreetingStrategyFactory factory = GreetingFactorySingleton.getInstance();
 GreetingStrategy strategy = factory.createStrategy("DEFAULT");
 GreetingDecorator decorated = new PlainGreetingDecorator(strategy);
-String msg = decorated.format("Alice"); // 6 files for "Hello, Alice"!</code></pre>
+String msg = decorated.format("Alice"); // 6 files just for "Hello, Alice"!</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Start with clear, direct code; refactor TO a pattern when real variation arrives
+              <pre><code>// Start with clear, direct code; refactor TO a pattern when real change arrives
 String greet(String name) {
   return "Hello, " + name;
 }
 
-// Later, when localization &amp; channel formatting genuinely vary independently:
-// Refactor toward the exact pattern addressing the observed force (e.g., Strategy):
+// Later, when languages and channels actually need different formats:
+// Refactor toward the exact pattern that solves the pain (e.g., Strategy):
 interface GreetingFormatter { String format(String name); }
-// Use modern Java features (lambdas, records, sealed types, try-with-resources)
-// before inventing multi-class GoF scaffolding.</code></pre>
+// Use modern Java tools (lambdas, records, sealed types, try-with-resources)
+// before building multi-class GoF setups.</code></pre>
             </div>
           </div>
         </section>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Premature abstraction ("speculative generality"):</strong> Every GoF pattern trades simplicity for indirection, extra interfaces/classes, and harder-to-follow control flow. Applying a pattern without a concrete axis of variation slows down onboarding and debugging for zero benefit.</li>
-            <li><strong>Solution-first thinking (PDF p. 375):</strong> GoF emphasizes that spotting a pattern's <em>solution</em> is easy; the hard and essential skill is verifying the <em>problem and forces</em> (Applicability &amp; Consequences) actually match your system.</li>
-            <li><strong>Java-era obsolescence check:</strong> Some 1994 C++/Smalltalk pattern boilerplate is absorbed natively by modern Java—lambdas replace single-method Command/Strategy subclasses, <code>enum</code> replaces Singleton boilerplate, <code>sealed</code> interfaces + pattern matching simplify simple AST visitors, and <code>Stream</code>/<code>Iterable</code> standardize Iterator.</li>
+            <li><strong>Guessing future needs ("speculative generality"):</strong> Every GoF pattern trades simplicity for extra interfaces, more classes, and indirect calls. Adding a pattern without a real point of change slows down reading and debugging for no gain.</li>
+            <li><strong>Picking solutions before problems (PDF p. 375):</strong> Spotting how a pattern is built is easy. The real skill is checking whether the <em>problem and trade-offs</em> (Applicability and Consequences) truly fit your code.</li>
+            <li><strong>Modern Java shortcuts:</strong> Some 1994 C++ and Smalltalk pattern code is now built right into Java. Lambdas replace single-method Command and Strategy classes, <code>enum</code> replaces Singleton boilerplate, <code>sealed</code> interfaces with pattern matching simplify small AST visitors, and <code>Stream</code>/<code>Iterable</code> standardize Iterator.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Summarize Brian Foote's three software lifecycle phases cited in GoF Ch 6 (prototyping, expansionary, consolidating), and explain how design patterns shift reuse from <em>white-box</em> to <em>black-box</em> during consolidation.</p>
+          <p>Summarize Brian Foote's three software phases from GoF Ch 6 (prototyping, expansionary, consolidating). Then explain how design patterns move reuse from <em>white-box</em> to <em>black-box</em> during consolidation.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              In the <strong>prototyping</strong> phase, teams build fast using domain-aligned classes and <em>white-box inheritance</em>. In the <strong>expansionary</strong> phase, new requirements pile unrelated methods onto hierarchies until they become rigid and "arthritic." In the <strong>consolidating</strong> phase, teams refactor by splitting responsibilities into composed objects (<em>black-box reuse</em>)—and GoF patterns provide the proven target structures for that refactoring.
+              In the <strong>prototyping</strong> phase, teams move fast using domain classes and <em>white-box inheritance</em> (subclasses that depend on parent internals). In the <strong>expansionary</strong> phase, new features pile onto class trees until they become stiff and "arthritic." In the <strong>consolidating</strong> phase, teams refactor by moving features into composed objects (<em>black-box reuse</em>). GoF patterns give you proven target shapes for that cleanup.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A junior developer on your team reads GoF and insists on wrapping every domain service with an Abstract Factory, a Bridge, and a Decorator "just in case requirements change next year." What GoF Ch 6 argument explains why this backfires?</summary>
+            <summary>Scenario: A junior teammate reads GoF and wants to wrap every domain service in an Abstract Factory, a Bridge, and a Decorator "just in case things change next year." What Ch 6 argument explains why this hurts the codebase?</summary>
             <div class="qa-answer">
-              GoF patterns are responses to specific <strong>forces</strong> (Applicability) and always carry <strong>Consequences</strong> (indirection, class count, cognitive overhead). Ch 6 teaches that patterns are <em>targets for refactoring</em>—not mandatory checklists—and Alexander's warning distinguishes shallow "assemblies of patterns" from cohesive designs where patterns overlap only where real forces demand them.
+              GoF patterns exist to handle specific <strong>forces</strong> (Applicability) and always add <strong>costs</strong> (extra classes, indirection, harder reading). Ch 6 teaches that patterns are <em>refactoring goals</em>, not checklists. Loose stacks of unused patterns create noisy code instead of a clean design.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: During a code review, a teammate asks why an existing legacy class uses a <code>State</code> object and a <code>Composite</code> instead of plain domain classes from the requirements spec. How does Ch 6 explain why these "non-real-world" classes belong there?</summary>
+            <summary>Scenario: In a code review, a teammate asks why a class uses <code>State</code> and <code>Composite</code> objects instead of only domain nouns from the requirements doc. How does Ch 6 explain why these extra classes belong?</summary>
             <div class="qa-answer">
-              Ch 6 notes that the transition from object-oriented analysis to reusable design is never smooth: flexible designs require abstractions like <code>State</code>, <code>Strategy</code>, or <code>Composite</code> that have no physical counterpart in the problem statement. Naming the GoF pattern in documentation/class names turns opaque indirection into immediately readable intent.
+              Ch 6 explains that moving from domain analysis to flexible code is never direct. Reusable designs need helpers like <code>State</code>, <code>Strategy</code>, or <code>Composite</code> that do not exist in the real-world problem text. Naming the GoF pattern in class names or docs makes that design choice easy to understand.
             </div>
           </details>
         </section>

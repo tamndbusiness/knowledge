@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>A class intended to have strictly one instance (a stateless function or intrinsically unique system component) can be accidentally duplicated via reflection (<code>setAccessible(true)</code>) or Java deserialization (<code>readObject</code> creating a fresh object each time). Without strict instance control, "singletons" silently multiply in memory.</p>
+          <p>A singleton is a class that should have only one object in the whole program (such as one shared system manager or stateless helper). Even if you lock the constructor, Java reflection (<code>setAccessible(true)</code>) or serialization (saving and loading bytes back into an object) can accidentally create a second copy unless you block them.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a singleton as "the one and only King Elvis" in a software universe. Putting a private constructor with a lock on the front door stops normal callers from making a second Elvis, but a locksmith with reflection tools can pick the lock, and a 3D printer (deserialization) can print a brand-new clone from a saved blueprint unless you add a special security guard (<code>readResolve</code>). Declaring Elvis as a single-element <code>enum</code> instead makes the JVM's own constitution guarantee there is only one Elvis—reflection cannot construct enums, and deserialization automatically resolves back to the same constant.</p>
+          <p>Think of a singleton as "the one and only King Elvis" in your app. Making the constructor <code>private</code> is like locking the front door so normal callers cannot make a second Elvis. However, someone with reflection tools can pick the lock, and loading saved bytes (deserialization) can build a clone unless you add a special security check (<code>readResolve</code>). Using a single-item <code>enum</code> instead makes Java itself guarantee there is only one Elvis—reflection cannot build enums, and loading bytes always gives back the exact same Elvis.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Public final field</strong> or <strong>static factory</strong> approach: keep the constructor <code>private</code> (optionally throwing an exception if already initialized to block reflection) and expose <code>public static final INSTANCE</code> or <code>getInstance()</code>.</li>
-            <li>If serialized, mark all instance fields <code>transient</code> and implement <code>private Object readResolve() { return INSTANCE; }</code> to discard the deserialized impostor.</li>
-            <li><strong>Preferred enum approach:</strong> declare a <code>public enum</code> with a single constant <code>INSTANCE</code> and place methods directly on the enum.</li>
-            <li>To preserve testability, have the singleton implement an interface so test doubles can substitute for it in clients.</li>
+            <li><strong>Public field or static factory way:</strong> keep the constructor <code>private</code> (and throw an exception if an instance already exists to stop reflection) and expose <code>public static final INSTANCE</code> or <code>getInstance()</code>.</li>
+            <li>If the class implements <code>Serializable</code>, mark all fields <code>transient</code> (not saved) and add <code>private Object readResolve() { return INSTANCE; }</code> to throw away any newly loaded clone.</li>
+            <li><strong>Best way (Enum):</strong> create a <code>public enum</code> with one item named <code>INSTANCE</code> and put your methods on it.</li>
+            <li>To make testing easier, let the singleton implement an interface so unit tests can pass in a fake/mock object instead.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Vulnerable to reflection &amp; creates duplicates on deserialize!
+              <pre><code>// Reflection &amp; deserialization can make a second copy!
 public class Elvis implements Serializable {
   public static final Elvis INSTANCE = new Elvis();
   private Elvis() {}
@@ -72,7 +72,7 @@ public class Elvis implements Serializable {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Enum singleton - ironclad against reflection &amp; serialization
+              <pre><code>// Enum singleton: safe from reflection &amp; serialization
 public enum Elvis {
   INSTANCE;
   public void leaveTheBuilding() { /* ... */ }
@@ -83,24 +83,24 @@ public enum Elvis {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Singletons make client code hard to unit-test unless the singleton implements an interface that can be mocked; furthermore, a public-field singleton cannot later become non-singleton without breaking the API.</li>
-            <li><strong>When NOT to use:</strong> When your singleton must extend a superclass other than <code>java.lang.Enum</code> (enums cannot extend another class, though they can implement interfaces), or when you need lazy/per-thread instances without changing the API (use a static factory instead).</li>
-            <li><strong>How it breaks:</strong> Using <code>AccessibleObject.setAccessible(true)</code> on a private constructor creates a second instance unless the constructor guards against it; omitting <code>readResolve()</code> or non-<code>transient</code> fields in a <code>Serializable</code> class-based singleton allows forged byte streams to mint duplicate instances.</li>
+            <li><strong>Cost / Trade-off:</strong> Singletons make unit tests harder if they do not implement an interface (you cannot easily swap them with a mock). Also, a <code>public static final INSTANCE</code> field cannot be changed into a non-singleton later without breaking callers.</li>
+            <li><strong>When NOT to use:</strong> When your singleton must extend another parent class (an <code>enum</code> cannot extend another class, though it can implement interfaces), or when you might want one instance per thread later (use a static factory method <code>getInstance()</code> instead).</li>
+            <li><strong>How it breaks:</strong> Reflection's <code>setAccessible(true)</code> can call a private constructor a second time unless you block it; forgetting <code>readResolve()</code> or <code>transient</code> fields in a <code>Serializable</code> singleton lets loaded bytes create extra copies.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Suppose you cannot use an <code>enum</code> because your singleton <code>Elvis</code> must extend <code>BasePerformer</code> and implement <code>Serializable</code>. Write the defensive constructor check and serialization safeguard.</p>
+          <p>Suppose you cannot use an <code>enum</code> because <code>Elvis</code> must extend <code>BasePerformer</code> and implement <code>Serializable</code>. Write the constructor guard against reflection and the serialization guard.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <pre><code>public class Elvis extends BasePerformer implements Serializable {
   private static final Elvis INSTANCE = new Elvis();
   private Elvis() {
-    if (INSTANCE != null) throw new IllegalStateException("Already instantiated");
+    if (INSTANCE != null) throw new IllegalStateException("Already created");
   }
   public static Elvis getInstance() { return INSTANCE; }
-  private transient String stageName; // all instance fields transient
+  private transient String stageName; // all instance fields must be transient
   private Object readResolve() { return INSTANCE; }
 }</code></pre>
             </div>
@@ -109,15 +109,15 @@ public enum Elvis {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You need to pass a singleton supplier into a method expecting <code>Supplier&lt;Elvis&gt;</code>, and you might later change <code>Elvis</code> to return one instance per thread without changing callers. Which singleton pattern should you choose?</summary>
+            <summary>Scenario: You need to pass a singleton into a method that asks for <code>Supplier&lt;Elvis&gt;</code>, and later you may want one <code>Elvis</code> per thread without breaking callers. Which singleton style should you pick?</summary>
             <div class="qa-answer">
-              Use the <strong>static factory</strong> approach (<code>Elvis.getInstance()</code>), not the public final field or enum approach. A method reference <code>Elvis::getInstance</code> serves directly as a <code>Supplier&lt;Elvis&gt;</code>, and the factory body can later return a <code>ThreadLocal</code> instance without breaking the public API.
+              Pick the <strong>static factory</strong> style (<code>Elvis.getInstance()</code>), not the public field or enum style. You can pass <code>Elvis::getInstance</code> directly as a <code>Supplier&lt;Elvis&gt;</code>, and later you can change <code>getInstance()</code> to return a per-thread object (using <code>ThreadLocal</code>) without changing any caller code.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: An attacker uses reflection (<code>Constructor.setAccessible(true)</code>) against an <code>enum</code> singleton vs. a private-constructor singleton. What happens in each?</summary>
+            <summary>Scenario: Someone runs reflection (<code>Constructor.setAccessible(true)</code>) against an <code>enum</code> singleton vs. a class with a private constructor. What happens in each case?</summary>
             <div class="qa-answer">
-              On a private-constructor class, reflection succeeds in creating a second instance unless the constructor explicitly throws when <code>INSTANCE != null</code>. On an <code>enum</code>, <code>Constructor.newInstance</code> is blocked at the JVM/reflection level with <code>IllegalArgumentException: Cannot reflectively create enum objects</code>.
+              On a regular class with a private constructor, reflection creates a second object unless your constructor throws an error when <code>INSTANCE != null</code>. On an <code>enum</code>, Java itself blocks reflection from calling the constructor and throws <code>IllegalArgumentException</code>.
             </div>
           </details>
         </section>

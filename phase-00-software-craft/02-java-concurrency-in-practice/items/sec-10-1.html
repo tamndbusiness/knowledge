@@ -44,19 +44,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Locking protects safety, yet acquiring multiple locks or bounded resources in inconsistent orders creates a cycle in the "is-waiting-for" dependency graph: Thread A holds lock <code>L</code> waiting for <code>M</code> while Thread B holds <code>M</code> waiting for <code>L</code>. Unlike database engines that detect cycles and abort a victim transaction, the JVM never detects or recovers from deadlocks automatically—deadlocked Java threads remain permanently out of commission until the process is restarted.</p>
+          <p>Locks protect shared data, but grabbing locks in different orders can trap threads in a circle. Thread A holds lock <code>L</code> and waits for <code>M</code>, while Thread B holds <code>M</code> and waits for <code>L</code>. This trap is called a <em>deadlock</em>. Unlike databases that spot circles and cancel one task, the JVM never fixes deadlocks on its own. Deadlocked Java threads stay stuck forever until you restart the app.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Picture the classic dining philosophers seated around a circular table with five chopsticks—one between each pair of diners. If every philosopher immediately picks up the chopstick on their left and refuses to put it down until they grab the one on their right, everyone holds one chopstick and waits forever for their neighbor. Breaking the cycle means either numbering every chopstick and forcing everyone to pick up the lower-numbered one first (global lock ordering), or putting down what you hold before asking a neighbor to act (open calls).</p>
+          <p>Picture five philosophers sitting around a round table with five chopsticks—one between each pair of people. Everyone picks up their left chopstick first and refuses to put it down until they grab their right one. Now each person holds one chopstick and waits forever for their neighbor. To break the circle, give every chopstick a number and make everyone pick up the lower number first (<em>global lock ordering</em>). Or put your chopstick down before asking a neighbor to act (<em>open calls</em>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Static lock-ordering deadlock:</strong> Methods like <code>leftRight()</code> and <code>rightLeft()</code> in <code>LeftRightDeadlock</code> acquire the same two locks in opposite orders; fix by enforcing one fixed global order across every code path.</li>
-            <li><strong>Dynamic lock-ordering deadlock:</strong> When lock order depends on caller argument order (e.g., <code>transferMoney(fromAcct, toAcct, amount)</code>), induce an ordering via a unique immutable key (such as an account number) or via <code>System.identityHashCode</code> plus a shared <code>tieLock</code> for rare hash collisions.</li>
-            <li><strong>Cooperating-object deadlock &amp; open calls:</strong> Calling an alien method while holding a lock (e.g., <code>Taxi.setLocation</code> calling <code>dispatcher.notifyAvailable</code> while <code>Dispatcher.getImage</code> calls <code>taxi.getLocation</code>) hides lock nesting across classes. Shrink synchronized blocks to guard only shared state and make all external calls as <em>open calls</em> (with no locks held).</li>
-            <li><strong>Resource deadlocks:</strong> Acquiring pooled connections (e.g., semaphore-guarded DB pools D1 and D2) in opposite orders—or running interdependent tasks that wait on each other inside a bounded or single-threaded executor (thread-starvation deadlock)—produces the same cyclic stall.</li>
+            <li><strong>Static lock-ordering deadlock:</strong> Methods like <code>leftRight()</code> and <code>rightLeft()</code> in <code>LeftRightDeadlock</code> grab the same two locks in opposite orders. Fix this by always grabbing locks in one fixed order everywhere in your code.</li>
+            <li><strong>Dynamic lock-ordering deadlock:</strong> Sometimes lock order comes from method arguments, like <code>transferMoney(fromAcct, toAcct, amount)</code>. Fix this by sorting locks using a unique unchangeable key (like an account ID) or <code>System.identityHashCode</code> plus a shared <code>tieLock</code> for rare matching hashes.</li>
+            <li><strong>Cooperating-object deadlock &amp; open calls:</strong> Calling an outside method while holding a lock hides lock nesting across classes. For example, <code>Taxi.setLocation</code> calls <code>dispatcher.notifyAvailable</code> while <code>Dispatcher.getImage</code> calls <code>taxi.getLocation</code>. Keep <code>synchronized</code> blocks small around shared fields, and make external calls as <em>open calls</em> (with zero locks held).</li>
+            <li><strong>Resource deadlocks:</strong> Grabbing pooled items (like database pools D1 and D2) in opposite orders causes the same circle. A <em>thread-starvation deadlock</em> also happens when a task waits for another task inside a single-thread or full thread pool.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -118,14 +118,14 @@ public void transferMoney(final Account fromAcct,
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Refactoring to open calls can break compound atomicity (for example, <code>Dispatcher.getImage()</code> copying <code>taxis</code> under lock and calling <code>t.getLocation()</code> outside the lock no longer captures an instantaneous fleet snapshot), and <code>tieLock</code> serializes colliding hash codes (though <code>System.identityHashCode</code> collisions are vanishingly rare).</li>
-            <li><strong>When NOT to use:</strong> If an invariant genuinely spans two objects (such as debiting one account and crediting another without negative balances) or a shutdown protocol must wait for in-flight work, use consistent lock ordering or a state-transition protocol ("shutting down" under lock, then waiting outside the lock) rather than dropping synchronization altogether.</li>
-            <li><strong>How it breaks:</strong> Holding locks only briefly reduces contention—ironically making latent deadlocks much harder to reproduce in QA and far more likely to strike only under heavy production load.</li>
+            <li><strong>Cost / Trade-off:</strong> Moving to open calls can break one-step snapshots. For example, if <code>Dispatcher.getImage()</code> copies <code>taxis</code> under a lock and calls <code>t.getLocation()</code> outside it, the map shows slightly staggered times. Also, <code>tieLock</code> forces threads with matching hash codes to wait in line, though collisions are very rare.</li>
+            <li><strong>When NOT to use:</strong> Do not drop locks when a rule truly spans two objects, such as moving money between two accounts without a negative balance. Do not drop them for shutdown steps that must wait for running work either. Use consistent lock ordering or mark "shutting down" under a lock and wait outside it.</li>
+            <li><strong>How it breaks:</strong> Holding locks only briefly lowers traffic in tests. That makes hidden deadlocks hard to catch in QA, so they hit only under heavy live traffic.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In <code>Taxi</code> and <code>Dispatcher</code>, <code>Taxi.setLocation</code> synchronizes on <code>this</code> and calls <code>dispatcher.notifyAvailable(this)</code>, while <code>Dispatcher.getImage</code> synchronizes on <code>this</code> and calls <code>t.getLocation()</code> in a loop. Rewrite both methods using open calls to eliminate the cross-object deadlock.</p>
+          <p>In <code>Taxi</code> and <code>Dispatcher</code>, <code>Taxi.setLocation</code> locks <code>this</code> and calls <code>dispatcher.notifyAvailable(this)</code>. Meanwhile, <code>Dispatcher.getImage</code> locks <code>this</code> and calls <code>t.getLocation()</code> in a loop. Rewrite both methods with open calls to stop the cross-object deadlock.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -151,22 +151,22 @@ public Image getImage() {
         image.drawMarker(t.getLocation()); // open call
     return image;
 }</code></pre>
-              <strong>Check:</strong> Neither <code>Taxi</code> nor <code>Dispatcher</code> ever holds its own monitor while invoking the other class's method, breaking the <code>Taxi &harr; Dispatcher</code> lock cycle.
+              <strong>Check:</strong> Neither <code>Taxi</code> nor <code>Dispatcher</code> holds its own lock while calling the other class. This breaks the <code>Taxi &harr; Dispatcher</code> lock circle.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Two threads call <code>transferMoney(acctA, acctB, $10)</code> and <code>transferMoney(acctB, acctA, $20)</code> simultaneously, using <code>System.identityHashCode</code> without a <code>tieLock</code>. Can it still deadlock?</summary>
+            <summary>Scenario: Two threads call <code>transferMoney(acctA, acctB, $10)</code> and <code>transferMoney(acctB, acctA, $20)</code> at the same time, using <code>System.identityHashCode</code> without a <code>tieLock</code>. Can it still deadlock?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Yes. In the rare event that <code>acctA</code> and <code>acctB</code> have the same <code>System.identityHashCode</code>, falling back to an arbitrary order (such as argument order) reintroduces the cycle. Acquiring a global <code>tieLock</code> first ensures only one thread at a time enters the collision branch.
+              <strong>Answer:</strong> Yes. If <code>acctA</code> and <code>acctB</code> happen to have the exact same <code>System.identityHashCode</code>, falling back to argument order brings back the deadlock circle. Grabbing a shared <code>tieLock</code> first lets only one thread run the tie-break branch at a time.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A single-threaded <code>Executor</code> runs Task 1, which submits Task 2 to the same executor and calls <code>future.get()</code>. No locks are involved—why does it still hang forever?</summary>
+            <summary>Scenario: A single-threaded <code>Executor</code> runs Task 1. Task 1 sends Task 2 to the same executor and calls <code>future.get()</code>. No locks are used—why does it still hang forever?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> It is a <em>thread-starvation deadlock</em> (a form of resource deadlock): Task 1 holds the sole worker thread while waiting for Task 2, which sits in the queue waiting for that worker thread to become free.
+              <strong>Answer:</strong> This is a <em>thread-starvation deadlock</em> (a type of resource deadlock). Task 1 holds the only worker thread while waiting for Task 2. Meanwhile, Task 2 sits in the queue waiting for that worker thread to become free.
             </div>
           </details>
         </section>

@@ -47,27 +47,27 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Lexi needs open-ended document analyses—spell-checking, hyphenation, word count, forward/reverse search—whose target data (characters) is scattered inside a mixed <code>Glyph</code> tree whose containers might use arrays, linked lists, or trees. Putting traversal methods directly on <code>Glyph</code> biases the interface toward a data structure and forbids multiple concurrent traversals; putting analysis methods on <code>Glyph</code> bloats every subclass whenever a new feature is added; and writing <code>instanceof</code> chains inside analyzers breaks OOP polymorphism.</p>
+          <p>Lexi needs many document checks—spell-checking, hyphenation, word counts, and search—over letters hidden inside a mixed <code>Glyph</code> tree. Containers might store children in arrays, linked lists, or trees. Putting walk methods directly on <code>Glyph</code> ties the design to one list style and blocks running two checks at once. Putting analysis methods on <code>Glyph</code> bloats every subclass for each new check, while <code>instanceof</code> chains break clean polymorphism.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Lexi splits the problem cleanly into two halves: a <strong>tour guide</strong> (<code>Iterator</code>) and a <strong>specialist inspector</strong> (<code>Visitor</code>). The tour guide knows how to walk through any room layout (arrays, linked lists, or preorder tree stacks) without revealing floorplans, while carrying an inspector along. At each stop, instead of the inspector squinting and guessing "are you a letter or a picture?" (<code>instanceof</code>), the glyph politely introduces itself by calling <code>visitor.visitCharacter(this)</code> or <code>visitor.visitImage(this)</code> (<strong>double dispatch</strong>)—so you can add dozens of new inspectors without ever touching the glyphs.</p>
+          <p>Lexi splits the work into two clear roles: a <strong>tour guide</strong> (<code>Iterator</code>) and a <strong>specialist inspector</strong> (<code>Visitor</code>). The tour guide knows how to walk any room layout (arrays, linked lists, or top-down tree stacks) without showing floorplans, while leading an inspector along. At each stop, instead of the inspector guessing "are you a letter or a picture?" with <code>instanceof</code>, the glyph calls back <code>visitor.visitCharacter(this)</code> or <code>visitor.visitImage(this)</code>. That two-step call (<strong>double dispatch</strong>—picking the right method from both the glyph type and the visitor type) lets you add new inspectors without touching any glyph class.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong><code>Iterator&lt;T&gt;</code> (Access &amp; Traversal):</strong> Defines <code>first()</code>, <code>next()</code>, <code>isDone()</code>, <code>currentItem()</code>. Each <code>Glyph</code> overrides <code>createIterator()</code>: leaves return a degenerate <code>NullIterator</code> (<code>isDone()</code> is always <code>true</code>), while containers return <code>ListIterator</code> or <code>ArrayIterator</code> hiding their internal collection.</li>
-            <li><strong>Composite Traversals (<code>PreorderIterator</code>):</strong> Uses an explicit stack of child iterators obtained via <code>createIterator()</code>—supporting simultaneous independent traversals without altering <code>Glyph</code>.</li>
-            <li><strong><code>Visitor</code> &amp; Double Dispatch (<code>accept(Visitor)</code>):</strong> <code>Glyph</code> adds one method <code>accept(Visitor v)</code>; each subclass calls back to its typed method (e.g., <code>Character</code> calls <code>v.visitCharacter(this)</code>, giving access to <code>Character.getCharCode()</code> without downcasts).</li>
-            <li><strong><code>SpellingCheckingVisitor</code> &amp; <code>HyphenationVisitor</code>:</strong> <code>SpellingCheckingVisitor</code> accumulates alphabetic chars and flags misspellings on delimiters; <code>HyphenationVisitor</code> inserts <code>Discretionary</code> glyphs at hyphenation points, which render as a hyphen <code>'-'</code> only when they are the last child of their parent <code>Row</code>.</li>
+            <li><strong><code>Iterator&lt;T&gt;</code> (Walking the Tree):</strong> Defines <code>first()</code>, <code>next()</code>, <code>isDone()</code>, and <code>currentItem()</code>. Each <code>Glyph</code> overrides <code>createIterator()</code>: leaves return an empty <code>NullIterator</code> (<code>isDone()</code> is always <code>true</code>), while containers return a <code>ListIterator</code> or <code>ArrayIterator</code> hiding how items are stored.</li>
+            <li><strong>Tree Walks (<code>PreorderIterator</code>):</strong> Keeps an explicit stack of child iterators from <code>createIterator()</code>. This lets multiple scans run at the same time without editing <code>Glyph</code>.</li>
+            <li><strong><code>Visitor</code> &amp; Double Dispatch (<code>accept(Visitor)</code>):</strong> <code>Glyph</code> adds one method <code>accept(Visitor v)</code>. Each subclass calls its matching typed method (for instance, <code>Character</code> calls <code>v.visitCharacter(this)</code>, giving clean access to <code>Character.getCharCode()</code> without casting).</li>
+            <li><strong><code>SpellingCheckingVisitor</code> &amp; <code>HyphenationVisitor</code>:</strong> <code>SpellingCheckingVisitor</code> collects letters and checks words at spaces or punctuation. <code>HyphenationVisitor</code> inserts <code>Discretionary</code> glyphs at split spots, which draw as a hyphen <code>'-'</code> only when they sit last in their parent <code>Row</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Downcasting / instanceof cascade inside analyzer + index assumptions
+              <pre><code>// instanceof cascade inside analyzer + index assumptions
 public void checkSpelling(Glyph root) {
   for (int i = 0; i &lt; childCount(root); i++) {
-    Glyph g = root.child(i); // assumes array indexing &amp; single traversal
+    Glyph g = root.child(i); // assumes array indexing &amp; single walk
     if (g instanceof Character c) {
       accumulate(c.getCharCode());
     } else if (g instanceof Row r) {
@@ -78,13 +78,13 @@ public void checkSpelling(Glyph root) {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Iterator (traversal) + Visitor (double-dispatched analysis)
+              <pre><code>// Iterator (walking) + Visitor (double-dispatched checks)
 public interface GlyphVisitor {
   default void visitCharacter(CharacterGlyph c) {}
   default void visitRow(Row r) {}
   default void visitImage(ImageGlyph img) {}
 }
-// In CharacterGlyph extends Glyph:
+// Inside CharacterGlyph extends Glyph:
 // @Override public void accept(GlyphVisitor v) { v.visitCharacter(this); }
 // @Override public Iterator&lt;Glyph&gt; createIterator() { return new NullIterator&lt;&gt;(); }
 
@@ -102,9 +102,9 @@ public class SpellingCheckingVisitor implements GlyphVisitor {
       currentWord.setLength(0);
     }
   }
-  private boolean isMisspelled(String word) { /* dictionary lookup */ return false; }
+  private boolean isMisspelled(String word) { /* dictionary check */ return false; }
 }
-// Driver: PreorderIterator it = new PreorderIterator(composition);
+// Runner: PreorderIterator it = new PreorderIterator(composition);
 // for (it.first(); !it.isDone(); it.next()) it.currentItem().accept(visitor);</code></pre>
             </div>
           </div>
@@ -112,34 +112,34 @@ public class SpellingCheckingVisitor implements GlyphVisitor {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>The Visitor Axis Trade-off (GoF p. 96):</strong> Visitor makes adding new <em>operations</em> (analyses) trivial without editing <code>Glyph</code> classes, <strong>but</strong> adding a new <code>Glyph</code> subclass (say <code>FooGlyph</code>) forces updating <code>Visitor</code> and every concrete visitor subclass with <code>visitFoo</code>. Use Visitor only when the element hierarchy is far more stable than the set of operations.</li>
-            <li><strong>Java <code>Iterator</code> vs. GoF <code>Iterator</code>:</strong> Standard <code>java.util.Iterator</code> merges <code>isDone()</code> + <code>next()</code> + <code>currentItem()</code> into <code>hasNext()</code>/<code>next()</code> and lacks <code>first()</code> reset; when implementing GoF-style multi-pass or tree iterators, either expose <code>Iterable&lt;Glyph&gt;</code> or keep GoF's explicit cursor interface.</li>
-            <li><strong>Encapsulation Leakage in Visitor:</strong> Because <code>Visitor</code> operates through public element methods (like <code>Character.getCharCode()</code>), elements may need to expose extra getters that otherwise weren't public.</li>
+            <li><strong>The Visitor Trade-off (GoF p. 96):</strong> Visitor makes adding new <em>actions</em> (checks) easy without editing <code>Glyph</code> classes. <strong>However</strong>, adding a new <code>Glyph</code> subclass (like <code>FooGlyph</code>) forces you to add <code>visitFoo</code> to <code>Visitor</code> and every visitor class. Use Visitor only when glyph classes rarely change.</li>
+            <li><strong>Java <code>Iterator</code> vs. GoF <code>Iterator</code>:</strong> Standard <code>java.util.Iterator</code> merges <code>isDone()</code>, <code>next()</code>, and <code>currentItem()</code> into <code>hasNext()</code>/<code>next()</code> and has no <code>first()</code> reset. For GoF-style tree walks, either implement <code>Iterable&lt;Glyph&gt;</code> or keep GoF's explicit cursor methods.</li>
+            <li><strong>Opening Up Private Fields:</strong> Because <code>Visitor</code> uses public methods on elements (like <code>Character.getCharCode()</code>), classes may need extra getters that were private before.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does Lexi separate <strong>Iterator</strong> from <strong>Visitor</strong> instead of putting spell-checking inside <code>PreorderIterator</code>, and what question must you ask before applying Visitor?</p>
+          <p>Why does Lexi separate <strong>Iterator</strong> from <strong>Visitor</strong> instead of putting spell-checking inside <code>PreorderIterator</code>? What key question must you ask before choosing Visitor?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Why separate:</strong> Different analyses (spell-check, hyphenation, word count, forward search) reuse the exact same traversal (preorder), so decoupling traversal from per-element actions lets both vary and be reused independently.<br>
-              <strong>Key Visitor question (p. 96):</strong> <em>"Which class hierarchy changes most often?"</em> Apply Visitor only when element classes (<code>Glyph</code>) are stable and operations (analyses) change frequently.
+              <strong>Why separate:</strong> Many checks (spell-check, hyphenation, word count, search) share the exact same preorder walk. Splitting walking from per-glyph work lets you reuse both on their own.<br>
+              <strong>Key Visitor question (p. 96):</strong> <em>"Which class tree changes most often?"</em> Use Visitor only when element classes (<code>Glyph</code>) stay stable and operations change often.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: How does Lexi's <code>HyphenationVisitor</code> insert hyphen breaks without forcing every word to stay permanently split with visible hyphens when lines reflow?</summary>
+            <summary>Scenario: How does Lexi's <code>HyphenationVisitor</code> mark split points without leaving permanent visible hyphens when text wraps onto new lines?</summary>
             <div class="qa-answer">
-              It inserts <code>Discretionary</code> glyphs at candidate hyphenation points. A <code>Discretionary</code> glyph checks whether it is the last child of its parent <code>Row</code> during layout/drawing: if it sits at the end of a line, it renders as a hyphen; otherwise, it has zero appearance, and the formatting <code>Compositor</code> treats it like whitespace as a valid line-break candidate.
+              It inserts <code>Discretionary</code> glyphs at valid split spots. A <code>Discretionary</code> glyph checks if it is the last child in its parent <code>Row</code>: at the end of a line it draws a hyphen <code>'-'</code>; anywhere else it draws nothing, while the <code>Compositor</code> treats it as a valid line-break spot.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A plugin developer wants to add a brand-new <code>MathFormulaGlyph</code> subclass to Lexi every sprint while keeping only two fixed analyses (render and export). Should they use Visitor?</summary>
+            <summary>Scenario: A plugin team adds a new <code>MathFormulaGlyph</code> subclass every sprint, while Lexi has only two fixed actions (render and export). Should they use Visitor?</summary>
             <div class="qa-answer">
-              No—that reverses Visitor's sweet spot. When new element subclasses are added frequently and operations are few and stable, adding operations directly as methods on the <code>Glyph</code> hierarchy avoids modifying <code>Visitor</code> and all its subclasses on every new glyph type.
+              No—that is the opposite of Visitor's sweet spot. When new element classes arrive often and operations stay small and fixed, putting methods directly on the <code>Glyph</code> classes avoids editing <code>Visitor</code> and all its subclasses every sprint.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Thread-safety promises buried in prose Javadoc are inconsistent, easy to overlook during refactors, and invisible to automated static analyzers. Class-level concurrency annotations—<code>@Immutable</code>, <code>@ThreadSafe</code>, and <code>@NotThreadSafe</code>—declare a class's concurrency contract directly in code for three audiences at once: API users, future maintainers, and static analysis tools.</p>
+          <p>Thread-safety promises buried in Javadoc comments are easy to miss during code changes and invisible to code-checking tools. Class annotations—<code>@Immutable</code>, <code>@ThreadSafe</code>, and <code>@NotThreadSafe</code>—state a class's concurrency rules right in code. They serve three groups at once: API users, future maintainers, and static analysis tools.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Class annotations are like standardized safety placards bolted onto equipment: <code>@Immutable</code> means "sealed solid-state unit, zero moving parts, always safe to share anywhere"; <code>@ThreadSafe</code> means "internal safeguards installed, safe for concurrent use"; and <code>@NotThreadSafe</code> means "single-operator only—do not share without your own external guard." Even without a placard, any unlabeled machine is assumed unsafe to share—<code>@NotThreadSafe</code> just makes the warning unmistakable.</p>
+          <p>Class annotations work like safety labels bolted onto factory machines. <code>@Immutable</code> says "sealed solid unit, never changes, always safe to share." <code>@ThreadSafe</code> says "built-in locks installed, safe for many threads at once." <code>@NotThreadSafe</code> says "one operator at a time—add your own lock if shared." Even with no label, assume a class is unsafe to share; <code>@NotThreadSafe</code> simply makes that warning clear.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong><code>@Immutable</code>:</strong> Declares that instances cannot be mutated after construction; strictly implies <code>@ThreadSafe</code> (so you do not need both).</li>
-            <li><strong><code>@ThreadSafe</code>:</strong> Promises that callers can safely use instances concurrently without external synchronization.</li>
-            <li><strong><code>@NotThreadSafe</code>:</strong> Optional explicit marker clarifying that a class is not safe for concurrent access. Unannotated classes should already be presumed <em>not</em> thread-safe by default, so <code>@NotThreadSafe</code> adds extra clarity when readers might otherwise assume safety.</li>
-            <li><strong>Three constituencies served:</strong> (1) <em>Users</em> immediately see if external locking is needed; (2) <em>Maintainers</em> immediately see which thread-safety invariants must be preserved; (3) <em>Static analysis tools</em> can verify compliance (e.g., checking that an <code>@Immutable</code> class truly has only <code>final</code>, non-mutated fields).</li>
+            <li><strong><code>@Immutable</code>:</strong> Promises that an object never changes after construction. It strictly implies <code>@ThreadSafe</code>, so you do not need both annotations.</li>
+            <li><strong><code>@ThreadSafe</code>:</strong> Promises that callers can share and use instances across threads without adding their own locks.</li>
+            <li><strong><code>@NotThreadSafe</code>:</strong> An optional warning label showing a class is not thread-safe. Unlabeled classes must already be treated as <em>not</em> thread-safe, so use <code>@NotThreadSafe</code> when readers might wrongly assume safety.</li>
+            <li><strong>Three groups served:</strong> (1) <em>Users</em> see right away whether they need external locks. (2) <em>Maintainers</em> see which safety promises they must keep. (3) <em>Static analysis tools</em> can check the code automatically (like verifying that an <code>@Immutable</code> class has only <code>final</code>, unchanging fields).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -91,18 +91,18 @@ public class SessionScratchpad { /* ... */ }</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Almost zero runtime cost and minimal syntactic clutter, though this minimal set of three annotations cannot capture every nuance (e.g., conditional thread safety, safe publication requirements, or thread-confinement details still belong in Javadoc).</li>
-            <li><strong>When NOT to use:</strong> Never apply <code>@ThreadSafe</code> or <code>@Immutable</code> aspirationally without verifying invariants—an inaccurate annotation is worse than none because it misleads both callers and static checkers.</li>
-            <li><strong>How it breaks:</strong> Assuming an unannotated class is thread-safe (default presumption must be the opposite), or forgetting that <code>@ThreadSafe</code> does not automatically make compound client check-then-act sequences atomic unless documented.</li>
+            <li><strong>Cost / Trade-off:</strong> Almost zero runtime cost and very clean code. Still, these three labels cannot explain every detail—things like conditional thread safety, safe sharing rules, or thread-confined state still belong in Javadoc.</li>
+            <li><strong>When NOT to use:</strong> Never slap <code>@ThreadSafe</code> or <code>@Immutable</code> onto a class just as a wish without checking the code. A false label misleads both developers and automated checkers.</li>
+            <li><strong>How it breaks:</strong> Assuming an unlabeled class is thread-safe (always assume the opposite), or forgetting that <code>@ThreadSafe</code> does not make multi-step check-then-act caller code atomic unless documented.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Identify the three class-level concurrency annotations in JCIP Appendix A, state the default presumption for unannotated classes, and list the three constituencies these annotations serve.</p>
+          <p>Name the three class-level concurrency annotations in JCIP Appendix A. State the default rule for unlabeled classes, and list the three groups these annotations serve.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The three annotations are <code>@Immutable</code> (which implies <code>@ThreadSafe</code>), <code>@ThreadSafe</code>, and <code>@NotThreadSafe</code> (optional). Any class not annotated as thread-safe should be presumed <strong>not</strong> thread-safe. They serve: (1) <strong>users</strong> (seeing whether thread safety is promised), (2) <strong>maintainers</strong> (knowing guarantees that must be preserved), and (3) <strong>static analysis tools</strong> (verifying compliance with the declared contract).
+              The three annotations are <code>@Immutable</code> (which implies <code>@ThreadSafe</code>), <code>@ThreadSafe</code>, and <code>@NotThreadSafe</code> (optional). Any class without a thread-safe label must be assumed <strong>not</strong> thread-safe. They serve: (1) <strong>users</strong> (knowing if safety is promised), (2) <strong>maintainers</strong> (knowing which rules must not break), and (3) <strong>static analysis tools</strong> (checking code against the promised rules).
             </div>
           </details>
         </section>
@@ -111,13 +111,13 @@ public class SessionScratchpad { /* ... */ }</code></pre>
           <details class="qa">
             <summary>Scenario: You see a third-party class with no concurrency annotations at all. Should you treat it as thread-safe or not thread-safe?</summary>
             <div class="qa-answer">
-              Presume it is <strong>not thread-safe</strong>. <code>@NotThreadSafe</code> is optional and used only to make non-thread-safety extra explicit; the absence of <code>@ThreadSafe</code> / <code>@Immutable</code> implies no thread-safety guarantee.
+              Assume it is <strong>not thread-safe</strong>. <code>@NotThreadSafe</code> is optional and only makes the warning extra clear. Without <code>@ThreadSafe</code> or <code>@Immutable</code>, the class makes no thread-safety promise.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Does a class annotated with <code>@Immutable</code> also need <code>@ThreadSafe</code>, and can annotations replace all concurrency Javadoc?</summary>
+            <summary>Scenario: Does a class with <code>@Immutable</code> also need <code>@ThreadSafe</code>, and can annotations replace all concurrency Javadoc?</summary>
             <div class="qa-answer">
-              No to both: <code>@Immutable</code> implies <code>@ThreadSafe</code>, and Appendix A notes that additional thread-safety promises and implementation details (such as locking policies for client-side locking or lifecycle guarantees) are not captured by this minimal annotation set and still need documentation.
+              No to both. <code>@Immutable</code> already implies <code>@ThreadSafe</code>. Also, Appendix A notes that extra promises and details—like client-side locking rules or lifecycle rules—still need Javadoc comments.
             </div>
           </details>
         </section>

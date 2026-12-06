@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>It is tempting to assume every system has just three components: UI, Business Rules, and Database. In real systems, every independent axis of change reveals another potential architectural boundary—yet implementing all possible boundaries upfront creates crippling over-engineering, while ignoring needed boundaries makes retrofitting them painfully expensive later. Using the 1972 text game <em>Hunt the Wumpus</em> as a proxy, Chapter 25 explains how boundaries multiply into branching data streams and how architects balance <strong>YAGNI</strong> against future splitting costs.</p>
+          <p>It is easy to assume every app has just three layers: UI, Business Rules, and Database. Real software has many reasons to change, and each one suggests another boundary. Building every boundary on day one leads to heavy over-engineering. Skipping needed boundaries makes splitting the code painful and risky later. Using the 1972 text game <em>Hunt the Wumpus</em>, Chapter 25 shows how boundaries branch into data streams and how architects balance <strong>YAGNI</strong> against future costs.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine a river delta flowing in reverse: raw user keystrokes and persistence reads flow into streams (<strong>TextDelivery</strong> &rarr; <strong>Language</strong> &rarr; <strong>GameRules</strong>, and <strong>DataStorage</strong> &rarr; <strong>GameRules</strong>), while source code arrows point strictly <em>upstream</em> toward the highest-level rules (Page-Jones's "Central Transform"). Even in tiny <em>Hunt the Wumpus</em>, human language (English vs. Spanish) and transport channel (shell vs. SMS vs. chat) change independently, and even <code>GameRules</code> splits into <code>MoveManagement</code> (cavern mechanics) and <code>PlayerManagement</code> (health/win-lose rules). An architect does not pave every conceivable road on day one—you watch traffic and pour concrete right at the <strong>inflection point</strong> where not having a boundary starts costing more than building it.</p>
+          <p>Picture streams flowing inward from the edges: user text flows through <strong>TextDelivery</strong> &rarr; <strong>Language</strong> &rarr; <strong>GameRules</strong>, and saved data flows from <strong>DataStorage</strong> &rarr; <strong>GameRules</strong>. Meanwhile, every source-code arrow points strictly <em>upstream</em> toward the core rules. Even in a tiny game like <em>Hunt the Wumpus</em>, human language (English vs. Spanish) and chat channel (shell vs. SMS) change separately. Even <code>GameRules</code> splits into <code>MoveManagement</code> (cave map) and <code>PlayerManagement</code> (health and win/lose rules). A wise architect does not build every wall on day one. You watch the code and build each boundary right at the <strong>inflection point</strong>—where ignoring it starts costing more than adding it.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Identify independent axes of change:</strong> In <em>Hunt the Wumpus</em>, separate <code>GameRules</code> from <code>Language</code> (English/Spanish), <code>Language</code> from <code>TextDelivery</code> (console/SMS/chat), <code>GameRules</code> from <code>DataStorage</code> (RAM/flash/cloud), and add a <code>Network</code> stream for multiplayer.</li>
-            <li><strong>Upstream component owns the API:</strong> <code>GameRules</code> defines the polymorphic boundary interfaces that <code>Language</code> implements; <code>Language</code> defines the interfaces that <code>TextDelivery</code> implements. Source dependencies always point up toward higher policy.</li>
-            <li><strong>Split core policies when levels diverge:</strong> Inside <code>GameRules</code>, lower-level map mechanics (<code>MoveManagement</code> firing events like <code>FoundFood</code> or <code>FellInPit</code>) can be separated from higher-level player state/win-lose rules (<code>PlayerManagement</code>)—even across a microservice boundary in an MMO version.</li>
-            <li><strong>Monitor the inflection point continuously:</strong> Watch as the system evolves for the first inkling of friction from a missing boundary, then implement a partial or full boundary when the cost of ignoring exceeds the cost of implementing.</li>
+            <li><strong>Spot separate reasons to change:</strong> In <em>Hunt the Wumpus</em>, separate <code>GameRules</code> from <code>Language</code> (English/Spanish), <code>Language</code> from <code>TextDelivery</code> (console/SMS/chat), and <code>GameRules</code> from <code>DataStorage</code> (RAM/flash/cloud). Add a <code>Network</code> stream for multiplayer.</li>
+            <li><strong>Upstream modules own the interfaces:</strong> <code>GameRules</code> defines the interface that <code>Language</code> implements. <code>Language</code> defines the interface that <code>TextDelivery</code> implements. Source dependencies always point up toward higher policy.</li>
+            <li><strong>Split core rules when policy levels differ:</strong> Inside <code>GameRules</code>, map mechanics (<code>MoveManagement</code> sending events like <code>FoundFood</code> or <code>FellInPit</code>) sit below player rules (<code>PlayerManagement</code> tracking health and win/lose state). In an online multiplayer version, those two can even live on opposite sides of a network boundary.</li>
+            <li><strong>Watch for the inflection point:</strong> Track friction as the app grows. Add a partial or full boundary as soon as the cost of not having it grows higher than the cost of building it.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -106,19 +106,19 @@ public final class EnglishLanguage implements GameEvents {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Over-engineering vs. Under-engineering:</strong> Martin explicitly notes that over-engineering (implementing every theoretical boundary on day one, e.g., full Clean Architecture for a 200-line game) is often worse than under-engineering—yet ignoring true boundaries leaves you facing high costs and risks to retrofit them later, even with strong test suites and refactoring.</li>
-            <li><strong>Not a one-time decision:</strong> Boundary placement cannot be solved purely upfront; it requires continuous observation as requirements evolve.</li>
-            <li><strong>How it breaks:</strong> Letting the downstream implementer (e.g., <code>EnglishLanguage</code> or <code>SmsDelivery</code>) define the interface names/types forces upstream <code>GameRules</code> to depend on low-level delivery concepts, inverting the dependency arrows in the wrong direction.</li>
+            <li><strong>Over-engineering vs. Under-engineering:</strong> Martin warns that over-engineering—like building full Clean Architecture with every possible boundary for a 200-line game—is often worse than under-engineering. Still, waiting too long to add a real boundary makes refactoring slow and risky, even with great tests.</li>
+            <li><strong>An ongoing choice:</strong> You cannot pick all boundaries once on day one. Watch how requirements change and adapt as the project grows.</li>
+            <li><strong>How it breaks:</strong> Letting downstream code (like <code>EnglishLanguage</code> or <code>SmsDelivery</code>) define the interface forces upstream <code>GameRules</code> to depend on low-level delivery details, flipping the dependency arrows backward.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, in the <em>Hunt the Wumpus</em> hierarchy (<code>TextDelivery</code> &rarr; <code>Language</code> &rarr; <code>GameRules</code>), who defines and owns the polymorphic Boundary interfaces between <code>GameRules</code> and <code>Language</code>, and why is data flow opposite to the dependency arrows?</p>
+          <p>Without looking at your notes, look at the <em>Hunt the Wumpus</em> stream (<code>TextDelivery</code> &rarr; <code>Language</code> &rarr; <code>GameRules</code>). Who owns the boundary interface between <code>GameRules</code> and <code>Language</code>, and why does data flow in the opposite direction of the source dependencies?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>The upstream user (<code>GameRules</code>) defines and owns the API</strong>, and <code>Language</code> (English, Spanish) implements it. User input data flows upward (<code>TextDelivery &rarr; Language &rarr; GameRules</code>) and output flows downward (<code>GameRules &rarr; Language &rarr; TextDelivery</code>), while <strong>source code dependencies always point upward</strong> toward higher-level policy (<code>TextDelivery &rarr; Language &rarr; GameRules</code>).
+              <strong>The upstream module (<code>GameRules</code>) defines and owns the interface</strong>, and <code>Language</code> (English, Spanish) implements it. User input flows up (<code>TextDelivery &rarr; Language &rarr; GameRules</code>) and game text flows back down (<code>GameRules &rarr; Language &rarr; TextDelivery</code>). Meanwhile, <strong>source code dependencies always point up</strong> toward higher policy (<code>TextDelivery &rarr; Language &rarr; GameRules</code>).
             </div>
           </details>
         </section>
@@ -126,15 +126,15 @@ public final class EnglishLanguage implements GameEvents {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A startup is building an MVP of a single-player puzzle app that currently only supports English in one web browser. Should you build separate <code>Language</code>, <code>TextDelivery</code>, and <code>PlayerManagement</code> microservice boundaries on day 1?</summary>
+            <summary>Scenario: A startup is building an MVP of a single-player puzzle app in English for one web browser. Should you build separate <code>Language</code>, <code>TextDelivery</code>, and <code>PlayerManagement</code> microservices on day 1?</summary>
             <div class="qa-answer">
-              <strong>No.</strong> Apply YAGNI wisely: over-engineering is often worse than under-engineering. Keep clean code organization (or lightweight partial boundaries where friction looks likely), and watch for the <strong>inflection point</strong> where the cost of ignoring a boundary exceeds the cost of implementing it.
+              <strong>No.</strong> Use YAGNI wisely: over-engineering is often worse than under-engineering. Keep the code clean (or use lightweight partial boundaries where change looks likely), and watch for the <strong>inflection point</strong> where skipping a boundary costs more than adding it.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Inside <code>Hunt the Wumpus</code>, why might <code>GameRules</code> itself split into <code>MoveManagement</code> and <code>PlayerManagement</code>, and which component sits at the higher architectural level?</summary>
+            <summary>Scenario: Inside <code>Hunt the Wumpus</code>, why might <code>GameRules</code> split into <code>MoveManagement</code> and <code>PlayerManagement</code>, and which one sits at a higher policy level?</summary>
             <div class="qa-answer">
-              <code>PlayerManagement</code> sits at the <strong>higher level</strong> because it governs player health, event costs/benefits (e.g., reacting to <code>FoundFood</code> or <code>FellInPit</code>), and win/lose state, whereas <code>MoveManagement</code> handles lower-level cavern map mechanics. In a massive multiplayer edition, <code>MoveManagement</code> can run locally while <code>PlayerManagement</code> lives behind a server microservice boundary.
+              <code>PlayerManagement</code> sits at the <strong>higher level</strong> because it controls player health, event effects (such as <code>FoundFood</code> or <code>FellInPit</code>), and win/lose rules. <code>MoveManagement</code> handles lower-level cavern map rules. In an online multiplayer version, <code>MoveManagement</code> can run on the user's device while <code>PlayerManagement</code> runs on a server behind a service boundary.
             </div>
           </details>
         </section>

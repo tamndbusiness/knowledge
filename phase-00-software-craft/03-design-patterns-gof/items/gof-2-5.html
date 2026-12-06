@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Lexi must run across incompatible window systems (Macintosh, Presentation Manager, Windows, X). Unlike widget glyphs, Lexi cannot reimplement an entire OS windowing system—it must delegate to vendor APIs. Meanwhile, Lexi also has multiple logical window types (<code>ApplicationWindow</code>, <code>IconWindow</code>, <code>DialogWindow</code>). Subclassing each window type per OS (<code>XApplicationWindow</code>, <code>PMApplicationWindow</code>, <code>XIconWindow</code>, ...) causes an M &times; N class explosion and binds the window to a platform at compile-time.</p>
+          <p>Lexi must run on different operating systems (Macintosh, Presentation Manager, Windows, X) that use completely different window APIs. Unlike widgets, Lexi cannot rewrite an OS window system—it has to call vendor APIs. Lexi also has several window roles (<code>ApplicationWindow</code>, <code>IconWindow</code>, <code>DialogWindow</code>). Making a subclass for every role and OS pair (<code>XApplicationWindow</code>, <code>PMApplicationWindow</code>, <code>XIconWindow</code>, ...) explodes into M &times; N classes and locks each window to one OS at compile time.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a universal TV remote (<code>Window</code>) and an infrared driver chip inside it (<code>WindowImp</code>). The remote's buttons (<code>iconify()</code>, <code>drawRect()</code>, <code>raise()</code>) are designed for the <em>human</em> (Lexi's application programmer), while the driver chip speaks the messy low-level pulse codes of Sony or Samsung (X11's <code>XDrawRectangle</code> vs. Presentation Manager's multi-step <code>GpiBeginPath</code>/<code>GpiStrokePath</code>). Splitting the logical window hierarchy from the platform driver hierarchy lets both evolve independently—and a <code>WindowSystemFactory</code> plugs in the right chip when a <code>Window</code> is constructed.</p>
+          <p>Think of a universal TV remote (<code>Window</code>) and the driver chip inside it (<code>WindowImp</code>). The remote's buttons (<code>iconify()</code>, <code>drawRect()</code>, <code>raise()</code>) are built for the <em>user</em> (Lexi's app code). Meanwhile, the driver chip speaks the low-level signals of each TV brand—like X11's <code>XDrawRectangle</code> or Presentation Manager's multi-step <code>GpiBeginPath</code> and <code>GpiStrokePath</code>. Splitting the logical window tree from the OS driver tree lets both grow on their own, while a <code>WindowSystemFactory</code> plugs in the right chip at startup.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Two Independent Hierarchies:</strong> <code>Window</code> (Abstraction, tailored to application programmers with <code>redraw</code>, <code>raise</code>, <code>lower</code>, <code>iconify</code>, <code>deiconify</code>, <code>drawLine</code>, <code>drawRect</code>, <code>drawPolygon</code>, <code>drawText</code>) and its subclasses (<code>ApplicationWindow</code>, <code>IconWindow</code>, <code>DialogWindow</code>) vs. <code>WindowImp</code> (Implementor, tailored to OS window systems with <code>deviceRect(...)</code>, etc.).</li>
-            <li><strong>Delegation Across the Bridge:</strong> <code>Window</code> holds an instance field <code>imp</code> of type <code>WindowImp</code>. Calling <code>window.drawRect(x0, y0, x1, y1)</code> delegates to <code>imp.deviceRect(x0, y0, x1, y1)</code>.</li>
-            <li><strong>Platform Adaptation Inside <code>WindowImp</code>:</strong> <code>XWindowImp</code> converts corner pairs to lower-left <code>(x, y, w, h)</code> for <code>XDrawRectangle</code>; <code>PMWindowImp</code> builds a 4-vertex path with <code>GpiBeginPath</code>/<code>GpiPolyLine</code>/<code>GpiStrokePath</code> because PM lacks a dedicated rectangle call.</li>
-            <li><strong>Configuring via Abstract Factory:</strong> <code>Window</code>'s constructor obtains its <code>WindowImp</code> from <code>WindowSystemFactory.createWindowImp()</code> (<code>XWindowSystemFactory</code>, <code>PMWindowSystemFactory</code>).</li>
+            <li><strong>Two Separate Class Trees:</strong> <code>Window</code> (the Abstraction for app code, with <code>redraw</code>, <code>raise</code>, <code>lower</code>, <code>iconify</code>, <code>deiconify</code>, <code>drawLine</code>, <code>drawRect</code>, <code>drawPolygon</code>, <code>drawText</code>) and its subclasses (<code>ApplicationWindow</code>, <code>IconWindow</code>, <code>DialogWindow</code>) sit apart from <code>WindowImp</code> (the Implementor for OS calls, with <code>deviceRect(...)</code>, etc.).</li>
+            <li><strong>Passing Work Across the Bridge:</strong> <code>Window</code> holds an <code>imp</code> field of type <code>WindowImp</code>. Calling <code>window.drawRect(x0, y0, x1, y1)</code> simply forwards to <code>imp.deviceRect(x0, y0, x1, y1)</code>.</li>
+            <li><strong>OS Translation Inside <code>WindowImp</code>:</strong> <code>XWindowImp</code> turns two corners into <code>(x, y, w, h)</code> for <code>XDrawRectangle</code>. <code>PMWindowImp</code> draws a 4-point path using <code>GpiBeginPath</code>, <code>GpiPolyLine</code>, and <code>GpiStrokePath</code> because PM has no direct rectangle call.</li>
+            <li><strong>Wired via Abstract Factory:</strong> <code>Window</code>'s constructor asks <code>WindowSystemFactory.createWindowImp()</code> (<code>XWindowSystemFactory</code> or <code>PMWindowSystemFactory</code>) for its OS driver.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Mixes window role &times; OS platform into one inheritance matrix (M &times; N classes)
+              <pre><code>// Mixes window role &times; OS platform into one huge tree (M &times; N classes)
 public abstract class Window { public abstract void drawRect(int x0, int y0, int x1, int y1); }
 public class ApplicationWindow extends Window { /* ... */ }
 public class XApplicationWindow extends ApplicationWindow { /* X11 calls */ }
@@ -79,12 +79,12 @@ public interface WindowImp {
 }
 public class XWindowImp implements WindowImp {
   @Override public void deviceRect(double x0, double y0, double x1, double y1) {
-    // compute x, y, width, height and invoke XDrawRectangle(...)
+    // compute x, y, width, height and call XDrawRectangle(...)
   }
 }
 public class PMWindowImp implements WindowImp {
   @Override public void deviceRect(double x0, double y0, double x1, double y1) {
-    // build 4-point polygon path via GpiBeginPath / GpiPolyLine / GpiStrokePath
+    // build 4-point path with GpiBeginPath / GpiPolyLine / GpiStrokePath
   }
 }
 public abstract class Window {
@@ -105,33 +105,33 @@ public class ApplicationWindow extends Window {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Intersection vs. Union Interface Trap:</strong> Designing <code>Window</code> with only the <em>intersection</em> of all OS features limits Lexi to the least-capable OS; using the <em>union</em> creates a bloated, unstable interface. GoF places Lexi's sweet spot in between for <code>Window</code>, while <code>WindowImp</code> reflects real OS primitives ("warts and all").</li>
-            <li><strong>Bridge vs. Abstract Factory Confusion:</strong> Abstract Factory creates compatible families of objects (widgets, or the <code>WindowImp</code> itself via <code>WindowSystemFactory</code>); <strong>Bridge</strong> decouples two independently evolving class hierarchies (<code>Window</code> &harr; <code>WindowImp</code>) via composition.</li>
-            <li><strong>Extra Indirection:</strong> Every primitive draw call crosses <code>Window &rarr; WindowImp</code>; batching or caching is needed if individual glyph calls cross heavy native JNI boundaries.</li>
+            <li><strong>Smallest vs. Largest OS Feature Set:</strong> Giving <code>Window</code> only the features shared by <em>every</em> OS limits Lexi to the weakest OS. Giving it the <em>union</em> of all OS features creates a bloated, unstable API. GoF puts <code>Window</code> in the middle, while <code>WindowImp</code> mirrors real OS calls ("warts and all").</li>
+            <li><strong>Bridge vs. Abstract Factory Mix-Up:</strong> Abstract Factory creates matching object families (like widgets, or creating <code>WindowImp</code> via <code>WindowSystemFactory</code>). <strong>Bridge</strong> keeps two independent class trees (<code>Window</code> &harr; <code>WindowImp</code>) separated through composition.</li>
+            <li><strong>Extra Call Hops:</strong> Every draw call crosses <code>Window &rarr; WindowImp</code>. Batching or caching helps if single glyph draws cross slow native OS bridges.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why do <code>Window</code> and <code>WindowImp</code> have differently shaped interfaces, and how does Lexi initialize <code>Window</code>'s <code>imp</code> reference without hardcoding <code>new XWindowImp()</code> inside <code>Window</code>?</p>
+          <p>Why do <code>Window</code> and <code>WindowImp</code> have different method styles, and how does <code>Window</code> get its <code>imp</code> without writing <code>new XWindowImp()</code> directly?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>Window</code> caters to the <em>application programmer</em> (logical window operations and glyph drawing), whereas <code>WindowImp</code> caters to <em>window systems</em> (low-level device primitives like X11 vs. PM paths). <code>Window</code> obtains its <code>WindowImp</code> through <code>WindowSystemFactory.createWindowImp()</code> (an <strong>Abstract Factory</strong>), keeping <code>Window</code> platform-independent.
+              <code>Window</code> fits the <em>app programmer</em> (high-level window actions and glyph drawing), while <code>WindowImp</code> fits the <em>OS window system</em> (low-level device calls like X11 boxes or PM paths). <code>Window</code> gets its <code>WindowImp</code> from <code>WindowSystemFactory.createWindowImp()</code> (an <strong>Abstract Factory</strong>), keeping <code>Window</code> free of OS code.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You need to add a new window role (<code>FloatingPaletteWindow</code>) and support a new OS (<code>WaylandWindowImp</code>). Under Lexi's Bridge, how many classes change vs. an inheritance matrix?</summary>
+            <summary>Scenario: You need to add one new window role (<code>FloatingPaletteWindow</code>) and one new OS (<code>WaylandWindowImp</code>). How many classes do you add under Bridge vs. an inheritance grid?</summary>
             <div class="qa-answer">
-              With Bridge, you add just <strong>two</strong> new classes (<code>FloatingPaletteWindow extends Window</code> and <code>WaylandWindowImp implements WindowImp</code>) plus a factory, and existing classes stay untouched. In an inheritance matrix with 3 roles &times; 3 OSes, you'd add 7 new classes (4 OS variants for the new role + 3 role variants for Wayland).
+              With Bridge, you add just <strong>two</strong> main classes (<code>FloatingPaletteWindow extends Window</code> and <code>WaylandWindowImp implements WindowImp</code>) plus a factory, and existing classes stay untouched. In a 3-role &times; 3-OS inheritance grid, you would need 7 new classes (4 OS versions for the new role + 3 role versions for Wayland).
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why did GoF reject defining <code>Window</code> purely as the "intersection of functionality" across Mac, PM, Windows, and X?</summary>
+            <summary>Scenario: Why did GoF reject defining <code>Window</code> as only the "intersection of features" common to Mac, PM, Windows, and X?</summary>
             <div class="qa-answer">
-              The intersection reduces <code>Window</code> to the lowest common denominator—the least-capable window system—preventing Lexi from using capabilities supported by most (even if not all) platforms.
+              The intersection drops <code>Window</code> down to the lowest common denominator—the weakest window system—stopping Lexi from using useful features that most platforms already have.
             </div>
           </details>
         </section>

@@ -47,23 +47,23 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>One of the most common ways thread-safe classes rot over time is <em>synchronization drift</em>: a maintainer adds a new field without locking it properly, or adds a new method that reads an existing field without acquiring the right lock. Unlike public class-level guarantees, locking protocols are internal maintainer invariants; <code>@GuardedBy(lock)</code> binds every guarded field or method directly to its protecting lock in source code so humans and static analyzers catch omissions immediately.</p>
+          <p>Thread-safe classes often break over time through <em>synchronization drift</em>. A developer adds a field without locking it, or adds a method that reads a field with the wrong lock. Locking rules are internal details for maintainers, not public API promises. <code>@GuardedBy(lock)</code> links every protected field or method directly to its lock in source code so humans and static tools catch missing locks fast.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><code>@GuardedBy(lock)</code> is a "lock tag" tied directly to every drawer in a workshop: one drawer says <code>@GuardedBy("this")</code> ("hold the workshop's main key"), another says <code>@GuardedBy("queueLock")</code> ("hold the <code>Lock</code> in field <code>queueLock</code>"). Six months later, when a new mechanic adds a tool or a new repair procedure, they don't have to guess which key protects which drawer—and an automated inspector (static analyzer) can sound an alarm if anyone opens a drawer without holding the matching key.</p>
+          <p><code>@GuardedBy(lock)</code> is a key tag tied to every locked drawer in a workshop. One drawer says <code>@GuardedBy("this")</code> ("hold the main workshop key"). Another says <code>@GuardedBy("queueLock")</code> ("hold the <code>Lock</code> in field <code>queueLock</code>"). Months later, a new teammate never has to guess which key opens which drawer—and a code scanner can sound an alarm if anyone touches a drawer without holding the matching key.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Purpose &amp; audience:</strong> Internal maintainer documentation (not part of the class's public API contract) specifying the exact lock that must be held when accessing an annotated field or invoking an annotated method.</li>
+            <li><strong>Goal &amp; audience:</strong> Internal maintainer documentation (not part of the public API) stating which lock must be held before reading or writing a field or calling a method.</li>
             <li><strong>The 5 valid <code>@GuardedBy(lock)</code> forms:</strong>
               <ul>
-                <li><code>@GuardedBy("this")</code> — intrinsic lock of the containing object.</li>
-                <li><code>@GuardedBy("fieldName")</code> — lock associated with the named field: intrinsic lock if it is a normal object, or the explicit <code>Lock</code> itself if the field refers to a <code>Lock</code>.</li>
-                <li><code>@GuardedBy("ClassName.fieldName")</code> — lock object held in a <code>static</code> field of another (or the same) class.</li>
+                <li><code>@GuardedBy("this")</code> — built-in lock of the current object.</li>
+                <li><code>@GuardedBy("fieldName")</code> — lock in that field: its built-in monitor if it is a normal object, or the explicit <code>Lock</code> itself if the field holds a <code>Lock</code>.</li>
+                <li><code>@GuardedBy("ClassName.fieldName")</code> — lock stored in a <code>static</code> field of that class.</li>
                 <li><code>@GuardedBy("methodName()")</code> — lock object returned by calling <code>methodName()</code>.</li>
-                <li><code>@GuardedBy("ClassName.class")</code> — monitor lock on the <code>Class</code> literal object for <code>ClassName</code>.</li>
+                <li><code>@GuardedBy("ClassName.class")</code> — built-in lock on the <code>Class</code> object for <code>ClassName</code>.</li>
               </ul>
             </li>
           </ol>
@@ -99,33 +99,33 @@ public class AccountLedger {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Purely compile/review-time metadata; adds zero runtime overhead, but requires discipline to keep lock names accurate if fields/methods are renamed (since Java annotations encode the lock target as a <code>String</code>).</li>
-            <li><strong>When NOT to use:</strong> On fields that are <code>final</code>/immutable, thread-confined, or synchronized via non-locking mechanisms like <code>volatile</code> or <code>Atomic*</code> (where holding a specific lock is not the policy).</li>
-            <li><strong>How it breaks:</strong> Using invalid/ambiguous strings (like <code>@GuardedBy("some lock")</code>) defeats automated static analyzers; forgetting to annotate a newly added field invites future maintainers to read or mutate it under the wrong lock (or no lock).</li>
+            <li><strong>Cost / Trade-off:</strong> Adds zero runtime cost. Because the lock name is written inside a <code>String</code>, you must remember to update it if you rename the lock field or method.</li>
+            <li><strong>When NOT to use:</strong> Skip it on <code>final</code>/immutable fields, thread-confined fields, or variables protected by <code>volatile</code> or <code>Atomic*</code> instead of a lock.</li>
+            <li><strong>How it breaks:</strong> Writing vague text like <code>@GuardedBy("some lock")</code> breaks automated checking tools. Leaving a new field unlabeled invites teammates to read or write it under the wrong lock—or no lock at all.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>List all 5 legal forms of the <code>lock</code> argument in <code>@GuardedBy(lock)</code> from JCIP Appendix A.2, and explain the dual meaning of <code>@GuardedBy("fieldName")</code>.</p>
+          <p>List all 5 valid forms of the <code>lock</code> argument in <code>@GuardedBy(lock)</code> from JCIP Appendix A.2, and explain the two meanings of <code>@GuardedBy("fieldName")</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The 5 forms are: (1) <code>"this"</code>, (2) <code>"fieldName"</code>, (3) <code>"ClassName.fieldName"</code>, (4) <code>"methodName()"</code>, and (5) <code>"ClassName.class"</code>. In <code>@GuardedBy("fieldName")</code>, if the field refers to an explicit <code>Lock</code>, you must acquire that <code>Lock</code> via <code>lock()</code>; if it refers to an ordinary object (e.g., <code>private final Object lock = new Object()</code>), you must hold its intrinsic monitor via <code>synchronized (fieldName)</code>.
+              The 5 forms are: (1) <code>"this"</code>, (2) <code>"fieldName"</code>, (3) <code>"ClassName.fieldName"</code>, (4) <code>"methodName()"</code>, and (5) <code>"ClassName.class"</code>. In <code>@GuardedBy("fieldName")</code>, if the field holds an explicit <code>Lock</code>, callers must acquire it via <code>lock()</code>. If it holds a normal object (like <code>private final Object lock = new Object()</code>), callers must lock it via <code>synchronized (fieldName)</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You annotate a private helper method <code>@GuardedBy("this") private void rebalance()</code>. What does placing <code>@GuardedBy</code> on a method rather than a field communicate?</summary>
+            <summary>Scenario: You label a private helper method <code>@GuardedBy("this") private void rebalance()</code>. What does putting <code>@GuardedBy</code> on a method mean?</summary>
             <div class="qa-answer">
-              It documents that callers of <code>rebalance()</code> must <strong>already hold</strong> the specified lock (here, <code>this</code>) before invoking the method—allowing internal helpers to assume the lock is held without re-acquiring it or guessing.
+              It tells maintainers that callers of <code>rebalance()</code> must <strong>already hold</strong> the named lock (here, <code>this</code>) before calling it. That way, the helper can assume the lock is held without locking again or guessing.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A field is annotated <code>@GuardedBy("myLock")</code> where <code>private final Lock myLock = new ReentrantLock();</code>. A maintainer writes <code>synchronized (myLock) { ... }</code> to access the field. What critical bug did they introduce?</summary>
+            <summary>Scenario: A field is labeled <code>@GuardedBy("myLock")</code> where <code>private final Lock myLock = new ReentrantLock();</code>. A developer writes <code>synchronized (myLock) { ... }</code> to read the field. What bug did they add?</summary>
             <div class="qa-answer">
-              <code>myLock</code> refers to an explicit <code>Lock</code>, so <code>@GuardedBy("myLock")</code> means acquiring it via <code>myLock.lock()</code>/<code>unlock()</code>, <em>not</em> synchronizing on the <code>ReentrantLock</code> object's intrinsic monitor! Mixing <code>synchronized (myLock)</code> with <code>myLock.lock()</code> uses two unrelated locks and breaks mutual exclusion.
+              <code>myLock</code> is an explicit <code>Lock</code>, so <code>@GuardedBy("myLock")</code> means locking it with <code>myLock.lock()</code> and <code>unlock()</code>—<em>not</em> <code>synchronized (myLock)</code> on its built-in monitor! Mixing <code>synchronized (myLock)</code> with <code>myLock.lock()</code> uses two different locks and breaks thread safety.
             </div>
           </details>
         </section>

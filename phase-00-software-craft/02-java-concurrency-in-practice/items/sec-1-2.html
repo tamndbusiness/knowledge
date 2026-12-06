@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Hardware manufacturers shifted from scaling clock speeds to packing more processor cores onto chips, while applications increasingly combine CPU work with blocking I/O and interactive GUIs. Because the thread is the basic unit of scheduling, a single-threaded program leaves all other cores idle (99% wasted on a 100-core machine) and freezes whenever it blocks on I/O or a long computation.</p>
+          <p>Chipmakers stopped making single CPU cores much faster and started putting many cores on each chip. At the same time, apps mix heavy calculations with waiting on network or disk input/output (I/O) and user clicks. Because the OS schedules one thread per core, a single-threaded app wastes 99% of a 100-core machine and freezes whenever it waits.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Running a single-threaded server or GUI is like a bank with only one teller who refuses to help anyone else while waiting 10 minutes on hold for a credit check—and ignores the "Cancel" bell too. Hiring multiple tellers (threads) lets other customers make progress while one teller waits on I/O, keeps a dedicated receptionist (the GUI Event Dispatch Thread) free to respond immediately, and lets each teller follow a simple step-by-step script instead of juggling 50 half-finished folders at once.</p>
+          <p>A single-threaded server or screen is like a bank with only one teller. While that teller waits 10 minutes on hold for a credit check, nobody else gets served, and the "Cancel" bell goes unanswered. Hiring several tellers (threads) lets other customers move forward while one waits on I/O. It also keeps a dedicated receptionist (the GUI Event Dispatch Thread) free to reply right away, and lets each teller follow one simple step-by-step script instead of juggling 50 folders at once.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Exploiting multiple processors:</strong> Multiple active threads are scheduled simultaneously across cores, turning multi-core capacity into higher throughput.</li>
-            <li><strong>Hiding I/O latency on 1+ CPUs:</strong> While one thread blocks on synchronous I/O, another runnable thread uses the CPU instead of leaving it idle.</li>
-            <li><strong>Simplicity of modeling:</strong> Dedicating a thread per task or connection gives each workflow the illusion of sequentiality (as in servlets and RMI), avoiding convoluted non-blocking state machines.</li>
-            <li><strong>Responsive UIs:</strong> Offloading long-running tasks (spell-checking, network calls) off the AWT/Swing Event Dispatch Thread (EDT) keeps UI rendering and cancellation responsive.</li>
+            <li><strong>Using multiple cores:</strong> The OS can run several ready threads at the same time on different CPU cores, increasing total work done per second (throughput).</li>
+            <li><strong>Hiding I/O wait time:</strong> Even on one CPU, when one thread pauses for blocking I/O (waiting for a disk or socket), another ready thread uses the CPU instead of leaving it idle.</li>
+            <li><strong>Simpler code structure:</strong> Giving each task or client connection its own thread lets you write simple top-to-bottom code (like in servlets and RMI), avoiding complex non-blocking state machines.</li>
+            <li><strong>Responsive user interfaces:</strong> Moving slow tasks (spell checks, network calls) off the AWT/Swing Event Dispatch Thread (EDT) keeps screen updates and Cancel buttons snappy.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ button.addActionListener(e -&gt; {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Synchronous thread-per-connection code is far easier to write and maintain than <code>java.nio</code> multiplexed non-blocking I/O, though OS thread limits historically constrained massive concurrency.</li>
-            <li><strong>When NOT to use:</strong> Do not spawn unbounded raw threads for tiny CPU tasks or run long-blocking work directly on the single-threaded GUI event dispatch thread.</li>
-            <li><strong>How it breaks:</strong> Executing a long task on the EDT not only freezes painting and input handling—it also makes the UI's own "Cancel" button impossible to click until the offending task finishes.</li>
+            <li><strong>Cost / Trade-off:</strong> Writing blocking thread-per-connection code is much easier than using <code>java.nio</code> non-blocking I/O. However, OS thread limits can cap how many connections you handle at once.</li>
+            <li><strong>When NOT to use:</strong> Do not create unlimited raw threads for tiny tasks. Also never run slow or blocking work directly on the single GUI event thread.</li>
+            <li><strong>How it breaks:</strong> Running a long task on the EDT freezes screen painting and mouse clicks. Users cannot even click the "Cancel" button until the slow task finishes.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain why multithreading can improve throughput even on a <em>single-processor</em> machine, and name the four main benefits of threads identified in Section 1.2.</p>
+          <p>Close your notes and explain why multiple threads can speed up an app even on a <em>single-CPU</em> machine. Then name the four benefits of threads from Section 1.2.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              On a single processor, when one thread blocks on synchronous I/O, the CPU can switch to another runnable thread instead of sitting idle. Four benefits: (1) exploiting multiple processors, (2) simplicity of modeling (sequential illusion per task), (3) simplified handling of asynchronous events (synchronous I/O per connection), and (4) more responsive user interfaces.
+              On a single CPU, when one thread pauses to wait on blocking I/O, the CPU switches to another ready thread instead of sitting idle. The four benefits are: (1) using multiple processors, (2) simpler task modeling (writing code step by step), (3) simpler handling of async events (using normal blocking I/O per connection), and (4) more responsive user interfaces.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A desktop Swing app adds a "Search &amp; Cancel" dialog. When the user clicks Search, the progress bar freezes and clicking Cancel does nothing until the search finishes. Why?</summary>
+            <summary>Scenario: A desktop Swing app adds a "Search &amp; Cancel" dialog. When you click Search, the progress bar freezes and clicking Cancel does nothing until the search ends. Why?</summary>
             <div class="qa-answer">
-              The search ran directly on Swing's Event Dispatch Thread (EDT). Because the EDT is a single-threaded event loop, it cannot process the Cancel button-press event or repaint events until the long-running search handler returns.
+              The search ran directly on Swing's Event Dispatch Thread (EDT). Because the EDT is a single-threaded loop, it cannot handle repaint events or the Cancel button click until the long search method returns.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why can servlet code read and write sockets synchronously as if it were single-threaded, whereas a single-threaded server must use complex non-blocking I/O (<code>java.nio</code>)?</summary>
+            <summary>Scenario: Why can servlet code read and write sockets step by step like a single-threaded program, while a single-threaded server needs complex non-blocking I/O (<code>java.nio</code>)?</summary>
             <div class="qa-answer">
-              In a single-threaded server, one blocking socket read stalls all other client requests, forcing multiplexed non-blocking I/O. Servlet containers assign each request its own thread, isolating blocking I/O to that thread and letting domain logic stay sequential.
+              In a single-threaded server, one waiting socket read blocks every other client, forcing you to use non-blocking I/O. Servlet containers give each request its own thread, so blocking I/O only pauses that one request thread and keeps your business code simple.
             </div>
           </details>
         </section>

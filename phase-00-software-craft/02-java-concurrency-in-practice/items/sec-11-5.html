@@ -44,18 +44,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Single-threaded microbenchmarks deceive developers into choosing synchronized wrappers (<code>Collections.synchronizedMap</code>) because their 1-thread throughput looks similar to <code>ConcurrentHashMap</code>. Under multithreaded access, however, a single map-wide lock transitions from uncontended to contended at just two threads, whereas lock-free reads and striped writes keep throughput climbing as threads and cores increase.</p>
+          <p>Single-thread speed tests trick teams into picking <code>Collections.synchronizedMap</code> because its 1-thread speed looks close to <code>ConcurrentHashMap</code>. Once two or more threads share it, one map-wide lock quickly clogs up. Lock-free reads and striped writes let throughput keep rising as you add threads and CPU cores.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>On a Tuesday morning with one customer, a one-room boutique (<code>synchronizedMap</code>) and a 16-aisle supermarket with open browsing (<code>ConcurrentHashMap</code>) check out that single customer at nearly the same speed. As soon as even two or four shoppers arrive wanting to browse and buy simultaneously, the boutique locks the front door so only one person enters at a time, while the supermarket lets readers browse freely and writes proceed independently across 16 aisles.</p>
+          <p>With one Tuesday-morning shopper, a small one-room shop (<code>synchronizedMap</code>) and a 16-aisle supermarket (<code>ConcurrentHashMap</code>) check that shopper out at roughly the same speed. As soon as two or four shoppers show up together, the small shop locks the door so only one person enters at a time. Meanwhile, the supermarket lets readers browse freely and runs writes side by side across 16 aisles.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Concurrent maps (<code>ConcurrentHashMap</code>, <code>ConcurrentSkipListMap</code>):</strong> Built for concurrency from the ground up; <code>ConcurrentHashMap</code> optimizes for the common case (successful <code>get()</code>) with zero locking for most reads and lock striping for writes and the few reads needing locks.</li>
-            <li><strong>Synchronized wrappers (<code>synchronizedMap(HashMap)</code>, <code>synchronizedMap(TreeMap)</code>):</strong> Guard the entire map with a single mutex.</li>
-            <li><strong>Observed scalability (8-way Sparc V880, Java 6):</strong> With 1 thread, synchronized <code>HashMap</code> roughly matches <code>ConcurrentHashMap</code>. At 2 threads, synchronized maps transition from mostly uncontended to mostly contended and plummet as context switches dominate; <code>ConcurrentHashMap</code> and <code>ConcurrentSkipListMap</code> continue scaling upward with thread count.</li>
+            <li><strong>Concurrent maps (<code>ConcurrentHashMap</code>, <code>ConcurrentSkipListMap</code>):</strong> Built for many threads from day one. <code>ConcurrentHashMap</code> optimizes normal reads so most successful <code>get()</code> calls need zero locks, while writes use lock striping across buckets.</li>
+            <li><strong>Synchronized wrappers (<code>synchronizedMap(HashMap)</code>, <code>synchronizedMap(TreeMap)</code>):</strong> Wrap the whole map behind one single lock.</li>
+            <li><strong>Measured scaling (8-way Sparc V880, Java 6):</strong> At 1 thread, synchronized <code>HashMap</code> runs about as fast as <code>ConcurrentHashMap</code>. At 2 threads, synchronized maps go from mostly free to mostly busy and crash as thread switching takes over. <code>ConcurrentHashMap</code> and <code>ConcurrentSkipListMap</code> keep scaling up as threads grow.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -79,33 +79,33 @@ ConcurrentNavigableMap&lt;Key, Value&gt; sorted =
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Tight benchmark loops that pound a map with zero thread-local work exaggerate contention compared to real applications that do substantial per-request work between map lookups; also, <code>ConcurrentHashMap</code> cannot be locked exclusively as a whole by clients (use <code>putIfAbsent</code>/<code>replace</code>/<code>remove</code> atomic ops instead).</li>
-            <li><strong>When NOT to use:</strong> If a map is strictly thread-confined, use an unsynchronized <code>HashMap</code>; if clients genuinely must perform compound multi-key transactions under one lock, external locking is required anyway.</li>
-            <li><strong>How it breaks:</strong> Trusting a 1-thread benchmark and shipping <code>Collections.synchronizedMap</code> into a multi-core server causes throughput to fall off a cliff as soon as concurrency reaches 2+ active callers.</li>
+            <li><strong>Cost / Trade-off:</strong> Tight test loops that hammer a map nonstop make lock traffic look worse than in real apps that do other work between lookups. Also, callers cannot lock all of <code>ConcurrentHashMap</code> at once—use atomic helpers like <code>putIfAbsent</code>, <code>replace</code>, and <code>remove</code> instead.</li>
+            <li><strong>When NOT to use:</strong> If only one thread ever touches a map, use a plain <code>HashMap</code>. If callers must update multiple keys in one unbreakable step, you still need an external lock anyway.</li>
+            <li><strong>How it breaks:</strong> Trusting a 1-thread speed test and shipping <code>Collections.synchronizedMap</code> on a multi-core server causes throughput to fall off a cliff as soon as 2+ active callers collide.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>At what thread count does <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> begin suffering badly in Figure 11.3, and why does its per-operation cost suddenly explode there?</p>
+          <p>At how many threads does <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> start falling badly in Figure 11.3, and why does time per operation spike right there?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> At just <strong>2 threads</strong>. In the tight lookup/mutate loop, going from 1 to 2 threads shifts lock acquisitions from mostly uncontended (fast JVM path) to mostly contended, so per-operation time becomes dominated by OS context switches and scheduling delays rather than actual map work.</p>
+              <p><strong>Check:</strong> At just <strong>2 threads</strong>. In a tight read/write loop, jumping from 1 to 2 threads flips locks from mostly free (fast JVM path) to mostly busy. Now OS context switches and wait delays take far more time than the map work itself.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You need a thread-safe sorted map in Java 6+ accessed concurrently by 16 worker threads. What class replaces <code>Collections.synchronizedSortedMap(new TreeMap&lt;&gt;())</code>?</summary>
+            <summary>Scenario: You need a thread-safe sorted map in Java 6+ shared by 16 worker threads. Which class replaces <code>Collections.synchronizedSortedMap(new TreeMap&lt;&gt;())</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>ConcurrentSkipListMap</code>, which scales cleanly across multiple threads just like <code>ConcurrentHashMap</code> does for hash maps.
+              <strong>Answer:</strong> <code>ConcurrentSkipListMap</code>. It scales cleanly across many threads just like <code>ConcurrentHashMap</code> does for hash maps.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does <code>ConcurrentHashMap</code> outperform <code>synchronizedMap(HashMap)</code> even more dramatically on read-heavy workloads?</summary>
+            <summary>Scenario: Why does <code>ConcurrentHashMap</code> beat <code>synchronizedMap(HashMap)</code> even more on read-heavy workloads?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>ConcurrentHashMap</code> is specifically optimized for retrieving existing entries: most successful <code>get()</code> operations require no locking at all, while writes use lock striping so multiple threads access the map concurrently without blocking.
+              <strong>Answer:</strong> <code>ConcurrentHashMap</code> is tuned for reading existing keys: most successful <code>get()</code> calls take zero locks, while writes use lock striping so threads work side by side without blocking.
             </div>
           </details>
         </section>

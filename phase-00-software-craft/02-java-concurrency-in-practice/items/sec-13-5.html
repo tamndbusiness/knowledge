@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Mutual exclusion prevents writer/writer and writer/reader conflicts, but it also needlessly blocks reader/reader overlap—serializing read-mostly data structures even when no thread is mutating them. <code>ReadWriteLock</code> relaxes mutual exclusion to allow either <em>multiple concurrent readers</em> or a <em>single exclusive writer</em>, boosting multiprocessor scalability when reads dominate and lock hold times are nontrivial.</p>
+          <p>Standard locks stop writers from clashing with writers or readers, but they also block readers from reading at the same time—even when nobody is changing anything! <code>ReadWriteLock</code> allows either <em>many readers at once</em> or <em>one writer alone</em>. That speeds up multi-core apps when reads happen far more often than writes and take noticeable time.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A <code>ReadWriteLock</code> is like a museum gallery with a priceless painting: any number of visitors (readers) can walk in and view the painting simultaneously as long as nobody is touching it, but when the art restorer (writer) needs to retouch the canvas, the gallery clears out completely and locks the door until the restoration is finished. Note: if a visitor suddenly pulls out a paintbrush mid-visit (trying to <em>upgrade</em> from read lock to write lock), they'd deadlock waiting for the other visitors—and themselves—to leave!</p>
+          <p>A <code>ReadWriteLock</code> is like an art gallery holding a famous painting. Any number of visitors (readers) can look at the painting together as long as nobody touches it. When the restorer (writer) needs to touch up the paint, all visitors must leave and the door stays locked until the work is done. Watch out: if a visitor pulls out a brush mid-visit (trying to <em>upgrade</em> from a read lock to a write lock), they deadlock waiting for everyone—including themselves—to leave!</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Two views, one integrated lock:</strong> <code>ReadWriteLock</code> exposes <code>readLock()</code> and <code>writeLock()</code>, which coordinate internally on the same shared state (both implement <code>Lock</code>).</li>
-            <li><strong>Implementation policy axes:</strong> Read-write locks vary in <em>release preference</em> (readers vs. writers vs. arrival order), <em>reader barging</em> (allowing new readers while a writer waits risks writer starvation), <em>reentrancy</em>, <em>downgrading</em> (write &rarr; read), and <em>upgrading</em> (read &rarr; write).</li>
-            <li><strong><code>ReentrantReadWriteLock</code> semantics:</strong> Both read and write locks are reentrant; supports fair (longest-waiting preference; stops new readers once a writer queues) and non-fair (default, unspecified order) modes. Permits <strong>downgrading</strong> (acquire read lock while holding write lock, then release write lock), but <strong>forbids upgrading</strong> (attempting to acquire write lock while holding read lock deadlocks!).</li>
-            <li><strong>Java 5.0 vs. Java 6 reader tracking:</strong> Java 5.0 tracked only a count of active readers (like a semaphore), making fair reentrant reads deadlock-prone; Java 6 tracks individual reader thread identities.</li>
+            <li><strong>Two views, one shared lock:</strong> <code>ReadWriteLock</code> gives you <code>readLock()</code> and <code>writeLock()</code>, which both implement <code>Lock</code> and coordinate together on the same state.</li>
+            <li><strong>Design choices:</strong> Read-write locks vary in who goes next (readers vs. writers vs. arrival order), whether new readers can barge past waiting writers (risking writer starvation), reentrancy, <em>downgrading</em> (write &rarr; read), and <em>upgrading</em> (read &rarr; write).</li>
+            <li><strong><code>ReentrantReadWriteLock</code> rules:</strong> Both read and write locks are reentrant. Fair mode favors the longest waiter (and stops new readers once a writer queues); non-fair mode is default. It allows <strong>downgrading</strong> (take <code>readLock</code> while holding <code>writeLock</code>, then release <code>writeLock</code>), but <strong>forbids upgrading</strong> (taking <code>writeLock</code> while holding <code>readLock</code> deadlocks!).</li>
+            <li><strong>Java 5.0 vs. Java 6 reader tracking:</strong> Java 5.0 counted only how many readers were active (like a semaphore), which broke fair reentrant reads. Java 6 tracks the exact thread ID of each active reader.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -101,33 +101,33 @@ try {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>ReadWriteLock</code> has greater internal bookkeeping complexity than an exclusive <code>ReentrantLock</code> or <code>synchronized</code>; for short read operations or write-heavy workloads it performs <em>worse</em> than an exclusive lock. Always profile!</li>
-            <li><strong>When NOT to use:</strong> For hash-based maps, prefer <code>ConcurrentHashMap</code> over wrapping a <code>HashMap</code> in <code>ReadWriteMap</code> (Listing 13.7)—use <code>ReadWriteMap</code> only for alternative <code>Map</code> implementations like <code>LinkedHashMap</code>, or when reads hold the lock moderately long (e.g., searching an <code>ArrayList</code>, Figure 13.3).</li>
-            <li><strong>How it breaks:</strong> Attempting a read-to-write lock upgrade immediately deadlocks in <code>ReentrantReadWriteLock</code>. In non-fair mode or reader-barging implementations, continuous reader traffic can starve waiting writers.</li>
+            <li><strong>Cost / Trade-off:</strong> <code>ReadWriteLock</code> does more internal bookkeeping than <code>ReentrantLock</code> or <code>synchronized</code>. For very short reads or write-heavy workloads, it is actually <em>slower</em> than a single exclusive lock. Always measure first.</li>
+            <li><strong>When NOT to use:</strong> For hash maps, use <code>ConcurrentHashMap</code> instead of wrapping a <code>HashMap</code> in <code>ReadWriteMap</code> (Listing 13.7). Save <code>ReadWriteMap</code> for other maps like <code>LinkedHashMap</code>, or when reads take longer (such as searching an <code>ArrayList</code>, Figure 13.3).</li>
+            <li><strong>How it breaks:</strong> Upgrading from a read lock to a write lock deadlocks right away in <code>ReentrantReadWriteLock</code>. In non-fair mode or when readers barge freely, nonstop reads can starve waiting writers.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a minimal thread-safe <code>ReadWriteMap&lt;K, V&gt;</code> wrapper (Listing 13.7) around a non-thread-safe <code>Map&lt;K, V&gt;</code> (such as <code>LinkedHashMap</code>) using <code>ReentrantReadWriteLock</code>, implementing <code>put</code> and <code>get</code>.</p>
+          <p>Write a short thread-safe <code>ReadWriteMap&lt;K, V&gt;</code> wrapper (Listing 13.7) around a plain <code>Map&lt;K, V&gt;</code> (like <code>LinkedHashMap</code>) using <code>ReentrantReadWriteLock</code>, showing <code>put</code> and <code>get</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Hold <code>private final ReadWriteLock lock = new ReentrantReadWriteLock();</code>, <code>r = lock.readLock();</code>, <code>w = lock.writeLock();</code>. In <code>put(K key, V value)</code>, call <code>w.lock(); try { return map.put(key, value); } finally { w.unlock(); }</code>. In <code>get(Object key)</code>, call <code>r.lock(); try { return map.get(key); } finally { r.unlock(); }</code>. (<code>ReadWriteMap</code> intentionally omits implementing <code>Map</code> directly because view methods like <code>entrySet()</code>/<code>values()</code> would expose unguarded live views.)
+              Keep <code>private final ReadWriteLock lock = new ReentrantReadWriteLock();</code>, <code>r = lock.readLock();</code>, and <code>w = lock.writeLock();</code>. In <code>put(K key, V value)</code>, call <code>w.lock(); try { return map.put(key, value); } finally { w.unlock(); }</code>. In <code>get(Object key)</code>, call <code>r.lock(); try { return map.get(key); } finally { r.unlock(); }</code>. (<code>ReadWriteMap</code> does not implement <code>Map</code> directly because view methods like <code>entrySet()</code> or <code>values()</code> would leak unguarded live views.)
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Two threads both hold <code>rrwl.readLock()</code> and both decide they need to mutate the guarded structure by calling <code>rrwl.writeLock().lock()</code> before releasing the read lock. What happens?</summary>
+            <summary>Scenario: Two threads both hold <code>rrwl.readLock()</code> and both try to edit the data by calling <code>rrwl.writeLock().lock()</code> before dropping their read lock. What happens?</summary>
             <div class="qa-answer">
-              Immediate <strong>deadlock</strong> (even with a single thread doing an upgrade!): <code>ReentrantReadWriteLock</code> does not support lock upgrading from reader to writer because neither thread can acquire the exclusive write lock while any read lock—including its own—is still held.
+              Instant <strong>deadlock</strong> (even if just one thread tries to upgrade!). <code>ReentrantReadWriteLock</code> does not support read-to-write upgrades because no thread can take the exclusive write lock while any read lock—even its own—is still held.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why did Java 6 change <code>ReentrantReadWriteLock</code>'s read lock from tracking only an integer count of active readers (Java 5.0) to tracking the identity of each reading thread?</summary>
+            <summary>Scenario: Why did Java 6 upgrade <code>ReentrantReadWriteLock</code> from counting active readers (Java 5.0) to tracking the identity of each reading thread?</summary>
             <div class="qa-answer">
-              With only a count, a fair <code>ReentrantReadWriteLock</code> cannot distinguish a brand-new reader (which must queue behind a waiting writer) from an existing reader making a <em>reentrant</em> <code>readLock().lock()</code> call—causing reentrant reads to deadlock behind a queued writer. Tracking reader identities solves this.
+              With only a counter, a fair <code>ReentrantReadWriteLock</code> cannot tell a brand-new reader (which must queue behind a waiting writer) apart from an active reader making a <em>reentrant</em> <code>readLock().lock()</code> call. Tracking reader thread IDs stops reentrant reads from deadlocking behind a queued writer.
             </div>
           </details>
         </section>

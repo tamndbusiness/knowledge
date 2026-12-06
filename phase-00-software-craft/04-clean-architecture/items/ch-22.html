@@ -47,28 +47,28 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Prior architectural styles—Alistair Cockburn's <strong>Hexagonal Architecture (Ports and Adapters)</strong>, Coplien &amp; Reenskaug's <strong>DCI</strong>, and Ivar Jacobson's <strong>BCE</strong>—all pursue the same goal: separation of concerns so systems are testable and independent of frameworks, UI, databases, and external agencies. Clean Architecture unifies them around concentric policy rings governed by one non-negotiable invariant: <strong>the Dependency Rule</strong>—source code dependencies must point <em>only inward</em>, toward higher-level policies.</p>
+          <p>Older architecture styles—such as Alistair Cockburn's <strong>Hexagonal Architecture (Ports and Adapters)</strong>, Coplien &amp; Reenskaug's <strong>DCI</strong>, and Ivar Jacobson's <strong>BCE</strong>—all aim for the same result. They separate concerns so your code stays easy to test and free from UI, database, and framework lock-in. <strong>The Clean Architecture</strong> brings these ideas together into layers shaped like nested circles, ruled by one strict law: the <strong>Dependency Rule</strong>. Source code dependencies must point <em>only inward</em>, toward higher-level business rules.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine an onion of four concentric rings (or more if needed—four is just schematic). At the bullseye sit <strong>Entities</strong> (highest-level business rules), wrapped by <strong>Use Cases</strong>, wrapped by <strong>Interface Adapters</strong> (translators for web/SQL), wrapped by <strong>Frameworks &amp; Drivers</strong> (the web server, DB engine, glue). Every <code>import</code> arrow is only allowed to point inward toward the bullseye. What happens when a Use Case needs to hand results outward to a Presenter? It calls an interface ("Output Port") defined <em>inside</em> its own circle, and the Presenter in the outer ring implements it—using polymorphism so control flows outward while the source dependency still points inward.</p>
+          <p>Picture an onion with four rings (you can use more rings if needed—four is just an example). At the center sit <strong>Entities</strong> (core business rules). Around them sit <strong>Use Cases</strong>, then <strong>Interface Adapters</strong> (translators for web and SQL), and finally <strong>Frameworks &amp; Drivers</strong> on the outside (web server, database engine, glue code). Every <code>import</code> arrow may point only inward toward the center. What if a Use Case needs to send data outward to a Presenter? It calls an interface ("Output Port") defined <em>inside</em> its own circle, and the outer Presenter implements it. Runtime calls flow outward, while source dependencies still point inward.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Enforce the Dependency Rule across the 4 rings:</strong> Nothing in an inner circle (Entities or Use Cases) may mention any class, function, variable, or framework data format declared in an outer circle (Interface Adapters or Frameworks &amp; Drivers).</li>
-            <li><strong>Separate the layers cleanly:</strong>
+            <li><strong>Follow the Dependency Rule across the 4 rings:</strong> Code in an inner circle (Entities or Use Cases) must never name any class, function, variable, or framework data type from an outer circle (Interface Adapters or Frameworks &amp; Drivers).</li>
+            <li><strong>Keep each layer's job clear:</strong>
               <ul>
-                <li><em>Entities:</em> Enterprise-wide Critical Business Rules.</li>
-                <li><em>Use Cases:</em> Application-specific orchestration; unaffected by DB/UI/frameworks.</li>
+                <li><em>Entities:</em> Company-wide Critical Business Rules.</li>
+                <li><em>Use Cases:</em> App-specific workflow rules, untouched by UI, DB, or frameworks.</li>
                 <li><em>Interface Adapters:</em> MVC Controllers, Presenters, Views, and Database Gateways (all SQL lives here).</li>
-                <li><em>Frameworks &amp; Drivers:</em> Outermost tools and minimal glue code.</li>
+                <li><em>Frameworks &amp; Drivers:</em> Outermost tools and small setup code.</li>
               </ul>
             </li>
-            <li><strong>Cross boundaries via Ports &amp; DIP:</strong> Controller packages input into a plain POJO and calls <code>InputBoundary</code> implemented by <code>UseCaseInteractor</code>. The interactor uses <code>DataAccessInterface</code> (implemented in DB adapter) to load Entities, builds <code>OutputData</code>, and invokes <code>OutputBoundary</code> implemented by <code>Presenter</code>, which populates a <code>ViewModel</code> of formatted <code>String</code>s and UI flags for the <code>View</code>.</li>
-            <li><strong>Pass only simple, inner-friendly data structures:</strong> Cross boundaries using plain DTOs/structs/arguments shaped for the <em>inner</em> circle—never database row structures or Entity objects.</li>
+            <li><strong>Cross boundaries with Ports &amp; DIP:</strong> A Controller packs input into a plain object and calls <code>InputBoundary</code>, implemented by <code>UseCaseInteractor</code>. The interactor loads Entities through <code>DataAccessInterface</code> (implemented in the DB adapter), builds <code>OutputData</code>, and calls <code>OutputBoundary</code>. The <code>Presenter</code> implements <code>OutputBoundary</code> and creates a <code>ViewModel</code> of ready-to-show <code>String</code>s and flags for the <code>View</code>.</li>
+            <li><strong>Pass plain data across boundaries:</strong> Use simple DTOs, records, or arguments designed for the <em>inner</em> circle—never database row types or live Entity objects.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -130,23 +130,23 @@ public final class OrderPresenter implements PlaceOrderOutput {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Defining separate <code>InputBoundary</code>, <code>OutputBoundary</code>, <code>DataAccessInterface</code>, DTOs, and <code>ViewModel</code> classes increases file count and indirection compared to direct service-to-repository calls.</li>
-            <li><strong>Only four circles?</strong> No—four circles are strictly schematic. Complex enterprise systems may introduce additional concentric layers, provided every source dependency still points inward.</li>
-            <li><strong>How it breaks:</strong> "Cheating" at boundaries by passing a JPA/ORM row object inward from a database driver to a Use Case (forcing the inner circle to know an outer framework's data format), or calling a concrete Presenter directly from an Interactor instead of going through an Output Port interface.</li>
+            <li><strong>Cost / Trade-off:</strong> Adding <code>InputBoundary</code>, <code>OutputBoundary</code>, <code>DataAccessInterface</code>, DTOs, and <code>ViewModel</code> classes creates more files and extra layers than direct service-to-repository calls.</li>
+            <li><strong>Only four circles?</strong> No. Four circles are just a teaching picture. Large systems often need more rings, as long as every source dependency still points inward.</li>
+            <li><strong>How it breaks:</strong> "Cheating" at boundaries breaks the design. For example, passing a JPA/ORM row object into a Use Case forces the inner ring to depend on a framework format. Calling a concrete Presenter from an Interactor instead of using an Output Port also breaks the rule.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, trace the typical web-based Java scenario from Figure 22.2 step by step—starting from the Web Server receiving input and ending at the View rendering HTML—marking at each boundary which direction <strong>control flows</strong> vs. which direction <strong>source dependencies point</strong>.</p>
+          <p>Without looking at your notes, trace the web-app flow from Figure 22.2 step by step—from the Web Server receiving input to the View rendering HTML. At each boundary, note which way <strong>control flows</strong> and which way <strong>source dependencies point</strong>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              1. <strong>Web Server &rarr; Controller:</strong> Packages input into a plain POJO (<code>InputData</code>).<br>
-              2. <strong>Controller &rarr; InputBoundary (UseCaseInteractor):</strong> Control flows inward; dependency points inward.<br>
-              3. <strong>UseCaseInteractor &harr; DataAccessInterface &larr; DatabaseAccess:</strong> Interactor calls inward-defined interface; concrete DB adapter implements it (control goes outward to DB, dependency points inward).<br>
-              4. <strong>UseCaseInteractor &rarr; OutputBoundary &larr; Presenter:</strong> Interactor creates <code>OutputData</code> (e.g., <code>Date</code>, <code>Currency</code>) and calls <code>OutputBoundary</code>; <code>Presenter</code> in Interface Adapters implements it (control flows outward, dependency points inward).<br>
-              5. <strong>Presenter &rarr; ViewModel &rarr; View:</strong> Presenter formats <code>ViewModel</code> (mostly <code>String</code>s and boolean flags); View simply copies <code>ViewModel</code> fields into HTML.
+              1. <strong>Web Server &rarr; Controller:</strong> Packs raw web input into a plain data object (<code>InputData</code>).<br>
+              2. <strong>Controller &rarr; InputBoundary (UseCaseInteractor):</strong> Control flows inward, and the dependency points inward.<br>
+              3. <strong>UseCaseInteractor &harr; DataAccessInterface &larr; DatabaseAccess:</strong> Interactor calls the inward interface; the concrete DB adapter implements it. Control goes outward to the DB, while the dependency points inward.<br>
+              4. <strong>UseCaseInteractor &rarr; OutputBoundary &larr; Presenter:</strong> Interactor builds <code>OutputData</code> (like <code>Date</code> and currency values) and calls <code>OutputBoundary</code>. The <code>Presenter</code> implements it, so control flows outward while the dependency points inward.<br>
+              5. <strong>Presenter &rarr; ViewModel &rarr; View:</strong> Presenter builds a <code>ViewModel</code> (mostly <code>String</code>s and boolean flags). The View simply copies those fields into HTML.
             </div>
           </details>
         </section>
@@ -154,15 +154,15 @@ public final class OrderPresenter implements PlaceOrderOutput {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: In a Spring + JDBC app, a developer returns a Spring <code>Page&lt;UserRow&gt;</code> directly from <code>UserRepository</code> into <code>ListUsersInteractor</code> so pagination works out of the box. Which Clean Architecture rule does this break and how do you fix it?</summary>
+            <summary>Scenario: In a Spring + JDBC app, a developer returns a Spring <code>Page&lt;UserRow&gt;</code> straight from <code>UserRepository</code> into <code>ListUsersInteractor</code> so paging works right away. Which rule does this break, and how do you fix it?</summary>
             <div class="qa-answer">
-              It violates the <strong>Dependency Rule</strong> ("data formats declared in an outer circle should not be used by an inner circle, especially if generated by a framework"). Define an inner-circle pagination DTO/record (e.g., <code>PagedResult&lt;UserSummary&gt;</code>) owned by the Use Cases layer, and have the DB gateway adapter convert <code>Page&lt;UserRow&gt;</code> into it inside the Interface Adapters circle.
+              It breaks the <strong>Dependency Rule</strong>: an inner circle must never use a data type created in an outer circle, especially by a framework. Create an inner paging record (such as <code>PagedResult&lt;UserSummary&gt;</code>) owned by the Use Cases layer, and convert <code>Page&lt;UserRow&gt;</code> into it inside the Database Gateway adapter.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Where do MVC Controllers, Presenters, Views, and SQL queries live in the 4-circle Clean Architecture diagram, and why?</summary>
+            <summary>Scenario: Where do MVC Controllers, Presenters, Views, and SQL queries belong in the 4-circle Clean Architecture diagram, and why?</summary>
             <div class="qa-answer">
-              They all live in the <strong>Interface Adapters</strong> circle. Their job is translating data between the format most convenient for Use Cases/Entities and the format most convenient for external agencies like the web (MVC) or SQL databases—keeping SQL and HTML formatting completely outside Use Cases and Entities.
+              They all belong in the <strong>Interface Adapters</strong> circle. Their job is to convert data between the shape that Use Cases and Entities like and the shape that external tools (like web MVC or SQL databases) need. This keeps SQL and HTML formatting completely out of Use Cases and Entities.
             </div>
           </details>
         </section>

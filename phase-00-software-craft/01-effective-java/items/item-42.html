@@ -47,26 +47,26 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Before Java 8, passing small behavior (like a one-line <code>Comparator</code>) required wrapping it in a verbose anonymous class declaration, drowning simple functional intent in five lines of boilerplate.</p>
+          <p>Before Java 8, passing a small rule (like a one-line <code>Comparator</code>) required a long anonymous class. Five lines of extra wrapper code hid one line of real logic.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using an anonymous class for a tiny comparison rule is like building a temporary kiosk with a sign, roof, and door just to hand someone a one-sentence sticky note. A lambda hands over just the rule itself—and because Java's compiler looks at the surrounding generic types, you don't even have to write out the parameter types on the note. Just remember: if your note grows past three lines, it stops being a quick sticky note and needs a real named method.</p>
+          <p>Using an anonymous class for a tiny rule is like building a wooden booth with a roof and door just to hand over a sticky note. A lambda hands over only the note. Because Java checks the surrounding generic types, you do not even have to write the parameter types on the note. Just remember: if your note grows past three lines, move it into a real named method.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Replace single-abstract-method anonymous classes (functional interfaces) with concise lambda expressions.</li>
-            <li>Omit lambda parameter types unless specifying them makes the code noticeably clearer, and keep generics intact (never raw types!) so type inference works.</li>
-            <li>Keep lambdas tiny—1 line is ideal, 3 lines is a reasonable maximum—because lambdas lack names and Javadoc.</li>
-            <li>Use a lambda field (e.g., <code>DoubleBinaryOperator</code>) in enum constructors for short constant-specific behavior, reserving constant-specific class bodies for multi-line logic or instance-member access.</li>
+            <li>Replace single-method anonymous classes (functional interfaces) with short lambda expressions.</li>
+            <li>Leave out lambda parameter types unless writing them makes the code much clearer. Always keep generic types (never use raw types) so Java can guess the types for you.</li>
+            <li>Keep lambdas short. One line is best, and three lines should be the limit, because lambdas have no name or Javadoc.</li>
+            <li>In enums, pass a lambda (such as <code>DoubleBinaryOperator</code>) to the constructor for short per-constant rules. Keep class bodies only for long logic or code that reads instance members.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Obsolete anonymous class boilerplate
+              <pre><code>// Old anonymous class with lots of extra noise
 Collections.sort(words, new Comparator&lt;String&gt;() {
   public int compare(String s1, String s2) {
     return Integer.compare(s1.length(), s2.length());
@@ -75,7 +75,7 @@ Collections.sort(words, new Comparator&lt;String&gt;() {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Lambda (or even cleaner: comparator construction + List.sort)
+              <pre><code>// Short lambda (or even cleaner: comparingInt + List.sort)
 Collections.sort(words,
   (s1, s2) -&gt; Integer.compare(s1.length(), s2.length()));
 
@@ -87,15 +87,15 @@ words.sort(Comparator.comparingInt(String::length));</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Long or nested lambdas destroy readability because they have no method name or Javadoc to explain what they do.</li>
-            <li><strong>When NOT to use:</strong> Lambdas only work for functional interfaces (one abstract method); use an anonymous class for abstract classes, multi-method interfaces, or when the body needs <code>this</code> to refer to the function object itself (in a lambda, <code>this</code> refers to the enclosing class). Also never serialize lambdas across implementations—use a private static nested class.</li>
-            <li><strong>How it breaks:</strong> Passing a raw <code>List words</code> into <code>Collections.sort(words, (s1, s2) -&gt; ...)</code> breaks type inference completely, forcing manual parameter casts/types; similarly, lambdas passed to enum constructors run in a static context and cannot reference instance fields or methods of the enum.</li>
+            <li><strong>Cost / Trade-off:</strong> Long or nested lambdas make code hard to read because they have no method name or Javadoc to explain what they do.</li>
+            <li><strong>When NOT to use:</strong> Lambdas only work for interfaces with one abstract method. Use an anonymous class for abstract classes, multi-method interfaces, or when <code>this</code> must point to the function object itself (inside a lambda, <code>this</code> points to the outer class). Never serialize a lambda—use a private static nested class instead.</li>
+            <li><strong>How it breaks:</strong> Passing a raw <code>List words</code> into <code>Collections.sort(words, (s1, s2) -&gt; ...)</code> stops Java from guessing parameter types, forcing manual types or casts. Also, lambdas passed to enum constructors run in a static context, so they cannot read enum instance fields or methods.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Refactor the Item 34 <code>Operation</code> enum (<code>PLUS</code>, <code>MINUS</code>) to pass a <code>DoubleBinaryOperator</code> lambda to its constructor instead of overriding <code>apply</code> in constant-specific class bodies, and state the two cases where constant-specific class bodies are still necessary.</p>
+          <p>Rewrite the Item 34 <code>Operation</code> enum (<code>PLUS</code>, <code>MINUS</code>) to pass a <code>DoubleBinaryOperator</code> lambda into its constructor instead of overriding <code>apply</code> per constant. Then name the two cases where constant-specific class bodies are still needed.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -112,7 +112,7 @@ words.sort(Comparator.comparingInt(String::length));</code></pre>
   @Override public String toString() { return symbol; }
   public double apply(double x, double y) { return op.applyAsDouble(x, y); }
 }</code></pre>
-              <p>Keep constant-specific class bodies when the behavior exceeds a few lines / isn't self-explanatory, or when it needs to access instance fields or methods of the enum (enum constructor arguments are evaluated in a static context).</p>
+              <p>Keep constant-specific class bodies when the code is more than a few lines or not obvious at a glance, or when it needs to read instance fields or methods of the enum (enum constructor arguments run in a static context).</p>
             </div>
           </details>
         </section>
@@ -120,15 +120,15 @@ words.sort(Comparator.comparingInt(String::length));</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: Inside a <code>Runnable</code> lambda passed to an executor, you write <code>cancel(this)</code> expecting to pass the <code>Runnable</code> itself. What actually gets passed?</summary>
+            <summary>Scenario 1: Inside a <code>Runnable</code> lambda passed to an executor, you call <code>cancel(this)</code> to cancel the <code>Runnable</code> itself. What actually gets passed?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The enclosing outer class instance! Inside a lambda, <code>this</code> refers to the enclosing instance; only an anonymous class gives <code>this</code> pointing to the function object itself.
+              The outer class object gets passed, not the <code>Runnable</code>. Inside a lambda, <code>this</code> always refers to the enclosing object. Only an anonymous class makes <code>this</code> point to the function object itself.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: You need a serializable <code>Comparator&lt;String&gt;</code> stored across JVMs. Why shouldn't you use <code>(Comparator&lt;String&gt; &amp; Serializable) (a, b) -&gt; ...</code>?</summary>
+            <summary>Scenario 2: You need a serializable <code>Comparator&lt;String&gt;</code> saved and loaded across different JVMs. Why should you avoid <code>(Comparator&lt;String&gt; &amp; Serializable) (a, b) -&gt; ...</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Neither lambdas nor anonymous classes can be reliably serialized and deserialized across different Java implementations or compiler versions. Use a private static nested class implementing <code>Comparator</code> and <code>Serializable</code> instead.
+              Lambdas and anonymous classes do not serialize reliably across different Java versions or compilers. Use a private static nested class that implements <code>Comparator</code> and <code>Serializable</code> instead.
             </div>
           </details>
         </section>

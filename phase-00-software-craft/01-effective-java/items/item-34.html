@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>The <code>int</code> and <code>String</code> enum patterns lack type safety, namespaces, and printable labels, and they inline constant values into client bytecode—so passing an <code>APPLE</code> where an <code>ORANGE</code> is expected compiles silently, and changing constant values breaks uncompiled clients.</p>
+          <p>Using <code>int</code> or <code>String</code> constants instead of enums has no type safety, no separate namespaces, and no readable text names. Worse, the compiler copies <code>int</code> constant values straight into caller bytecode. If you change a number later without recompiling callers, their code quietly breaks.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using <code>int</code> constants is like handing warehouse workers sticky notes with bare numbers—nothing stops someone from subtracting <code>ORANGE_TEMPLE</code> from <code>APPLE_FUJI</code> or printing <code>1</code> in a log with zero context. Java <code>enum</code>s are full-fledged classes with a sealed, compile-time-known roster of singleton objects: each constant gets its own type, name, fields, and behavior. And if constants share subsets of behavior (like five weekdays vs. two weekend days), you hand each constant a small private strategy enum so adding a new day forces you to pick a pay rule.</p>
+          <p>Using <code>int</code> constants is like handing workers sticky notes with plain numbers. Nothing stops someone from mixing up <code>ORANGE_TEMPLE</code> and <code>APPLE_FUJI</code>, or printing a useless <code>1</code> in a log. Java <code>enum</code>s are real classes with a fixed list of named objects known at compile time. Each constant can hold its own data and methods. When several constants share the same rule (like five weekdays vs. two weekend days), give each constant a small private helper enum (a <em>strategy enum</em>) so adding a new day forces you to pick a pay rule.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Declare an <code>enum</code> type instead of <code>public static final int</code> or <code>String</code> constants to gain compile-time type checking, isolated namespaces, <code>values()</code>, and readable <code>toString()</code>.</li>
-            <li>Attach constant-specific data via <code>private final</code> fields and a constructor (e.g., <code>Planet(double mass, double radius)</code>).</li>
-            <li>For distinct per-constant behavior, declare an <code>abstract</code> method on the enum and override it in each constant's body instead of switching on <code>this</code>.</li>
-            <li>When multiple constants share behavior (e.g., <code>PayrollDay</code>), delegate to a private nested <strong>strategy enum</strong> passed to the constructor; reserve external <code>switch</code> statements for augmenting enums you don't own.</li>
+            <li>Use an <code>enum</code> instead of <code>public static final int</code> or <code>String</code> constants. You get compile-time type safety, clean namespaces, <code>values()</code>, and readable <code>toString()</code> names.</li>
+            <li>Give constants their own data by adding <code>private final</code> fields and a constructor (such as <code>Planet(double mass, double radius)</code>).</li>
+            <li>When each constant behaves differently, declare an <code>abstract</code> method on the enum and override it inside each constant instead of writing a big <code>switch</code>.</li>
+            <li>When groups of constants share behavior (like <code>PayrollDay</code>), pass a private nested <strong>strategy enum</strong> to the constructor. Save external <code>switch</code> blocks for enums that you do not own.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -94,15 +94,15 @@ switch (this) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Enums carry a tiny class-loading and initialization overhead compared to raw <code>int</code>s (rarely noticeable in practice) and cannot be extended via inheritance (Item 38).</li>
-            <li><strong>When NOT to use:</strong> When the set of constants is not known at compile time (e.g., dynamic plugin IDs or database-loaded categories), enums cannot be used.</li>
-            <li><strong>How it breaks:</strong> Overriding <code>toString()</code> without a matching <code>fromString</code> forces manual lookup; worse, trying to register each constant into a static <code>Map</code> inside the enum constructor won't compile because static fields aren't initialized until after all enum constants are constructed.</li>
+            <li><strong>Cost / Trade-off:</strong> Enums use slightly more memory and loading time than plain <code>int</code>s (rarely an issue in real apps), and one enum cannot extend another (Item 38).</li>
+            <li><strong>When NOT to use:</strong> Do not use an enum when the list of values is unknown at compile time—for example, plugin IDs or categories loaded from a database.</li>
+            <li><strong>How it breaks:</strong> If you override <code>toString()</code>, also add a matching <code>fromString</code> method. Also, never try to add constants to a static <code>Map</code> inside an enum constructor. Static fields are not ready yet while enum constants are being created, so Java blocks it.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write an <code>Operation</code> enum with <code>PLUS("+")</code> and <code>MINUS("-")</code> that uses a constant-specific abstract <code>apply(double x, double y)</code>, overrides <code>toString()</code> to return the symbol, and provides a <code>static Optional&lt;Operation&gt; fromString(String symbol)</code> lookup map.</p>
+          <p>Write an <code>Operation</code> enum with <code>PLUS("+")</code> and <code>MINUS("-")</code>. Add an abstract <code>apply(double x, double y)</code> method, override <code>toString()</code> to return the symbol, and add a <code>static Optional&lt;Operation&gt; fromString(String symbol)</code> lookup method.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -129,15 +129,15 @@ switch (this) {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: You try to populate a <code>private static final Map&lt;String, MyEnum&gt;</code> inside <code>MyEnum</code>'s constructor so each constant registers itself. Why does Java forbid this?</summary>
+            <summary>Scenario 1: You try to add entries to a <code>private static final Map&lt;String, MyEnum&gt;</code> inside <code>MyEnum</code>'s constructor so each constant registers itself. Why does Java block this?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Enum constants are static fields constructed before the enum's other static fields are initialized. Accessing non-constant static fields from an enum constructor would hit uninitialized <code>null</code> references and cause a <code>NullPointerException</code>, so the compiler rejects it.
+              <strong>Answer:</strong> Enum constants are built before the enum's other static fields are set up. Reading a static map inside an enum constructor would hit an uninitialized <code>null</code> field and crash with a <code>NullPointerException</code>, so the compiler forbids it.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: When is a <code>switch</code> statement on an <code>enum</code> actually appropriate instead of constant-specific methods?</summary>
+            <summary>Scenario 2: When is a <code>switch</code> on an <code>enum</code> a good choice instead of putting methods on the enum constants?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> When you are augmenting an enum you do not control (e.g., writing a static <code>inverse(Operation op)</code> helper outside <code>Operation</code>) or adding a specialized operation that does not belong in the enum's core API.
+              <strong>Answer:</strong> Use a <code>switch</code> when you are adding behavior to an enum you do not own (such as a helper <code>inverse(Operation op)</code> outside <code>Operation</code>), or when the behavior does not belong in the enum's main API.
             </div>
           </details>
         </section>

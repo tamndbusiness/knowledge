@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>An RDBMS exists to solve a hardware latency problem: rotating disks take milliseconds while RAM takes nanoseconds, so indexes, tables, and SQL mitigate disk seeks. Yet an application's core logic never operates directly on disk rows—it pulls data into RAM and manipulates objects, trees, lists, and maps. Letting database schemas, SQL, or ORM rows leak into use cases and entities couples business rules to a storage mechanism ("the doorknob"), making systems slow to test and hard to evolve.</p>
+          <p>A relational database (RDBMS) solves a hardware speed problem. Spinning disks take milliseconds to read, while RAM takes nanoseconds, so tables, indexes, and SQL help reduce slow disk reads. However, your app's core logic never works directly on disk rows. It loads data into RAM and works with objects, lists, trees, and maps (the <strong>object model</strong> vs. the <strong>relational table model</strong>). If you let SQL, table rows, or ORM annotations leak into use cases and entities, your business rules get locked to a storage tool—making tests slow and changes painful.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine an architect designing a house around the shipping crates the furniture arrived in. You need crates to move sofas safely down a bumpy highway, just as you need an RDBMS to shuttle bits safely between slow disk and fast RAM. Once the sofa is inside your living room, nobody sits in the wooden crate! Your <strong>data model</strong> (the living room layout of objects and relationships) matters hugely to the architecture; the <strong>database</strong> is just the shipping crate and moving truck parked outside.</p>
+          <p>Imagine designing your living room around the wooden shipping crates your sofa arrived in. You need crates to move furniture safely down a bumpy highway, just as you need a database to move bits safely between slow disk and fast RAM. Once the sofa is inside your home, nobody sits in the wooden crate! Your <strong>data model</strong> (the objects and links inside your app) matters deeply to your architecture. The <strong>database</strong> is just the delivery truck and crate parked outside.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Distinguish Data Model from Database:</strong> Your domain's in-memory data structures and relationships are architecturally vital; the database engine (Oracle, MySQL, Postgres, MongoDB) is merely an outer utility.</li>
-            <li><strong>Keep tabular concepts outside the boundary:</strong> Use cases and entities must never import <code>java.sql.*</code>, JPA/Hibernate annotations, or pass database rows/tables around as domain objects.</li>
-            <li><strong>Invert dependencies via a Gateway interface:</strong> Define a persistence interface in the inner use-case/domain circle using domain types, and implement SQL/ORM mapping in an outer adapter that translates rows to domain objects.</li>
-            <li><strong>Encapsulate storage performance locally:</strong> Caching, batching, and query tuning belong inside the outer data-access adapter—they never require polluting business rules.</li>
+            <li><strong>Separate the Data Model from the Database:</strong> Your app's in-memory data structures (objects, lists, trees) are a core part of the architecture. The database tool (Oracle, MySQL, Postgres, MongoDB) is just an outer helper.</li>
+            <li><strong>Keep tables out of the core:</strong> Use cases and entities should never import <code>java.sql.*</code> or JPA/Hibernate annotations. Never pass database rows or tables around as domain objects.</li>
+            <li><strong>Invert dependencies with a Gateway:</strong> Define a persistence interface (a Gateway) in the inner layer using pure domain types. Put the SQL or ORM mapping code in an outer adapter that converts rows into domain objects.</li>
+            <li><strong>Keep speed tuning in the outer adapter:</strong> Caching, batching, and SQL query tuning belong inside the outer data adapter. You never need to pollute business rules to make queries fast.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -101,19 +101,19 @@ public class ApproveOrderInteractor {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Mapping overhead vs. decoupling:</strong> Translating between ORM/JDBC records and pure domain objects adds boilerplate, yet trying to "save a mapper" by passing <code>@Entity</code> rows into use cases and UIs couples the entire app to relational schema changes.</li>
-            <li><strong>Ignoring real-world business/marketing requirements (T1 Anecdote):</strong> Uncle Bob's startup didn't need an RDBMS technically (trees in random-access files sufficed), but enterprise customers had RDBMS as a buying checkbox. The right move wasn't putting RDBMS in the architectural core—it was bolting an RDBMS on the side via a narrow, safe channel while keeping core logic clean.</li>
-            <li><strong>Query-heavy reporting screens:</strong> Pure object graphs can cause N+1 fetches on read-heavy views; solve this with read-optimized projection methods on a Gateway returning flat DTOs—still without leaking SQL/<code>ResultSet</code> outward.</li>
+            <li><strong>Mapping code vs. tight coupling:</strong> Converting between database records and pure domain objects takes some extra mapping code. Still, passing <code>@Entity</code> database classes into use cases and screens to "save a mapper" ties your whole app to database table changes.</li>
+            <li><strong>Real-world customer requests (T1 story):</strong> Uncle Bob's startup did not need an RDBMS for tech reasons—fast files worked fine—but big enterprise buyers demanded one on their checklist. The right fix was not rebuilding the core around SQL tables. Instead, they bolted an RDBMS onto the side through a narrow, safe channel while keeping core logic clean.</li>
+            <li><strong>Slow reporting screens:</strong> Loading full object graphs for read-only reports can trigger too many small queries (N+1 queries). Fix this by adding read-only query methods on a Gateway that return flat data objects (DTOs), without leaking SQL or <code>ResultSet</code> inward.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, explain the difference between the <em>data model</em> and the <em>database</em>, and refactor a Java service method that accepts a JPA <code>CustomerEntity</code> (with <code>@OneToMany</code> lazy collections) so that business rules run identically against an in-memory <code>Map</code> in unit tests.</p>
+          <p>Close your notes and explain the difference between the <em>data model</em> and the <em>database</em>. Then refactor a Java service method that takes a JPA <code>CustomerEntity</code> (with lazy <code>@OneToMany</code> lists) so business rules run the same way against an in-memory <code>Map</code> in unit tests.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The <strong>data model</strong> is the architecturally significant structure of data inside the application (in-memory objects, lists, trees, maps), whereas the <strong>database</strong> is merely the software utility moving data between disk and RAM. Replace <code>CustomerEntity</code> in the interactor with a pure domain class <code>Customer</code> and a <code>CustomerGateway</code> interface. Implement <code>JpaCustomerGateway</code> in the outer persistence package to map between <code>CustomerEntity</code> and <code>Customer</code>, and use an in-memory <code>Map&lt;CustomerId, Customer&gt;</code> gateway for fast unit tests.
+              The <strong>data model</strong> is the layout of data inside your app (in-memory objects, lists, trees, and maps), which matters to the architecture. The <strong>database</strong> is just the tool that moves data between disk and RAM. Replace <code>CustomerEntity</code> in the interactor with a pure <code>Customer</code> domain class and a <code>CustomerGateway</code> interface. Build <code>JpaCustomerGateway</code> in the outer layer to map between <code>CustomerEntity</code> and <code>Customer</code>, and use an in-memory <code>Map&lt;CustomerId, Customer&gt;</code> gateway for fast unit tests.
             </div>
           </details>
         </section>
@@ -121,15 +121,15 @@ public class ApproveOrderInteractor {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate objects to separating JPA entities from domain classes: "Performance IS architectural—if we don't pass Hibernate entities directly into our business rules, we can't tune queries or caches!" How do you respond?</summary>
+            <summary>Scenario: A teammate argues against keeping JPA entities separate from domain classes: "Speed IS part of architecture! If we do not pass Hibernate entities into business rules, we cannot tune queries or caches." How do you answer?</summary>
             <div class="qa-answer">
-              Data-access performance is real, but it is a <strong>low-level mechanism concern</strong> that can be completely encapsulated inside the outer gateway implementation (via SQL tuning, projections, batching, or caching) without letting relational tables or ORM proxies leak into use cases.
+              Database speed matters, but it is a <strong>low-level storage detail</strong>. You can keep all SQL tuning, flat projections, batching, and caching inside the outer gateway adapter without letting tables or ORM proxies leak into your use cases.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Enterprise buyers demand PostgreSQL compatibility even though your streaming analytics engine stores its working state as in-memory trees and append logs. What lesson does Chapter 30's T1 startup anecdote teach?</summary>
+            <summary>Scenario: Enterprise buyers demand PostgreSQL support even though your analytics engine keeps its working state in memory trees and append-only logs. What lesson from Chapter 30's startup story applies here?</summary>
             <div class="qa-answer">
-              Do not force the core architecture into relational tables just to satisfy a customer/marketing checkbox, and do not stubbornly reject the checkbox either: <strong>bolt the RDBMS onto the side</strong> behind a narrow, safe boundary/channel while keeping the core data structures independent.
+              Do not force your core app into SQL tables just to check a sales box, and do not ignore the customer's requirement either. <strong>Bolt the RDBMS onto the side</strong> behind a narrow, safe boundary while keeping your core data structures independent.
             </div>
           </details>
         </section>

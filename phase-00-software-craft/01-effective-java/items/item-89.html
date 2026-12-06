@@ -44,23 +44,23 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Adding <code>implements Serializable</code> to an instance-controlled class (such as a singleton) silently destroys the single-instance guarantee because every <code>readObject</code> call allocates a brand-new instance. Relying on <code>readResolve()</code> to swap in the canonical instance is surprisingly fragile: any non-transient object-reference field lets an attacker steal the temporary pre-resolved instance during deserialization.</p>
+          <p>Adding <code>implements Serializable</code> to a singleton breaks its one-instance promise because every <code>readObject</code> call creates a brand-new copy. Trying to fix this with <code>readResolve()</code> is fragile: if the class has any non-transient object field, an attacker can grab the temporary copy before <code>readResolve()</code> ever runs.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using <code>readResolve()</code> on a regular class is like letting a photocopy machine print a fake Elvis impersonator and then hoping a bouncer swaps him for the real Elvis at the exit door. If the impersonator is carrying a suitcase (a non-transient reference field) with a spy hidden inside, the spy pops out mid-deserialization and snaps a selfie with the fake Elvis before the bouncer arrives. Declaring Elvis as a single-element <code>enum</code> tells the JVM itself never to print a duplicate in the first place.</p>
+          <p>Using <code>readResolve()</code> on a normal class is like letting a copy machine print a fake Elvis, then asking a guard at the exit door to swap him for the real Elvis. If the fake Elvis carries a suitcase (a non-transient object field) with a spy inside, the spy pops out early and grabs a reference to the fake Elvis before the guard sees him. Writing Elvis as a one-value <code>enum</code> makes the JVM never print a copy at all.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Whenever instances are known at compile time (like singletons or typesafe enums), implement instance control as an <code>enum</code>—the JVM gives an ironclad deserialization and reflection guarantee with zero boilerplate.</li>
-            <li>Only fall back to <code>readResolve()</code> when instances are not known at compile time.</li>
-            <li>When using <code>readResolve()</code> for instance control, mark <strong>every</strong> instance field with an object reference type <code>transient</code> (or primitive), and set accessibility carefully on nonfinal classes.</li>
+            <li>Whenever all valid instances are known at compile time (like singletons or fixed constants), use an <code>enum</code>. Java gives ironclad protection against serialization and reflection tricks with almost zero code.</li>
+            <li>Use <code>readResolve()</code> only when instances are created dynamically and cannot be known at compile time.</li>
+            <li>When you must use <code>readResolve()</code> for instance control, mark <strong>every</strong> object-reference field as <code>transient</code> (primitives are fine), and pick the access level carefully on non-final classes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Vulnerable to ElvisStealer attack: non-transient reference field!
+              <pre><code>// Open to ElvisStealer attack: non-transient object field!
 public class Elvis implements Serializable {
     public static final Elvis INSTANCE = new Elvis();
     private String[] favoriteSongs = { "Hound Dog" };
@@ -69,7 +69,7 @@ public class Elvis implements Serializable {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Ironclad instance control even with non-transient fields
+              <pre><code>// Ironclad single-instance safety even with object fields
 public enum Elvis {
     INSTANCE;
     private final String[] favoriteSongs = { "Hound Dog" };
@@ -83,14 +83,14 @@ public enum Elvis {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> An <code>enum</code> cannot extend a custom superclass other than <code>java.lang.Enum</code> (though it can implement any interfaces).</li>
-            <li><strong>When NOT to use:</strong> If your instance-controlled class creates its canonical instances dynamically at runtime (not known at compile time), an <code>enum</code> cannot represent them—you must use <code>readResolve()</code> with all object-reference fields marked <code>transient</code>.</li>
-            <li><strong>How it breaks:</strong> On a nonfinal class, a <code>private readResolve()</code> does not apply to subclasses, while a <code>protected</code>/<code>public</code> <code>readResolve()</code> not overridden by a subclass returns a superclass instance—triggering a <code>ClassCastException</code> when assigned to a subclass variable.</li>
+            <li><strong>Cost / Trade-off:</strong> An <code>enum</code> cannot extend another parent class (it already extends <code>java.lang.Enum</code>), though it can implement any interfaces you want.</li>
+            <li><strong>When NOT to use:</strong> If your class creates its unique instances at runtime (not fixed at compile time), an <code>enum</code> cannot hold them. You must use <code>readResolve()</code> and mark all object fields <code>transient</code>.</li>
+            <li><strong>How it breaks:</strong> On a non-final class, a <code>private readResolve()</code> is ignored by subclasses. Meanwhile, a <code>protected</code> or <code>public</code> <code>readResolve()</code> that a subclass forgets to override returns a parent instance, causing a <code>ClassCastException</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Convert a serializable <code>SettingsManager</code> singleton with a non-transient <code>Map&lt;String, String&gt; defaults</code> field into the safest possible instance-controlled implementation.</p>
+          <p>Without looking at your notes, rewrite a serializable <code>SettingsManager</code> singleton (which holds a non-transient <code>Map&lt;String, String&gt; defaults</code> field) into the safest instance-controlled Java type.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -103,22 +103,22 @@ public enum Elvis {
         return defaults.get(key);
     }
 }</code></pre>
-              <strong>Check:</strong> Converting to a single-element <code>enum</code> makes instance control airtight without needing <code>transient</code> hacks or <code>readResolve()</code>.
+              <strong>Check:</strong> Using a one-element <code>enum</code> guarantees a single instance without needing <code>transient</code> fields or <code>readResolve()</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: How does the <code>ElvisStealer</code> attack defeat a singleton that defines <code>private Object readResolve() { return INSTANCE; }</code>?</summary>
+            <summary>Scenario: How does the <code>ElvisStealer</code> attack beat a singleton that defines <code>private Object readResolve() { return INSTANCE; }</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> If the singleton has a non-transient object-reference field, an attacker replaces that field in the byte stream with a stealer object holding a back-reference to the singleton. Because fields are deserialized before the enclosing singleton's <code>readResolve()</code> runs, the stealer's own <code>readResolve()</code> saves a static reference to the unresolved singleton impersonator.
+              <strong>Answer:</strong> If the singleton has a non-transient object field, an attacker replaces that field in the byte stream with a stealer object holding a back-reference to the fake singleton. Because fields load before the singleton's <code>readResolve()</code> runs, the stealer's own <code>readResolve()</code> saves a static reference to the fake copy.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You place a <code>protected Object readResolve()</code> on a nonfinal class, and a serializable subclass forgets to override it. What happens when a serialized subclass instance is deserialized?</summary>
+            <summary>Scenario: You put <code>protected Object readResolve()</code> on a non-final class, and a serializable subclass forgets to override it. What happens when a saved subclass is loaded?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The superclass's <code>readResolve()</code> executes and returns a superclass instance instead of the subclass instance, causing a <code>ClassCastException</code> when the caller expects the subclass type.
+              <strong>Answer:</strong> The parent class's <code>readResolve()</code> runs and returns a parent instance instead of a subclass instance, throwing <code>ClassCastException</code> when assigned to the subclass type.
             </div>
           </details>
         </section>

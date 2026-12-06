@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When a process exits (last non-daemon thread finishes, <code>System.exit</code>, or <code>SIGINT</code>/Ctrl-C), open files, logs, or temp resources may still need cleanup—yet background housekeeping threads must not keep the JVM alive forever. The JVM distinguishes orderly vs. abrupt shutdown, provides shutdown hooks for cleanup, and differentiates normal threads from daemon threads.</p>
+          <p>When a Java app exits (the last normal thread finishes, <code>System.exit</code> runs, or someone presses Ctrl-C), open files and logs may still need cleanup. Yet background helper threads should not keep the JVM alive forever. The JVM handles this with two shutdown modes (orderly vs. abrupt), shutdown hooks for cleanup, and a split between normal threads and daemon threads.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a museum closing for the night: <strong>normal threads</strong> are paying visitors (the security guard won't lock the doors while any visitor is inside), while <strong>daemon threads</strong> are automated sprinklers/janitors (once all visitors leave, the building locks up and cuts their power mid-sweep without waiting for them to finish). <strong>Shutdown hooks</strong> are the closing-time checklist triggered as the doors lock—and if you give five guards five independent checklists to run concurrently, one guard might turn off the lights (close the logger) while another is still reading theirs.</p>
+          <p>Think of a museum closing at night. <strong>Normal threads</strong> are paying visitors: the guard will not lock the doors while any visitor is still inside. <strong>Daemon threads</strong> are automatic night cleaners: once all visitors leave, the building locks up and cuts their power right away without waiting. <strong>Shutdown hooks</strong> are closing-time checklists that run as the doors lock. If you hand five guards five separate checklists to run at the same time, one guard might turn off the lights (close the logger) while another is still reading theirs.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Orderly shutdown starts when the last non-daemon thread exits, <code>System.exit</code> is called, or <code>SIGINT</code> arrives; the JVM launches all registered <code>Runtime.addShutdownHook(Thread)</code> threads concurrently, waits for them to finish, and halts (abandoning any still-running application threads).</li>
-            <li>Keep shutdown hooks thread-safe, deadlock-free, defensive about application state, and fast; prefer registering a <strong>single</strong> shutdown hook that invokes service shutdown actions sequentially in dependency order so hooks don't race or tear down shared services (like logging) under each other.</li>
-            <li>Use <strong>daemon threads</strong> sparingly—only for pure in-memory housekeeping (e.g., evicting expired cache entries) that can be abandoned abruptly with no <code>finally</code> blocks executed or stacks unwound; never use daemon threads for I/O.</li>
-            <li>Avoid object <code>finalize()</code> methods completely; use <code>finally</code> blocks and explicit <code>close()</code> methods instead.</li>
+            <li>Orderly shutdown starts when the last normal (non-daemon) thread finishes, <code>System.exit</code> runs, or <code>SIGINT</code> arrives. The JVM starts all threads registered with <code>Runtime.addShutdownHook(Thread)</code> at the same time, waits for them to finish, and exits (dropping any still-running app threads).</li>
+            <li>Keep shutdown hooks thread-safe, deadlock-free, and fast. Register a <strong>single</strong> shutdown hook that stops services one by one in dependency order so hooks do not race or shut down shared services (like logging) too early.</li>
+            <li>Use <strong>daemon threads</strong> (background threads that do not stop the JVM from exiting) only for pure in-memory cleanup, like removing old cache items. When the JVM halts, daemon threads stop at once without running <code>finally</code> blocks, so never use them for I/O.</li>
+            <li>Avoid object <code>finalize()</code> methods completely. Use <code>finally</code> blocks and clear <code>close()</code> methods instead.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -90,33 +90,33 @@ Runtime.getRuntime().addShutdownHook(new Thread(() -&gt; {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Blocking inside a shutdown hook delays process exit; a deadlocked or infinite-looping shutdown hook hangs orderly JVM shutdown permanently, forcing an abrupt <code>SIGKILL</code> / <code>Runtime.halt</code> (which skips all hooks).</li>
-            <li><strong>When NOT to use daemon threads:</strong> Any task performing file/socket/database I/O or holding resources requiring cleanup—when the last normal thread exits, daemon threads vanish mid-execution without running <code>finally</code> blocks.</li>
-            <li><strong>How it breaks:</strong> Threads inherit daemon status from their creator thread; spawning a pool from a daemon thread accidentally turns all pool workers into daemon threads. Also, finalizers offer zero guarantees on <em>when</em> or <em>if</em> they run, add significant GC/allocation overhead, and run on JVM-managed threads requiring synchronization.</li>
+            <li><strong>Cost / Trade-off:</strong> Slow work inside a shutdown hook delays program exit. A deadlocked or infinite shutdown hook hangs orderly exit forever, forcing a hard kill like <code>SIGKILL</code> or <code>Runtime.halt</code> (which skips all hooks).</li>
+            <li><strong>When NOT to use daemon threads:</strong> Never use them for file, socket, or database I/O, or anything holding resources that need cleanup. When the last normal thread exits, daemon threads stop mid-step and skip <code>finally</code> blocks.</li>
+            <li><strong>How it breaks:</strong> New threads copy the daemon setting from the thread that created them. Starting a thread pool from inside a daemon thread quietly turns all pool workers into daemon threads. Also, <code>finalize()</code> gives no promise of <em>when</em> or <em>if</em> it will run, slows down memory cleanup, and needs synchronization.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does Brian Goetz recommend registering <em>one</em> shutdown hook that shuts down services sequentially rather than one shutdown hook per service (as in Listing 7.26), and what happens to a daemon thread's <code>finally</code> blocks when the JVM halts?</p>
+          <p>Why does Brian Goetz advise using <em>one</em> shutdown hook that stops services in order instead of one hook per service (Listing 7.26)? Also, what happens to a daemon thread's <code>finally</code> blocks when the JVM exits?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Because the JVM starts all registered shutdown hooks <em>concurrently</em> in no guaranteed order, separate hooks can deadlock or cause one service (like <code>LogService</code>) to close before another hook finishes using it. A single hook executing shutdown steps sequentially in dependency order eliminates inter-hook races. For daemon threads, when the JVM halts after the last non-daemon thread exits, daemon threads are abandoned immediately: stacks are not unwound and <code>finally</code> blocks do <strong>not</strong> execute.
+              The JVM starts all shutdown hooks <em>at the same time</em> in no set order. Separate hooks can deadlock or close a shared service (like <code>LogService</code>) while another hook still needs it. One hook stopping services in order removes races between hooks. For daemon threads, when the last normal thread exits, daemon threads stop immediately: their stacks do not unwind, and <code>finally</code> blocks do <strong>not</strong> run.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A background thread created from a daemon timer creates a new <code>Executors.newFixedThreadPool(4)</code> using the default <code>ThreadFactory</code>, and tasks write audit records to disk. Why are audit records occasionally truncated on exit?</summary>
+            <summary>Scenario: A background task started by a daemon timer creates <code>Executors.newFixedThreadPool(4)</code> with the default <code>ThreadFactory</code>, and tasks write audit logs to disk. Why are logs sometimes cut off on exit?</summary>
             <div class="qa-answer">
-              A newly created thread inherits the daemon status of the thread that created it (unless the factory explicitly calls <code>setDaemon(false)</code>). Because the pool was initialized on a daemon thread, its workers became daemon threads and are abruptly abandoned mid-I/O when normal threads exit.
+              A new thread inherits the daemon flag from the thread that created it (unless the factory calls <code>setDaemon(false)</code>). Because the pool started on a daemon thread, its workers became daemon threads and get cut off mid-write when normal threads exit.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You register a shutdown hook that logs to a <code>LogService</code>, and <code>LogService</code> itself registered a separate shutdown hook calling <code>exec.shutdown()</code>. During <code>SIGTERM</code>, your hook throws <code>RejectedExecutionException</code> or drops logs. Why?</summary>
+            <summary>Scenario: You add a shutdown hook that writes to <code>LogService</code>, and <code>LogService</code> added its own shutdown hook calling <code>exec.shutdown()</code>. On <code>SIGTERM</code>, your hook throws <code>RejectedExecutionException</code> or drops logs. Why?</summary>
             <div class="qa-answer">
-              Both shutdown hooks run concurrently with undefined ordering. <code>LogService</code>'s hook closed the logger before your hook finished writing. Never let shutdown hooks depend on services that could be shut down concurrently by other hooks; sequence all shutdowns from a single coordinating hook.
+              Both shutdown hooks run at the same time in an unknown order. <code>LogService</code>'s hook closed the logger before your hook finished writing. Never let a shutdown hook depend on a service stopped by another hook—stop everything in order from one hook.
             </div>
           </details>
         </section>

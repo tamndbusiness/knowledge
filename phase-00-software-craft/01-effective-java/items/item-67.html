@@ -47,31 +47,31 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Optimizing blindly before writing clean code produces convoluted software that is neither fast nor correct, while ignoring architectural performance traps (mutable API types, leaky inheritance, wire protocols) locks in permanent overhead that low-level micro-tweaks can never fix.</p>
+          <p>Optimizing too early creates tangled code that is often neither fast nor bug-free. At the same time, ignoring design-level speed traps (like mutable return types, forced inheritance, or bad wire formats) locks in slow behavior that tiny code tweaks later can never fix.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of building a factory: you design clean, modular assembly lines first instead of welding awkward shortcuts everywhere, while still placing loading docks wide enough so trucks aren't forced to unpack boxes one by one at the gate (good API design). Only if output misses the target do you walk the floor with a stopwatch (a profiler) and benchmark before and after—because 90% of time is spent in 10% of the code, and guessing where without a metal detector wastes effort.</p>
+          <p>Think of building a factory. First, build clean, modular work lines instead of welding messy shortcuts everywhere. Just make sure the loading doors are wide enough so trucks never get stuck (good API design). Only if output is too slow do you measure with a profiler (a stopwatch) before and after each change—because 90% of time is spent in 10% of the code, and guessing wastes effort.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Write clear, modular, well-encapsulated code first (Jackson's rules: "Don't do it," and "for experts only: Don't do it yet").</li>
-            <li>During design, avoid irreversible performance traps in <strong>APIs, wire-level protocols, and persistent data formats</strong> (e.g., mutable return types like <code>java.awt.Component.getSize()</code> returning mutable <code>Dimension</code> forced an allocation per call).</li>
-            <li>Measure end-to-end performance; if it is already fast enough, stop.</li>
-            <li>If not, locate the bottleneck with a profiler (and validate micro-changes with <strong>JMH</strong>), check algorithmic complexity first (no tuning saves a quadratic algorithm), and measure before and after every change across target JVMs/hardware.</li>
+            <li>Write clear, modular, well-hidden code first (Jackson's rules: "Don't do it," and "for experts only: Don't do it yet").</li>
+            <li>During design, avoid hard-to-change speed traps in <strong>APIs, wire protocols, and stored data formats</strong> (for example, <code>Component.getSize()</code> returning a mutable <code>Dimension</code> forced an allocation on every call).</li>
+            <li>Measure real speed; if the program is already fast enough, stop.</li>
+            <li>If it is too slow, find the hot spot with a profiler (and check small benchmarks with <strong>JMH</strong>). Fix slow algorithms before micro-tuning, and measure before and after every change across your target JVMs and hardware.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// API trap: returning mutable Dimension forces defensive copy every call
+              <pre><code>// API trap: returning mutable Dimension forces a copy every call
 public Dimension getSize() {
     return new Dimension(width, height);
 }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Return immutable value object OR zero-alloc primitive getters
+              <pre><code>// Return an immutable value object OR zero-alloc primitive getters
 public int getWidth()  { return width; }
 public int getHeight() { return height; }
 // Then profile + JMH-benchmark before tuning internals!</code></pre>
@@ -81,34 +81,34 @@ public int getHeight() { return height; }
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Clean information-hiding design makes future optimization localized and safe; warping an API for a temporary JVM quirk saddled you with an ugly API forever even after future JVMs fix the quirk.</li>
-            <li><strong>When NOT to use:</strong> Do not postpone thinking about <em>architectural</em> performance of public APIs, protocols, or storage formats—only postpone local micro-optimizations until after profiling.</li>
-            <li><strong>How it breaks:</strong> Java has a weak, shifting performance model across JVM releases and CPUs; unmeasured "optimizations" frequently have zero effect or make code slower, and micro-tuning an O(n&sup2;) loop cannot fix an algorithmic flaw.</li>
+            <li><strong>Cost / Trade-off:</strong> Clean design with hidden internals lets you speed up one module safely later. Twisting an API for one old JVM quirk leaves you stuck with an ugly API even after newer JVMs fix that quirk.</li>
+            <li><strong>When NOT to use:</strong> Do not delay thinking about <em>design-level</em> speed for public APIs, network protocols, or file formats. Only delay small local code tuning until after profiling.</li>
+            <li><strong>How it breaks:</strong> Java's runtime speed varies across JVM versions and CPUs. Unmeasured "optimizations" often do nothing or actually slow code down, and tweaking lines inside an O(n&sup2;) loop cannot save a bad algorithm.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Recall the 3 architectural artifacts hardest to change later for performance, and explain what went wrong with <code>java.awt.Component.getSize()</code>.</p>
+          <p>Name the 3 design parts that are hardest to fix later for performance, and explain the problem with <code>java.awt.Component.getSize()</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>The 3 artifacts: <strong>APIs</strong>, <strong>wire-level protocols</strong>, and <strong>persistent data formats</strong>.</p>
-              <p><code>Component.getSize()</code> returned a mutable <code>Dimension</code> object, forcing every call to allocate a fresh <code>Dimension</code> copy to protect internal state—later requiring Java 2 to add primitive <code>getWidth()</code>/<code>getHeight()</code> (and <code>getX</code>/<code>getY</code>) workarounds while legacy callers stayed stuck.</p>
+              <p>The 3 parts: <strong>APIs</strong>, <strong>wire-level protocols</strong>, and <strong>persistent data formats</strong>.</p>
+              <p><code>Component.getSize()</code> returned a mutable <code>Dimension</code> object, so every call had to create a fresh copy to protect internal state. Java 2 later had to add primitive <code>getWidth()</code> and <code>getHeight()</code> (plus <code>getX</code> and <code>getY</code>) as workarounds, while old callers stayed stuck.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Why is measuring optimization effects before and after even more critical in Java than in C or C++?</summary>
+            <summary>Scenario: Why is measuring speed before and after each change even more important in Java than in C or C++?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Java has a weaker performance model with a large abstraction gap between source code and JIT-compiled machine code, and relative costs vary widely across JVM implementations, releases, and processors. Tools like profilers and JMH prevent optimizing on myths.
+              <strong>Answer:</strong> Java has a weaker performance model with a big gap between source code and JIT-compiled machine code, and costs vary across JVM versions and CPUs. Profilers and JMH keep you from tuning based on guesses.
             </div>
           </details>
           <details class="qa">
-            <summary>Give three API design choices from earlier items that silently limit future performance even before a single benchmark runs.</summary>
+            <summary>Scenario: Give three API design mistakes from earlier items that silently hurt future speed before you ever run a benchmark.</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> (1) Making a public type mutable (forces defensive copies); (2) using inheritance instead of composition in a public class (ties it to superclass forever); (3) exposing concrete implementation classes instead of interfaces in signatures (blocks swapping in faster implementations).
+              <strong>Answer:</strong> (1) Making a public class mutable (forces defensive copies); (2) using inheritance instead of composition in a public class (locks it to the parent class); (3) using concrete classes instead of interfaces in signatures (blocks swapping in faster implementations).
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Collections like <code>List</code>, <code>Set</code>, and <code>Map</code> rely on <code>equals</code> forming a mathematical equivalence relation across objects. If your <code>equals</code> violates symmetry, transitivity, consistency, or non-nullity—or accidentally overloads instead of overriding—<code>contains()</code>, deduplication, and map lookups break unpredictably.</p>
+          <p>Collections like <code>List</code>, <code>Set</code>, and <code>Map</code> expect <code>equals</code> to obey strict rules (reflexive, symmetric, transitive, consistent, and false for <code>null</code>). If you break one rule—or write <code>equals(MyType)</code> instead of overriding <code>equals(Object)</code>—<code>contains()</code>, duplicate removal, and map lookups fail in surprising ways.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine sorting socks into matching pairs where "matches" means <code>equals()</code>. If a striped sock claims it matches a plain white sock, but the plain white sock insists it doesn't match the striped sock (broken symmetry), or red-at-(1,2) matches plain-(1,2) and plain-(1,2) matches blue-(1,2) yet red doesn't match blue (broken transitivity), nobody can tell which drawer holds which pair. The safest move for unique active entities like <code>Thread</code> is not to override <code>equals</code> at all; for value classes, follow the 4-step recipe so every pair obeys the rules of an equivalence class.</p>
+          <p>Imagine sorting socks into matching pairs where "matches" means <code>equals()</code>. Suppose a striped sock says it matches a plain white sock, but the plain sock says it does not match the striped sock (broken symmetry). Or suppose red-at-(1,2) matches plain-(1,2) and plain-(1,2) matches blue-(1,2), yet red does not match blue (broken transitivity). Nobody can tell which drawer holds which pair! For unique active objects like <code>Thread</code>, do not override <code>equals</code> at all; for value objects, follow the 4-step recipe below.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>First check whether you even need to override <code>equals</code> (skip if instances are inherently unique like <code>Thread</code>, logical equality isn't needed like <code>Pattern</code>, superclass already handles it, or the class is instance-controlled like an <code>enum</code>).</li>
-            <li>Start with <code>if (o == this) return true;</code> as a fast-path reference check, then check type with <code>if (!(o instanceof MyType)) return false;</code> (which also returns <code>false</code> for <code>null</code>, eliminating explicit <code>o == null</code> checks).</li>
-            <li>Cast <code>MyType other = (MyType) o;</code> and compare every <strong>significant</strong> field: <code>==</code> for primitives (except <code>Float.compare</code> / <code>Double.compare</code> for <code>NaN</code> and <code>-0.0</code>), <code>Objects.equals</code> for nullable references, and <code>Arrays.equals</code> for arrays.</li>
-            <li>Always annotate with <code>@Override</code> so the signature is <code>equals(Object o)</code> rather than an accidental overload <code>equals(MyType o)</code>, and verify symmetry, transitivity, and consistency with unit tests (or generate via <code>AutoValue</code>).</li>
+            <li>First check if you even need <code>equals</code>. Skip it when every object is unique (like <code>Thread</code>), logical equality does not matter (like <code>Pattern</code>), a parent class already handles it, or only one instance exists per value (like an <code>enum</code>).</li>
+            <li>Start with <code>if (o == this) return true;</code> for a fast self-check. Then check the type with <code>if (!(o instanceof MyType)) return false;</code> (this also returns <code>false</code> for <code>null</code>, so you do not need <code>if (o == null)</code>).</li>
+            <li>Cast <code>MyType other = (MyType) o;</code> and compare every <strong>significant</strong> field. Use <code>==</code> for primitives (except <code>Float.compare</code> / <code>Double.compare</code> for <code>NaN</code> and <code>-0.0</code>), <code>Objects.equals</code> for nullable references, and <code>Arrays.equals</code> for arrays.</li>
+            <li>Always add <code>@Override</code> so you write <code>equals(Object o)</code> instead of overloading <code>equals(MyType o)</code> by mistake. Verify symmetry, transitivity, and consistency with unit tests (or generate it with <code>AutoValue</code>).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -89,18 +89,18 @@ public boolean equals(PhoneNumber pn) { ... }
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Writing and testing <code>equals</code> manually is boilerplate-heavy; prefer <code>AutoValue</code> or IDE generation (with unit tests for IDE-generated code), and compare cheap/likely-to-differ fields first.</li>
-            <li><strong>When NOT to use:</strong> Do not override <code>equals</code> for active entities (<code>Thread</code>), instance-controlled flyweights/enums, or private classes whose <code>equals</code> is never called (optionally throw <code>AssertionError</code>).</li>
-            <li><strong>How it breaks:</strong> Extending an instantiable class and adding a value field (like <code>ColorPoint extends Point</code> or <code>java.sql.Timestamp extends java.util.Date</code>) makes it impossible to preserve both symmetry and transitivity—use composition (e.g., <code>ColorPoint</code> holding a private <code>Point</code> + <code>asPoint()</code> view) instead; likewise, never depend on unreliable network resources like <code>java.net.URL</code>'s DNS lookup in <code>equals</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Writing and testing <code>equals</code> by hand takes extra code. Prefer <code>AutoValue</code> or IDE generation (with unit tests for generated code), and compare cheap or likely-to-differ fields first.</li>
+            <li><strong>When NOT to use:</strong> Do not override <code>equals</code> for active objects (<code>Thread</code>), single-instance flyweights/enums, or private classes whose <code>equals</code> is never called (you can throw <code>AssertionError</code> there).</li>
+            <li><strong>How it breaks:</strong> Extending a concrete class and adding a value field (like <code>ColorPoint extends Point</code> or <code>java.sql.Timestamp extends java.util.Date</code>) makes it impossible to keep both symmetry and transitivity. Use composition instead (for example, <code>ColorPoint</code> holding a private <code>Point</code> + <code>asPoint()</code> view). Never depend on unreliable network checks like <code>java.net.URL</code>'s DNS lookup inside <code>equals</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is it impossible to extend a concrete <code>Point(int x, int y)</code> class with <code>ColorPoint(int x, int y, Color color)</code> and satisfy the <code>equals</code> contract? Write the clean composition-based alternative with a view method.</p>
+          <p>Why is it impossible to extend a concrete <code>Point(int x, int y)</code> class with <code>ColorPoint(int x, int y, Color color)</code> and obey the <code>equals</code> rules? Write the clean composition fix with a view method.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              If <code>ColorPoint.equals</code> rejects plain <code>Point</code>, it breaks symmetry (<code>p.equals(cp)</code> is true, <code>cp.equals(p)</code> is false). If it does color-blind comparisons against <code>Point</code>, it breaks transitivity (<code>RED(1,2) == Point(1,2) == BLUE(1,2)</code> yet <code>RED != BLUE</code>) and risks <code>StackOverflowError</code> against a sibling <code>SmellPoint</code>. Replacing <code>extends</code> with <code>getClass()</code> breaks Liskov substitution for non-value subclasses like <code>CounterPoint</code>. Fix via composition:
+              If <code>ColorPoint.equals</code> rejects plain <code>Point</code>, it breaks symmetry (<code>p.equals(cp)</code> is true, <code>cp.equals(p)</code> is false). If it ignores color against <code>Point</code>, it breaks transitivity (<code>RED(1,2) == Point(1,2) == BLUE(1,2)</code> yet <code>RED != BLUE</code>) and risks <code>StackOverflowError</code> against a sibling <code>SmellPoint</code>. Replacing <code>instanceof</code> with <code>getClass()</code> breaks substitution for subclasses like <code>CounterPoint</code>. Fix this using composition:
               <pre><code>public class ColorPoint {
   private final Point point;
   private final Color color;
@@ -121,15 +121,15 @@ public boolean equals(PhoneNumber pn) { ... }
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You add an <code>equals</code> method to <code>CaseInsensitiveString</code> that returns <code>true</code> when compared to an ordinary <code>String</code> matching case-insensitively, then put a <code>CaseInsensitiveString("Polish")</code> into a <code>List</code> and call <code>list.contains("polish")</code>. What goes wrong?</summary>
+            <summary>Scenario: You write <code>CaseInsensitiveString.equals</code> so it returns <code>true</code> when compared to a regular <code>String</code> ignoring case. Then you put <code>CaseInsensitiveString("Polish")</code> into a <code>List</code> and call <code>list.contains("polish")</code>. What goes wrong?</summary>
             <div class="qa-answer">
-              Symmetry is violated: <code>cis.equals("polish")</code> returns <code>true</code>, but <code>"polish".equals(cis)</code> returns <code>false</code> because <code>String</code> knows nothing about <code>CaseInsensitiveString</code>. Once symmetry is broken, <code>list.contains("polish")</code> has undefined behavior across JDK implementations (returning <code>false</code> in OpenJDK). Never attempt one-way interoperability with foreign types in <code>equals</code>.
+              Symmetry is broken: <code>cis.equals("polish")</code> returns <code>true</code>, but <code>"polish".equals(cis)</code> returns <code>false</code> because <code>String</code> knows nothing about <code>CaseInsensitiveString</code>. Once symmetry breaks, <code>list.contains("polish")</code> has undefined behavior across JDK versions (it returns <code>false</code> in OpenJDK). Never try one-way equality with a foreign type in <code>equals</code>.
             </div>
           </details>
           <details class="qa">
             <summary>Scenario: A developer checks <code>if (o == null) return false;</code> before <code>if (!(o instanceof MyType)) return false;</code>, and compares a <code>double</code> field using <code>Double.equals(a, b)</code>. What are the two issues?</summary>
             <div class="qa-answer">
-              1) The explicit <code>o == null</code> check is redundant because <code>null instanceof MyType</code> is specified by the JLS to evaluate to <code>false</code>. 2) Calling <code>Double.equals(a, b)</code> (or <code>Float.equals</code>) autoboxes both primitives on every comparison; use <code>Double.compare(a, b) == 0</code> and <code>Float.compare(a, b) == 0</code> instead.
+              1) Checking <code>o == null</code> is unnecessary because Java rules specify that <code>null instanceof MyType</code> always returns <code>false</code>. 2) Calling <code>Double.equals(a, b)</code> (or <code>Float.equals</code>) wraps both primitives into objects (autoboxing) on every check. Use <code>Double.compare(a, b) == 0</code> and <code>Float.compare(a, b) == 0</code> instead.
             </div>
           </details>
         </section>

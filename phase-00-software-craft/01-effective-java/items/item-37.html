@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Using <code>ordinal()</code> to index into arrays (<code>buckets[p.lifeCycle.ordinal()]</code>) or 2D transition tables forces unsafe generic array casts, lacks type safety on indices, and silently mis-maps entries or crashes with <code>ArrayIndexOutOfBoundsException</code> when enum constants change.</p>
+          <p>Using <code>ordinal()</code> as an array index (like <code>buckets[p.lifeCycle.ordinal()]</code>) or in a 2D lookup table forces unsafe generic array casts and has no type safety. If enum constants change, your code silently picks the wrong bucket or crashes with <code>ArrayIndexOutOfBoundsException</code>.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Indexing an array with <code>ordinal()</code> is like storing folders in numbered cubbies 0, 1, and 2 while keeping the key on a separate sheet of paper—if you add a cubby or accidentally swap two numbers, you grab the wrong folder silently. <code>EnumMap</code> puts a strict enum label directly on the front of each cubby so the compiler checks every lookup, while still keeping a plain array inside so lookups are just as fast.</p>
+          <p>Using <code>ordinal()</code> with an array is like putting folders in numbered boxes 0, 1, and 2 while keeping the labels on a separate sheet of paper. Add a box or swap two numbers, and you grab the wrong folder without noticing. <code>EnumMap</code> puts a strict enum label right on each box so the compiler checks every lookup, while still using a fast plain array inside.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Replace ordinal-indexed arrays with <code>new EnumMap&lt;&gt;(KeyEnum.class)</code>, passing the enum's class literal as a bounded type token (Item 33).</li>
-            <li>When grouping with Streams, pass the 3-argument <code>Collectors.groupingBy(classifier, () -&gt; new EnumMap&lt;&gt;(KeyEnum.class), toSet())</code>; plain 1-arg <code>groupingBy</code> defaults to a <code>HashMap</code>!</li>
-            <li>For two-dimensional enum mappings (like <code>Phase</code> transitions), store the <code>from</code> and <code>to</code> phases on each transition constant and build a nested <code>EnumMap&lt;Phase, Map&lt;Phase, Transition&gt;&gt;</code> instead of a 2D array.</li>
-            <li>Adding a new constant (like <code>Phase.PLASMA</code>) automatically updates the nested map without rewriting quadratic array tables.</li>
+            <li>Replace ordinal-indexed arrays with <code>new EnumMap&lt;&gt;(KeyEnum.class)</code>. Pass the enum's class literal as a type token (Item 33).</li>
+            <li>When grouping in a Stream, use the 3-argument <code>Collectors.groupingBy(classifier, () -&gt; new EnumMap&lt;&gt;(KeyEnum.class), toSet())</code>. Plain 1-argument <code>groupingBy</code> creates a <code>HashMap</code> instead!</li>
+            <li>For 2D enum lookups (like <code>Phase</code> transitions), store the <code>from</code> and <code>to</code> phases inside each transition constant and build a nested <code>EnumMap&lt;Phase, Map&lt;Phase, Transition&gt;&gt;</code> instead of a 2D array.</li>
+            <li>When you add a new constant (like <code>Phase.PLASMA</code>), the nested map updates cleanly without editing a big grid table.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -87,15 +87,15 @@ for (Plant p : garden)
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Cascaded stream initialization for nested <code>EnumMap</code>s (<code>groupingBy(..., () -&gt; new EnumMap&lt;&gt;(...), toMap(...))</code>) looks denser than explicit loops, and stream <code>groupingBy</code> omits keys with zero matching elements (unlike pre-populating all enum keys).</li>
-            <li><strong>When NOT to use:</strong> If your map keys are not all constants of a single enum type, use a standard <code>HashMap</code> or <code>TreeMap</code>.</li>
-            <li><strong>How it breaks:</strong> In a 2D array <code>TRANSITIONS[from.ordinal()][to.ordinal()]</code>, adding a fourth phase <code>PLASMA</code> without expanding the 3&times;3 table to 4&times;4 compiles cleanly and throws <code>ArrayIndexOutOfBoundsException</code> at runtime—or silently returns the wrong transition if rows/columns are misaligned.</li>
+            <li><strong>Cost / Trade-off:</strong> Nested stream builders (<code>groupingBy(..., () -&gt; new EnumMap&lt;&gt;(...), toMap(...))</code>) look denser than plain loops. Also, stream <code>groupingBy</code> skips keys that have zero matching items, unlike pre-filling every enum key.</li>
+            <li><strong>When NOT to use:</strong> If your map keys are not constants of a single enum type, use a normal <code>HashMap</code> or <code>TreeMap</code>.</li>
+            <li><strong>How it breaks:</strong> With a 2D array <code>TRANSITIONS[from.ordinal()][to.ordinal()]</code>, adding a fourth phase <code>PLASMA</code> without resizing the 3&times;3 grid still compiles. At runtime it throws <code>ArrayIndexOutOfBoundsException</code>—or returns the wrong transition if rows do not match.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Rewrite <code>Arrays.stream(garden).collect(Collectors.groupingBy(p -&gt; p.lifeCycle))</code> so it produces an <code>EnumMap&lt;LifeCycle, Set&lt;Plant&gt;&gt;</code> instead of a <code>HashMap&lt;LifeCycle, List&lt;Plant&gt;&gt;</code>, and note one behavioral difference if no plants have <code>BIENNIAL</code>.</p>
+          <p>Change <code>Arrays.stream(garden).collect(Collectors.groupingBy(p -&gt; p.lifeCycle))</code> so it returns an <code>EnumMap&lt;LifeCycle, Set&lt;Plant&gt;&gt;</code> instead of a <code>HashMap&lt;LifeCycle, List&lt;Plant&gt;&gt;</code>. Also note one difference in behavior when no plants are <code>BIENNIAL</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -104,7 +104,7 @@ for (Plant p : garden)
     p -&gt; p.lifeCycle,
     () -&gt; new EnumMap&lt;&gt;(LifeCycle.class),
     Collectors.toSet()));</code></pre>
-              <p>Behavioral difference: unlike pre-populating every <code>LifeCycle</code> constant with an empty <code>HashSet</code>, the stream <code>groupingBy</code> only creates map entries for lifecycles present in <code>garden</code> (so <code>byCycle.size()</code> would be 2 instead of 3 if no biennials exist).</p>
+              <p>Difference: unlike pre-filling every <code>LifeCycle</code> key with an empty <code>HashSet</code>, stream <code>groupingBy</code> only creates entries for lifecycles found in <code>garden</code>. So <code>byCycle.size()</code> is 2 instead of 3 when no biennials exist.</p>
             </div>
           </details>
         </section>
@@ -112,15 +112,15 @@ for (Plant p : garden)
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: Why does <code>new EnumMap&lt;&gt;(Plant.LifeCycle.class)</code> require passing the <code>Class</code> literal to its constructor, unlike <code>HashMap</code>?</summary>
+            <summary>Scenario 1: Why does <code>new EnumMap&lt;&gt;(Plant.LifeCycle.class)</code> need the <code>Class</code> literal in its constructor, unlike <code>HashMap</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Generics are erased at runtime, so <code>EnumMap</code> needs the bounded type token <code>Plant.LifeCycle.class</code> to discover the enum constants and allocate its internal value array of the exact right length.
+              <strong>Answer:</strong> Generic types are erased at runtime. <code>EnumMap</code> needs the bounded type token <code>Plant.LifeCycle.class</code> so it can find the enum constants and create an internal array of the exact right size.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: In Item 37's nested <code>EnumMap</code> for <code>Phase.Transition</code>, why is a dummy merge function <code>(x, y) -&gt; y</code> passed to <code>Collectors.toMap</code>?</summary>
+            <summary>Scenario 2: In Item 37's nested <code>EnumMap</code> for <code>Phase.Transition</code>, why do we pass a dummy merge function <code>(x, y) -&gt; y</code> to <code>Collectors.toMap</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>Collectors.toMap</code> only offers a <code>mapFactory</code> parameter in its 4-argument overload, which requires a merge function even when keys are unique—so <code>(x, y) -&gt; y</code> is passed purely to supply <code>() -&gt; new EnumMap&lt;&gt;(Phase.class)</code>.
+              <strong>Answer:</strong> <code>Collectors.toMap</code> only takes a custom <code>mapFactory</code> in its 4-argument version, which always requires a merge function even when keys never collide. So we pass <code>(x, y) -&gt; y</code> just so we can supply <code>() -&gt; new EnumMap&lt;&gt;(Phase.class)</code>.
             </div>
           </details>
         </section>

@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Mutual-exclusion locks protect fine-grained operations like counters only by risking OS-level thread suspension and rescheduling whenever two threads collide—paying a massive scheduling tax for a few nanoseconds of arithmetic. Plain <code>volatile</code> variables avoid suspension overhead and provide visibility, but cannot make compound read-modify-write operations like <code>++i</code> atomic, creating the gap that atomic variables and non-blocking algorithms fill.</p>
+          <p>Exclusive locks protect simple steps like counters, but colliding threads risk getting paused and rescheduled by the OS. That costs far more time than adding one to a number. Plain <code>volatile</code> variables skip thread pausing and keep reads fresh, yet cannot make read-modify-write steps like <code>++i</code> unbreakable (atomic). Atomic variables and non-blocking algorithms close this gap.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using a mutex lock to increment a counter is like shutting down an entire post office and putting customers to sleep in a waiting room just so one clerk can stamp a single number on a sheet. Using a raw <code>volatile int</code> is like letting two clerks read the number <code>41</code> off the whiteboard at the same time and both write back <code>42</code>—lightweight, but you just lost a count. What you want is a single atomic hardware stamp that refuses to overwrite <code>41</code> unless it's still <code>41</code>.</p>
+          <p>Using a lock to add one to a counter is like closing the whole post office and putting customers to sleep just so one clerk can stamp a number. Using a raw <code>volatile int</code> is like letting two clerks read <code>41</code> off a whiteboard at once and both write back <code>42</code>—fast, but one count is lost. Instead, you want a hardware stamp that refuses to write <code>42</code> unless the board still says <code>41</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Contended scheduling overhead:</strong> While uncontended locks are fast, contention forces the JVM/OS to suspend a thread and wake it later—requiring it to wait for other threads' scheduling quanta to finish before resuming.</li>
-            <li><strong>Liveness &amp; priority inversion:</strong> A thread waiting on a lock cannot do anything else; if the lock holder hits a page fault, scheduling delay, infinite loop, or deadlock, waiters stall too—and a low-priority holder effectively downgrades a high-priority waiter to its priority (<em>priority inversion</em>).</li>
-            <li><strong>Why <code>volatile</code> alone fails:</strong> <code>++i</code> is three distinct operations (read, add 1, write); <code>volatile</code> guarantees visibility of individual reads/writes, not atomicity across read-modify-write or multi-variable invariants.</li>
+            <li><strong>Lock switching cost:</strong> Uncontended locks are fast. Under contention, the JVM or OS pauses a waiting thread and reschedules it later, costing huge time compared to a few lines of math.</li>
+            <li><strong>Stalls &amp; priority inversion:</strong> A thread waiting for a lock makes zero progress. If the lock holder hits a page fault, slow disk, infinite loop, or deadlock, waiters freeze too. Worse, a low-priority holder slows down a high-priority waiter to its own speed (<em>priority inversion</em>).</li>
+            <li><strong>Why <code>volatile</code> is not enough:</strong> <code>++i</code> is three steps: read, add 1, and write. <code>volatile</code> makes each single read or write visible, but cannot keep all three steps together as one atomic action.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -82,33 +82,33 @@ public int next() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Locks remain simpler and more appropriate for coarse-grained multi-field invariants, whereas atomic updates only eliminate scheduling overhead when the operation can be reduced to a single atomic variable update.</li>
-            <li><strong>When NOT to use atomics:</strong> When an operation must block waiting for external conditions or coordinate multiple unrelated mutable variables that cannot be bundled into an immutable state object.</li>
-            <li><strong>How it breaks:</strong> Replacing <code>synchronized</code> with <code>volatile</code> on a counter or sequence generator passes light single-threaded tests and silently loses updates under concurrent load.</li>
+            <li><strong>Cost / Trade-off:</strong> Locks stay simpler and better for multi-field updates. Atomics save scheduling overhead only when the whole task shrinks to a single atomic variable update.</li>
+            <li><strong>When NOT to use atomics:</strong> Skip atomics when a thread must wait for an external state, or when multiple fields change together and cannot sit inside one immutable object.</li>
+            <li><strong>How it breaks:</strong> Swapping <code>synchronized</code> for <code>volatile</code> on a counter passes light tests and silently drops counts under real traffic.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain three distinct disadvantages of lock-based synchronization for fine-grained shared state, and why <code>volatile</code> alone cannot replace locks for a counter.</p>
+          <p>Name three drawbacks of lock-based code for small shared state, and explain why <code>volatile</code> alone cannot replace locks for a counter.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Locks incur (1) high suspension/rescheduling/context-switch overhead relative to short critical sections under contention, (2) <em>priority inversion</em> when a low-priority lock holder delays a high-priority waiter, and (3) vulnerability to permanent blocking if a holder stalls or deadlocks. <code>volatile</code> avoids suspension and provides visibility, but cannot make compound read-modify-write sequences (read &rarr; +1 &rarr; write in <code>++i</code>) atomic.
+              Locks bring (1) heavy thread-pause and reschedule cost under contention compared to short work, (2) <em>priority inversion</em> when a low-priority holder delays a high-priority waiter, and (3) permanent stalls if a holder hangs or deadlocks. <code>volatile</code> skips pausing and keeps reads fresh, but cannot keep the three steps of <code>++i</code> (read &rarr; add 1 &rarr; write) atomic.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A low-priority background thread holds a <code>synchronized</code> lock while swapped out on a page fault; a high-priority request thread blocks trying to enter that monitor. What is this hazard called?</summary>
+            <summary>Scenario: A low-priority background thread holds a <code>synchronized</code> lock while swapped out on a page fault. A high-priority web thread blocks waiting for that lock. What is this problem called?</summary>
             <div class="qa-answer">
-              <strong>Priority inversion</strong>: because the high-priority thread cannot proceed until the lower-priority lock holder runs and releases the lock, its effective priority is downgraded to that of the low-priority thread.
+              <strong>Priority inversion</strong>. Because the high-priority thread cannot run until the low-priority holder finishes and unlocks, it effectively drops down to the low thread's priority.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Can <code>volatile</code> variables ever be used to implement mutexes or counters safely?</summary>
+            <summary>Scenario: Can <code>volatile</code> variables ever build locks or counters safely in Java?</summary>
             <div class="qa-answer">
-              In Java practice, no: <code>volatile</code> cannot make <code>++i</code> atomic. (While mutual-exclusion algorithms like Peterson's/Lamport's theoretically exist using <code>volatile</code> reads/writes—cited as Raynal 1986—they are wholly impractical compared to CAS/<code>Atomic*</code> or locks.)
+              In real Java code, no: <code>volatile</code> cannot make <code>++i</code> atomic. (Textbook lock algorithms like Peterson's or Lamport's exist using only <code>volatile</code> reads and writes—cited as Raynal 1986—but they are far too slow and complex compared to Compare-and-Swap (CAS), <code>Atomic*</code> classes, or locks.)
             </div>
           </details>
         </section>

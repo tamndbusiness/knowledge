@@ -44,32 +44,32 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><code>ObjectInputStream.readObject</code> acts as a magic constructor able to instantiate and execute code across virtually every <code>Serializable</code> class on the entire classpath—including JDK internals and third-party libraries. Deserializing untrusted streams exposes applications to remote code execution (via gadget chains) and trivial denial-of-service deserialization bombs even when your own classes contain zero bugs.</p>
+          <p><code>ObjectInputStream.readObject</code> acts like a hidden constructor that can build and run code from almost any <code>Serializable</code> class on your entire classpath—including JDK and third-party libraries. Reading untrusted byte streams lets attackers run remote code (using gadget chains) or freeze your server with tiny "deserialization bombs," even if your own code has zero bugs.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Java serialization is like letting anyone mail you a flat-pack box containing arbitrary power tools that automatically plug themselves in and start running the moment you open the lid. Even if your own living room furniture is safe, an attacker can chain together tools already sitting in your garage (libraries on the classpath) to take over the house—or mail a tiny Russian-doll puzzle that takes until the heat death of the sun to unpack. Instead, exchange plain shipping manifests like JSON or Protocol Buffers that only carry inert data.</p>
+          <p>Java serialization is like letting anyone mail you a box of power tools that automatically plug in and switch on the second you open the lid. Even if your own tools are safe, an attacker can chain together library tools already sitting in your garage to take over your server—or send a tiny Russian-doll puzzle that takes forever to unpack. Instead, send plain data formats like JSON or Protocol Buffers that only hold inert values.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>In any new system, avoid Java serialization completely; use a cross-platform structured-data representation such as <strong>JSON</strong> (text, human-readable) or <strong>Protocol Buffers / protobuf</strong> (compact binary with strict schemas, or <code>pbtxt</code> for text).</li>
-            <li>Never deserialize untrusted byte streams (including untrusted RMI, JMX, or JMS traffic).</li>
-            <li>If legacy systems force Java serialization, configure Java 9+ <code>java.io.ObjectInputFilter</code> using a strict <strong>whitelist</strong> (accepting only known-safe classes, never a blacklist).</li>
+            <li>In any new project, skip Java serialization completely. Use a cross-language data format like <strong>JSON</strong> (text, easy to read) or <strong>Protocol Buffers / protobuf</strong> (compact binary with strict schemas, or <code>pbtxt</code> for text).</li>
+            <li>Never deserialize untrusted bytes (including untrusted RMI, JMX, or JMS messages).</li>
+            <li>If old systems force you to use Java serialization, turn on Java 9+ <code>java.io.ObjectInputFilter</code> with a strict <strong>whitelist</strong> (allow only known-safe classes; never use a blocklist).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Deserializing raw untrusted bytes invites RCE &amp; DoS bombs
+              <pre><code>// Reading raw untrusted bytes risks remote code attacks &amp; freezes
 try (ObjectInputStream in = new ObjectInputStream(socketStream)) {
     Order order = (Order) in.readObject();
 }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Structured data representation (e.g., Protobuf / JSON)
+              <pre><code>// Plain data format (e.g., Protobuf / JSON)
 OrderProto.Order order = OrderProto.Order.parseFrom(socketStream);
-// Or legacy-only fallback: whitelist filter via ObjectInputFilter
+// Or old-system fallback: whitelist filter via ObjectInputFilter
 in.setObjectInputFilter(info -&gt;
     info.serialClass() != null &amp;&amp; allowed.contains(info.serialClass())
         ? Status.ALLOWED : Status.REJECTED);</code></pre>
@@ -79,33 +79,33 @@ in.setObjectInputFilter(info -&gt;
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> JSON and protobuf do not automatically serialize arbitrary cyclic object graphs; you map explicit attribute-value schemas, which adds minor DTO boilerplate in exchange for massive safety, speed, and cross-language portability.</li>
-            <li><strong>When NOT to use:</strong> Only retain Java serialization when constrained by legacy subsystems (RMI, legacy caches, or Java frameworks requiring <code>Serializable</code>), and gradually migrate away from it.</li>
-            <li><strong>How it breaks:</strong> Even a strict <code>ObjectInputFilter</code> class whitelist cannot stop a <em>deserialization bomb</em> built strictly from whitelisted JDK classes—such as 201 nested <code>HashSet</code> instances (5,744 bytes) that trigger over 2<sup>100</sup> <code>hashCode()</code> calls.</li>
+            <li><strong>Cost / Trade-off:</strong> JSON and protobuf do not automatically save circular object graphs. You map simple key-value schemas by hand, which takes a little extra DTO code in exchange for huge gains in safety, speed, and cross-language support.</li>
+            <li><strong>When NOT to use:</strong> Only keep Java serialization when older tools (like RMI, legacy caches, or old Java frameworks) require <code>Serializable</code>, and plan to move off it over time.</li>
+            <li><strong>How it breaks:</strong> Even a strict <code>ObjectInputFilter</code> whitelist cannot stop a <em>deserialization bomb</em> built only from allowed JDK classes—such as 201 nested <code>HashSet</code> objects (5,744 bytes) that trigger over 2<sup>100</sup> <code>hashCode()</code> calls.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does deserializing a 5,744-byte nested <code>HashSet</code> "deserialization bomb" hang a JVM indefinitely without triggering a <code>StackOverflowError</code> or exceeding memory limits?</p>
+          <p>Without looking at your notes, explain why reading a 5,744-byte nested <code>HashSet</code> "deserialization bomb" hangs a JVM forever without running out of memory or throwing <code>StackOverflowError</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Check:</strong> Two <code>HashSet</code>s at each of 100 levels each hold two child <code>HashSet</code>s; the graph has only 201 objects and bounded depth (100), so memory and stack depth stay small. However, deserializing each <code>HashSet</code> recomputes element <code>hashCode()</code> recursively across both branches, causing more than 2<sup>100</sup> <code>hashCode()</code> invocations.
+              <strong>Check:</strong> Each of 100 levels has two <code>HashSet</code>s pointing to two child <code>HashSet</code>s. There are only 201 objects and a depth of 100, so memory and call stack stay small. However, deserializing each <code>HashSet</code> calls <code>hashCode()</code> down both branches again and again, causing over 2<sup>100</sup> <code>hashCode()</code> calls.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your team audits every <code>Serializable</code> class you wrote and proves none have bugs. Why is your app still vulnerable if it calls <code>readObject()</code> on untrusted network bytes?</summary>
+            <summary>Scenario: Your team checks every <code>Serializable</code> class you wrote and confirms zero bugs. Why is your app still unsafe if it calls <code>readObject()</code> on untrusted network bytes?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Because <code>readObject()</code> can instantiate <em>any</em> <code>Serializable</code> class on the classpath—including JDK and third-party library classes (like Apache Commons Collections)—allowing attackers to assemble a <em>gadget chain</em> for remote code execution.
+              <strong>Answer:</strong> <code>readObject()</code> can create <em>any</em> <code>Serializable</code> class on the classpath, including JDK and library classes (like Apache Commons Collections). Attackers can link those classes into a <em>gadget chain</em> to run their own code.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You configure <code>ObjectInputFilter</code> to reject known dangerous gadget classes (blacklisting). Why does Effective Java strongly warn against this?</summary>
+            <summary>Scenario: You set <code>ObjectInputFilter</code> to block known dangerous classes (blacklisting). Why does Effective Java strongly warn against this?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Blacklisting only blocks previously discovered threats; newly discovered gadgets remain allowed. Always prefer whitelisting (rejecting everything by default except explicitly approved classes)—and remember even whitelisting cannot stop deserialization bombs.
+              <strong>Answer:</strong> A blocklist only stops old attacks that people already know about; new gadget classes still slip through. Always use a whitelist (reject everything unless it is on your short safe list)—and remember even whitelists cannot stop deserialization bombs.
             </div>
           </details>
         </section>

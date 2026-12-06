@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Operating system thread schedulers vary widely across platforms and JVM releases. Any program that depends on scheduler timing, <code>Thread.yield()</code>, thread priorities, or busy-waiting for correctness or performance breaks unpredictably when moved to another OS, CPU count, or load profile.</p>
+          <p>Different operating systems and JVM versions schedule threads very differently. Code that counts on thread timing, <code>Thread.yield()</code>, thread priorities, or spin loops for correctness or speed will break when moved to another OS, CPU count, or busy server.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Relying on the thread scheduler is like trying to time a baking recipe by hoping the delivery driver hits green lights. Calling <code>Thread.yield()</code> to "fix" a race is like honking politely and hoping traffic sorts itself out—it works differently on every road. Instead, keep only as many drivers on the road as there are lanes (runnable threads &le; CPU cores), and park everyone else cleanly at a rest stop until signaled.</p>
+          <p>Depending on the thread scheduler is like timing a cake recipe by hoping a driver hits all green lights. Calling <code>Thread.yield()</code> to "fix" a race bug is like honking politely and hoping traffic clears—it behaves differently on every street. Keep only about as many active drivers on the road as there are lanes (runnable threads &le; CPU cores), and park everyone else at a rest stop until signaled.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Keep the average number of <strong>runnable</strong> threads not significantly greater than the number of processor cores (waiting/blocked threads are not runnable).</li>
-            <li>Ensure threads never stay runnable unless doing useful work—size thread pools appropriately and keep tasks reasonably sized.</li>
-            <li>Never busy-wait in a loop polling a shared variable; park threads on real synchronizers (<code>CountDownLatch</code>, <code>BlockingQueue</code>).</li>
-            <li>Never insert <code>Thread.yield()</code> or tweak thread priorities to fix a concurrency or liveness bug.</li>
+            <li>Keep the average count of <strong>runnable</strong> threads close to the number of CPU cores (waiting or blocked threads do not count as runnable).</li>
+            <li>Threads should only stay runnable when doing real work. Size thread pools properly and keep tasks reasonably small.</li>
+            <li>Never spin in a busy-wait loop checking a shared flag. Park waiting threads using real tools like <code>CountDownLatch</code> or <code>BlockingQueue</code>.</li>
+            <li>Never add <code>Thread.yield()</code> or change thread priorities to fix a race or hang bug.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Busy-waiting burns CPU &amp; depends on scheduler (~10x slower)
+              <pre><code>// Busy-waiting wastes CPU &amp; relies on scheduler (~10x slower)
 public void await() {
     while (true) {
         synchronized (this) {
@@ -72,11 +72,11 @@ public void await() {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Park thread properly using standard CountDownLatch
+              <pre><code>// Park thread cleanly with standard CountDownLatch
 private final CountDownLatch latch = new CountDownLatch(n);
 
 public void awaitReady() throws InterruptedException {
-    latch.await(); // Non-runnable while waiting
+    latch.await(); // Parked, not runnable while waiting
 }</code></pre>
             </div>
           </div>
@@ -84,14 +84,14 @@ public void awaitReady() throws InterruptedException {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Parking and waking threads via synchronizers involves OS context-switch overhead, which is negligible compared to burning 100% CPU in a busy-wait loop across hundreds of threads.</li>
-            <li><strong>When NOT to use:</strong> Thread priorities may occasionally be used sparingly to tune quality-of-service responsiveness in an <em>already-correct</em> application, but never as a correctness mechanism.</li>
-            <li><strong>How it breaks:</strong> <code>Thread.yield()</code> has no testable semantics—a yield call that happens to make a broken program pass on your laptop can degrade performance or re-expose the race on a production JVM.</li>
+            <li><strong>Cost / Trade-off:</strong> Parking and waking threads with synchronizers has a tiny OS switch cost, but it is far cheaper than burning 100% CPU in spin loops across many threads.</li>
+            <li><strong>When NOT to use:</strong> You can rarely use thread priorities to fine-tune response speed in a program that is <em>already</em> correct, but never rely on them for correctness.</li>
+            <li><strong>How it breaks:</strong> <code>Thread.yield()</code> has no guaranteed rules. A yield call that makes a broken test pass on your laptop can slow things down or fail again on a production server.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>You inherit a test harness where a thread spins in <code>while (!ready) { Thread.yield(); }</code> waiting for a worker to finish. Replace both the busy-wait and <code>Thread.yield()</code> with a proper single-use synchronizer.</p>
+          <p>Without looking at your notes, fix a test where a thread loops in <code>while (!ready) { Thread.yield(); }</code> waiting for a worker to finish. Replace both the loop and <code>Thread.yield()</code> with a single-use synchronizer.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -103,23 +103,23 @@ executor.execute(() -&gt; {
         done.countDown();
     }
 });
-done.await(); // Parks cleanly without busy-waiting or Thread.yield()</code></pre>
-              <strong>Check:</strong> Thread stays non-runnable until <code>done.countDown()</code> fires, eliminating scheduler dependence and wasted CPU cycles.
+done.await(); // Parks cleanly with no busy-wait or Thread.yield()</code></pre>
+              <strong>Check:</strong> The waiting thread sleeps until <code>done.countDown()</code> runs, removing scheduler guesses and wasted CPU work.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your server runs 500 threads, 490 of which are blocked on <code>BlockingQueue.take()</code>, on an 8-core machine. Does this violate "keep runnable threads near CPU count"?</summary>
+            <summary>Scenario: Your server has 500 threads on an 8-core machine, and 490 of them are parked on <code>BlockingQueue.take()</code>. Does this break the rule "keep runnable threads near CPU count"?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> No. Total thread count is not the same as <em>runnable</em> thread count. Threads parked on I/O or <code>BlockingQueue.take()</code> are waiting, not runnable, so the scheduler only juggles the 10 active threads.
+              <strong>Answer:</strong> No. Total threads are not the same as <em>runnable</em> threads. Threads waiting on I/O or <code>BlockingQueue.take()</code> are parked, so the scheduler only juggles the 10 active threads.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A developer adds <code>Thread.yield()</code> inside a spinning loop and all flaky unit tests start passing on macOS, then fail in Linux CI. Why?</summary>
+            <summary>Scenario: A teammate puts <code>Thread.yield()</code> inside a loop and flaky tests start passing on macOS, then fail on Linux CI. Why?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>Thread.yield()</code> is merely an unstandardized hint to the OS scheduler with no testable semantics; one JVM may reschedule, another may treat it as a no-op, leaving the underlying synchronization bug intact.
+              <strong>Answer:</strong> <code>Thread.yield()</code> is just a loose hint to the OS scheduler with no strict rule. One JVM may switch threads while another ignores it, leaving the real sync bug unfixed.
             </div>
           </details>
         </section>

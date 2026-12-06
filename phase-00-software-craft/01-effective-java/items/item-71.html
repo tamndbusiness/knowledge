@@ -44,36 +44,36 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Every checked exception forces callers into a <code>try-catch</code> block or a <code>throws</code> declaration and prevents calling the method directly inside Java Streams. When callers cannot prevent the error or take meaningful recovery action, checked exceptions cause developers to write sloppy catch blocks that swallow errors or exit abruptly.</p>
+          <p>Every checked exception forces callers to write a <code>try-catch</code> block or a <code>throws</code> clause, and stops them from calling the method directly inside Java Streams. When callers cannot prevent the error or recover from it, checked exceptions push people to write lazy <code>catch</code> blocks that hide errors or crash the app.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Making a method throw a checked exception is like requiring a signed waiver at a coffee shop before every sip. If there is a real risk of a peanut allergy you can avoid by picking oat milk, the waiver helps; if the only thing the customer can do when handed a broken cup is throw their hands up and leave, the waiver just clogs the line. Worse, in an assembly line (Java Streams), every single worker has to stop and process paperwork for one rare defect.</p>
+          <p>Adding a checked exception is like forcing coffee shop customers to sign a waiver before every sip. If there is a real allergy risk they can avoid by picking oat milk, the waiver helps. If all they can do with a broken cup is throw up their hands and leave, the waiver just slows the line—and in a fast assembly line (Java Streams), every worker must stop to file paperwork.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Apply the litmus test: can the caller prevent the condition by proper API use, or take meaningful recovery action once caught? If the best catch block is <code>throw new AssertionError()</code> or <code>System.exit(1)</code>, use an unchecked exception.</li>
-            <li>To eliminate a sole checked exception, first consider returning an <code>Optional&lt;T&gt;</code> when failure needs no rich diagnostic payload.</li>
-            <li>Alternatively, split the method into a boolean state-testing method (<code>actionPermitted</code>) and an action method throwing an unchecked exception on invalid calls.</li>
+            <li>Use this simple test: can callers avoid the error by using the API properly, or recover in a useful way if they catch it? If the best catch block is <code>throw new AssertionError()</code> or <code>System.exit(1)</code>, use an unchecked exception.</li>
+            <li>To remove a single checked exception when callers do not need rich error details, consider returning <code>Optional&lt;T&gt;</code> instead.</li>
+            <li>Or split the method into a boolean check method (<code>actionPermitted</code>) and an action method that throws an unchecked exception on bad calls.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Sole checked exception blocks clean usage &amp; streams
+              <pre><code>// Single checked exception blocks clean code &amp; streams
 try {
     obj.action(args);
 } catch (TheCheckedException e) {
-    throw new AssertionError(e); // Caller can't recover
+    throw new AssertionError(e); // Caller cannot recover
 }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// State-testing + unchecked exception (when safe)
+              <pre><code>// State-check + unchecked exception (when single-threaded/safe)
 if (obj.actionPermitted(args)) {
     obj.action(args);
 } else {
-    // Handle gracefully without forced try-catch
+    // Handle cleanly without forced try-catch
 }</code></pre>
             </div>
           </div>
@@ -81,14 +81,14 @@ if (obj.actionPermitted(args)) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Returning <code>Optional&lt;T&gt;</code> removes <code>try-catch</code> boilerplate and works smoothly in Streams, but discards the exception type and detailed failure metadata.</li>
-            <li><strong>When NOT to use:</strong> Do not split into <code>actionPermitted</code> + <code>action</code> if the object is accessed concurrently without external synchronization (race condition between check and action) or if <code>actionPermitted</code> duplicates the expensive work of <code>action</code>.</li>
-            <li><strong>How it breaks:</strong> Overusing checked exceptions on unrecoverable operations trains callers to write empty catch blocks or wrap everything in <code>RuntimeException</code> inside lambdas, defeating checked exceptions altogether.</li>
+            <li><strong>Cost / Trade-off:</strong> Returning <code>Optional&lt;T&gt;</code> removes <code>try-catch</code> clutter and works smoothly inside Streams, though it drops the exception type and detailed error info.</li>
+            <li><strong>When NOT to use:</strong> Do not split into <code>actionPermitted</code> plus <code>action</code> if threads share the object without locks (race condition between check and action), or if <code>actionPermitted</code> repeats expensive work.</li>
+            <li><strong>How it breaks:</strong> Overusing checked exceptions on unrecoverable errors trains developers to write empty catch blocks or wrap everything in <code>RuntimeException</code> inside lambdas, ruining the point of checked exceptions.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Refactor <code>User parseConfig(Path path) throws InvalidConfigException</code> so callers processing a <code>Stream&lt;Path&gt;</code> can filter/map cleanly without checked exception wrappers, assuming callers only care whether a valid config was produced.</p>
+          <p>Rewrite <code>User parseConfig(Path path) throws InvalidConfigException</code> so a <code>Stream&lt;Path&gt;</code> can map and collect valid users cleanly without <code>try-catch</code>, assuming callers only care if a valid config was parsed.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -99,22 +99,22 @@ List&lt;User&gt; users = paths.stream()
     .map(this::parseConfig)
     .flatMap(Optional::stream)
     .toList();</code></pre>
-              <strong>Check:</strong> Returning <code>Optional&lt;User&gt;</code> eliminates the sole checked exception when the caller needs no extra diagnostic details on failure.
+              <strong>Check:</strong> Returning <code>Optional&lt;User&gt;</code> removes the single checked exception when callers do not need extra error details on failure.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A method already throws two checked exceptions (<code>IOException</code>, <code>TimeoutException</code>). Why is adding a third checked exception far less painful than adding the first checked exception to a method that throws none?</summary>
+            <summary>Scenario: A method already throws two checked exceptions (<code>IOException</code>, <code>TimeoutException</code>). Why is adding a third checked exception much less painful than adding the very first one?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Callers of a method with existing checked exceptions already have to wrap the call in a <code>try</code> block and cannot use it directly in streams; a third checked exception only adds a <code>catch</code> clause, whereas a sole checked exception forces the entire <code>try</code> structure and blocks stream usage.
+              <strong>Answer:</strong> Callers already have to wrap the call in a <code>try</code> block and cannot use it straight inside streams. Adding a third checked exception only adds one more <code>catch</code> clause, whereas the first checked exception forces the whole <code>try</code> block and blocks stream use.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You refactor <code>withdraw(Money) throws InsufficientFundsException</code> on a shared concurrent bank account into <code>canWithdraw(Money)</code> + unchecked <code>withdraw(Money)</code>. What subtle bug did you introduce?</summary>
+            <summary>Scenario: You split <code>withdraw(Money) throws InsufficientFundsException</code> on a shared concurrent bank account into <code>canWithdraw(Money)</code> plus unchecked <code>withdraw(Money)</code>. What bug did you add?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> A check-then-act race condition: another thread can drain the account between <code>canWithdraw</code> and <code>withdraw</code>. On concurrently accessed objects, use <code>Optional</code> or a checked/atomic result object instead of splitting into a state-testing method.
+              <strong>Answer:</strong> A check-then-act race condition: another thread can drain the account between <code>canWithdraw</code> and <code>withdraw</code>. On shared concurrent objects, use <code>Optional</code> or a checked/atomic result object instead of splitting out a check method.
             </div>
           </details>
         </section>

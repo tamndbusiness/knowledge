@@ -44,19 +44,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>A program can fail to make progress even without a cyclic lock deadlock. If CPU time or locks are monopolized by greedy threads (<em>starvation</em>), if locks are held across slow work (<em>poor responsiveness</em>), or if unblocked threads keep retrying an operation that immediately fails or collides (<em>livelock</em>), tasks stall indefinitely while consuming CPU or starving peer threads.</p>
+          <p>A program can still stall even with zero deadlocks. Greedy threads can hog CPU time or locks (<em>starvation</em>). Threads can hold locks across slow work (<em>poor responsiveness</em>). Or active threads can keep retrying work that always fails or collides (<em>livelock</em>), burning CPU while getting nothing done.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><strong>Starvation</strong> is a VIP line where high-priority guests keep cutting ahead so a regular-priority diner never gets seated. <strong>Poor responsiveness</strong> is someone locking the restroom door to read an entire novel inside. <strong>Livelock</strong> is two overly polite people walking toward each other in a hallway: both step left, collide, both step right, collide—working hard, never blocked, yet never getting past each other until one pauses for a random beat.</p>
+          <p><strong>Starvation</strong> is a VIP line where high-priority guests keep cutting ahead so a regular diner never gets seated. <strong>Poor responsiveness</strong> is someone locking the bathroom door to read a whole novel inside. <strong>Livelock</strong> is two overly polite people meeting in a hallway: both step left, bump, both step right, bump—moving constantly, never blocked, yet never passing until one pauses for a random moment.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Starvation:</strong> Caused by abusing Java's 10 thread priorities (which map differently across OS schedulers—some OSes collapse multiple Java priorities onto one OS level) or by executing nonterminating loops/waits while holding a lock. Keep all threads at <code>Thread.NORM_PRIORITY</code> unless lowering CPU-bound background work in favor of a GUI event thread.</li>
-            <li><strong>Poor responsiveness:</strong> Happens when CPU-heavy background threads starve foreground UI threads or when a thread holds a lock while iterating a large collection and doing heavy per-element work.</li>
-            <li><strong>Livelock:</strong> Occurs when a thread is runnable (not blocked) but makes zero progress—either a "poison message" rolled back to the head of a transactional queue and retried forever, or symmetric peers backing off identically (like Ethernet collisions without random jitter).</li>
-            <li><strong>Livelock cure:</strong> Distinguish permanent errors from transient ones (dead-letter poison messages instead of infinite rollback), and add a randomized wait plus exponential backoff to retries.</li>
+            <li><strong>Starvation:</strong> Often caused by abusing Java's 10 thread priorities (some OSes merge several Java priorities into one level) or running endless loops while holding a lock. Leave threads at <code>Thread.NORM_PRIORITY</code> unless you lower CPU-heavy background work so a UI thread stays snappy.</li>
+            <li><strong>Poor responsiveness:</strong> Happens when CPU-heavy background tasks starve UI threads, or when a thread holds a lock while looping over a huge list and doing slow work per item.</li>
+            <li><strong>Livelock:</strong> A thread stays runnable (not blocked) but makes zero real progress. Common causes: a broken "poison message" rolled back to the front of a queue and retried forever, or two threads backing off for the exact same wait time and colliding again.</li>
+            <li><strong>Livelock cure:</strong> Separate permanent bugs from short-lived errors (move poison messages to a dead-letter queue instead of rolling them back forever). For retries, add random wait times and exponential backoff (doubling the wait on each retry).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ while (!tryAcquireBoth()) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Leaving threads at default priority surrenders fine-grained scheduling control, and randomized backoff adds latency when collisions occur—both are tiny prices for portable liveness across OSes.</li>
-            <li><strong>When NOT to use:</strong> One valid case for adjusting priority is <em>lowering</em> the priority of CPU-intensive background threads in a GUI app so they do not starve the Event Dispatch Thread; never rely on priorities for correctness.</li>
-            <li><strong>How it breaks:</strong> Overeager error-recovery code that treats a deterministic bug (e.g., malformed poison message) as transient will spin at 100% throughput rolling back and re-queuing the same message forever.</li>
+            <li><strong>Cost / Trade-off:</strong> Keeping default priorities gives up fine scheduling control, and random backoff adds a short delay when collisions happen. Both are small prices for code that stays alive across every OS.</li>
+            <li><strong>When NOT to use:</strong> One good reason to change priority is <em>lowering</em> CPU-heavy background threads in a GUI app so they do not starve the Event Dispatch Thread. Never depend on thread priorities for program correctness.</li>
+            <li><strong>How it breaks:</strong> Overeager error handlers treat a permanent bug (like a malformed poison message) as temporary, spinning at 100% speed rolling back and re-reading the same broken item forever.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>You spot scattered <code>Thread.yield()</code> and <code>Thread.sleep(0)</code> calls inside a codebase that also tweaks <code>setPriority(...)</code>. Why is this a red flag according to JCIP 10.3.1, and what does JLS 17.9 guarantee about <code>Thread.yield()</code>?</p>
+          <p>You see odd <code>Thread.yield()</code> and <code>Thread.sleep(0)</code> calls in code that also changes <code>setPriority(...)</code>. Why is this a warning sign in JCIP 10.3.1, and what does JLS 17.9 promise about <code>Thread.yield()</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> Oddly placed <code>Thread.sleep</code> and <code>Thread.yield</code> calls usually mean someone tried to band-aid starvation or responsiveness bugs caused by priority tweaking. Under JLS 17.9, the semantics of <code>Thread.yield()</code> and <code>Thread.sleep(0)</code> are undefined—the JVM is free to treat them as complete no-ops rather than yielding to equal-priority threads.</p>
+              <p><strong>Check:</strong> Odd <code>Thread.sleep</code> and <code>Thread.yield</code> calls usually mean someone tried to patch starvation or lag caused by tweaking priorities. Under JLS 17.9, <code>Thread.yield()</code> and <code>Thread.sleep(0)</code> have no guaranteed behavior—the JVM is allowed to treat them as complete no-ops (doing nothing at all).</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A transactional JMS consumer throws a <code>NullPointerException</code> on one malformed payload, rolls back the transaction (putting the message back at the queue head), and immediately dequeues it again in an infinite loop. Which liveness hazard is this?</summary>
+            <summary>Scenario: A transactional JMS consumer throws a <code>NullPointerException</code> on one bad message, rolls back (putting it back at the front of the queue), and immediately reads it again in an endless loop. Which liveness hazard is this?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <em>Livelock</em> (the "poison message" problem). The thread is not blocked, yet it never makes forward progress because overeager error recovery treats an unrecoverable bug as recoverable.
+              <strong>Answer:</strong> <em>Livelock</em> (the "poison message" problem). The thread is not blocked, yet it never finishes real work because overeager error recovery treats a permanent bug as a temporary glitch.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Two threads using polled <code>tryLock()</code> detect contention, release their first lock, sleep for an identical <code>50 ms</code>, and retry simultaneously over and over. How do you break the symmetry?</summary>
+            <summary>Scenario: Two threads using <code>tryLock()</code> hit contention, drop their first lock, sleep for an identical <code>50 ms</code>, and collide again over and over. How do you break the symmetry?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Introduce a random component (and optionally exponential backoff) into the retry sleep duration, just as Ethernet adds randomized exponential backoff after packet collisions.
+              <strong>Answer:</strong> Add a random delay (and optionally exponential backoff) to the retry sleep time, just like Ethernet adds random backoff after packet collisions.
             </div>
           </details>
         </section>

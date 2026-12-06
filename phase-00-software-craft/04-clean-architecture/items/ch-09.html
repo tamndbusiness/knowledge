@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>In 1988, Barbara Liskov defined subtyping behaviorally: if for every object $o_1$ of type $S$ there is an object $o_2$ of type $T$ such that every program $P$ written in terms of $T$ behaves identically when $o_1$ is substituted for $o_2$, then $S$ is a subtype of $T$. In plain terms: <strong>interchangeable parts must honor the caller's behavioral contract</strong>, not just match method signatures. While originally applied to class inheritance (valid: <code>PersonalLicense</code> and <code>BusinessLicense</code> substituting for <code>License</code> in <code>Billing</code>; invalid: <code>Square</code> extending mutable <code>Rectangle</code>), LSP scales up to interfaces and distributed services—where a single non-substitutable REST endpoint pollutes an entire system's architecture with special cases and configuration tables.</p>
+          <p>In 1988, Barbara Liskov defined subtyping by behavior: if <code>S</code> is a subtype of <code>T</code>, any program using <code>T</code> must still work the exact same way when you swap in an object of type <code>S</code>. In plain words: <strong>swappable parts must keep the caller's behavioral promise</strong>, not just match method names. For class inheritance, <code>PersonalLicense</code> and <code>BusinessLicense</code> validly replace <code>License</code> in <code>Billing</code>, while a <code>Square</code> subclass breaks a mutable <code>Rectangle</code>. Today, <strong>LSP</strong> (Liskov Substitution Principle) also applies to interfaces and web services. One non-matching REST endpoint can force special-case checks and config tables across an entire system.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of standard electrical wall plugs across a hotel chain—except one major vendor ("Acme") quietly swaps the hot and neutral prongs or uses a slightly narrower spacing. Even though Acme's plug looks like an "adapter-compatible subtype," your universal travel charger can no longer blindly plug in everywhere. First you add a special-case rule: <em>"if hotel == Acme, wire differently."</em> Then Acme buys Purple Cab / another chain, keeping separate brands on unified backends, and your special-case <code>if</code> breaks—forcing you to build a giant lookup database mapping every URI pattern to custom payload templates. A tiny behavioral contract mismatch at the edge forced massive extra machinery into the core architecture.</p>
+          <p>Think of standard wall outlets across a hotel chain—except one vendor ("Acme") swaps two wires or uses narrower prongs. Acme's outlet still looks like a normal plug, but your travel charger can no longer plug in blindly. First you add a special rule: <em>"if hotel == Acme, wire it differently."</em> Then Acme buys Purple Cab / another chain and keeps both brand names on the same backend. Your special-case <code>if</code> breaks, forcing you to build a huge lookup database mapping every URL pattern to custom payloads. One small contract mismatch at the edge forced massive extra machinery into the core system.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Verify Behavioral Contracts, Not Just Signatures:</strong> Check preconditions, postconditions, and invariants from the <em>caller's</em> viewpoint (e.g., a <code>Rectangle</code> caller expects independent <code>setW(5); setH(2);</code> to yield <code>area() == 10</code>—<code>Square</code> breaks that invariant).</li>
-            <li><strong>Eliminate Subtype-Detection Branches:</strong> Whenever callers need <code>instanceof</code>, special URI checks (<code>uri.startsWith("acme.com")</code>), or exception-catching workarounds for one implementation, LSP is violated.</li>
-            <li><strong>Apply LSP Across Architectural Boundaries:</strong> Enforce identical semantics across Java interfaces, duck-typed modules, and external REST/RPC endpoints (e.g., all taxi dispatch services honoring <code>/pickupAddress/.../pickupTime/.../destination/...</code>).</li>
-            <li><strong>Contain Non-Conforming Legacy Externals at the Edge:</strong> If an external provider breaks the contract (like Acme's <code>/dest/</code> abbreviation), isolate the translation inside a dedicated adapter plugin rather than polluting core dispatch logic or injecting vendor names into business code.</li>
+            <li><strong>Check Behavior, Not Just Signatures:</strong> Check inputs, outputs, and rules from the <em>caller's</em> side (a <code>Rectangle</code> user expects <code>setW(5); setH(2);</code> to give <code>area() == 10</code>, which <code>Square</code> breaks).</li>
+            <li><strong>Remove Type-Checking Branches:</strong> Whenever callers need <code>instanceof</code>, special URL checks (<code>uri.startsWith("acme.com")</code>), or catch blocks for one subtype, LSP is broken.</li>
+            <li><strong>Apply LSP Across Boundaries:</strong> Keep the same behavior promise across Java interfaces, modules, and external REST endpoints (all taxi services honoring <code>/pickupAddress/.../pickupTime/.../destination/...</code>).</li>
+            <li><strong>Isolate Quirky Third Parties at the Edge:</strong> When an outside service breaks the standard (like Acme using <code>/dest/</code>), translate it inside a dedicated adapter plugin. Never leak vendor names into core business code.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -98,20 +98,20 @@ public interface DispatchService {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Modeling true behavioral subtypes often means abandoning tempting real-world taxonomies ("a square <em>is</em> a rectangle in geometry!") and writing extra edge adapters when third-party APIs diverge.</li>
-            <li><strong>When NOT to use:</strong> Do not force unrelated types under a shared base interface with dummy/<code>UnsupportedOperationException</code> methods just to avoid two small interfaces; use ISP to keep contracts honest.</li>
-            <li><strong>How it breaks:</strong> Letting one non-conforming implementation or REST service leak into core code causes "<code>if (acme)</code>" contamination—which collapses as soon as companies merge (Acme buys Purple Taxi), forcing you to maintain a fragile configuration database of URI templates just to compensate for broken substitutability.</li>
+            <li><strong>Cost / Trade-off:</strong> Modeling true behavioral subtypes means dropping tempting real-world labels ("a square <em>is</em> a rectangle in math!") and writing edge adapters when outside APIs differ.</li>
+            <li><strong>When NOT to use:</strong> Do not force mismatched classes under one parent interface with dummy methods that throw <code>UnsupportedOperationException</code>. Use smaller, honest interfaces (ISP) instead.</li>
+            <li><strong>How it breaks:</strong> Letting one non-matching class or REST API leak into core code causes "<code>if (acme)</code>" checks everywhere. When companies merge (Acme buys Purple Taxi), those checks break and force you to build a fragile config database of URL templates.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain why <code>Square extends Rectangle</code> violates LSP even though mathematically every square is a rectangle, and summarize how Martin's Taxi Dispatch Aggregator story proves LSP is an architectural principle rather than just an inheritance rule.</p>
+          <p>Explain why <code>Square extends Rectangle</code> breaks LSP even though every square is a rectangle in math. Then summarize how Martin's Taxi Dispatch Aggregator story shows LSP is an architecture rule, not just a class rule.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Square/Rectangle:</strong> Types in software represent <em>behaviors</em>, not static mathematical sets. <code>Rectangle</code> exposes independently mutable width and height; <code>Square</code> couples them, breaking client expectations (<code>setW(5); setH(2); area() == 10</code>) and forcing callers to inspect concrete types.<br>
-              <strong>Taxi Aggregator:</strong> Every cab company implements a REST dispatch contract using <code>/destination/</code>—except Acme, which uses <code>/dest/</code>. Hardcoding <code>if (uri.startsWith("acme.com"))</code> breaks on corporate mergers (Acme buying Purple Taxi), forcing the architect to build a complex URI-keyed configuration database. A tiny substitutability failure polluted the entire architecture.
+              <strong>Square/Rectangle:</strong> Software types represent <em>behaviors</em>, not static math sets. <code>Rectangle</code> lets callers change width and height separately; <code>Square</code> links them, breaking caller expectations (<code>setW(5); setH(2); area() == 10</code>) and forcing callers to check concrete types.<br>
+              <strong>Taxi Aggregator:</strong> Every cab company uses <code>/destination/</code> in its REST contract—except Acme, which uses <code>/dest/</code>. Hardcoding <code>if (uri.startsWith("acme.com"))</code> breaks when companies merge (Acme buying Purple Taxi), forcing the team to build a complex URI lookup database. One small contract mismatch polluted the whole architecture.
             </div>
           </details>
         </section>
@@ -119,15 +119,15 @@ public interface DispatchService {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You define a Java <code>PaymentGateway</code> interface with <code>refund(TransactionId)</code>, and a new crypto payment provider implements it by throwing <code>UnsupportedOperationException</code> because crypto payments are irreversible. Why does this violate LSP?</summary>
+            <summary>Scenario: Your Java <code>PaymentGateway</code> interface has <code>refund(TransactionId)</code>. A new crypto provider implements it by throwing <code>UnsupportedOperationException</code> because crypto cannot be refunded. Why does this break LSP?</summary>
             <div class="qa-answer">
-              Callers written against <code>PaymentGateway</code> expect <code>refund()</code> to succeed or return a normal domain failure—not throw an unexpected runtime exception. Every caller would now need <code>if (gateway instanceof CryptoGateway)</code> checks, proving <code>CryptoGateway</code> is not behaviorally substitutable for <code>PaymentGateway</code>. Segregate refundable vs. chargeable capabilities instead.
+              Callers using <code>PaymentGateway</code> expect <code>refund()</code> to work or return a normal domain error, not crash with an unexpected exception. Every caller would now need <code>if (gateway instanceof CryptoGateway)</code> checks, proving <code>CryptoGateway</code> is not a valid substitute. Split refundable and chargeable contracts into separate interfaces instead.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: In the Taxi Aggregator case study, why was hardcoding <code>if (driver.getDispatchUri().startsWith("acme.com"))</code> both architecturally fragile and a potential security/correctness hazard?</summary>
+            <summary>Scenario: In the Taxi Aggregator story, why was hardcoding <code>if (driver.getDispatchUri().startsWith("acme.com"))</code> fragile and risky for the architecture?</summary>
             <div class="qa-answer">
-              Embedding vendor domain strings inside core dispatch logic tightly couples the architecture to external branding and breaks whenever companies merge or rebrand (e.g., Acme acquires Purple Taxi and unifies backends while keeping separate domains), forcing costly configuration-driven workarounds across the system.
+              Putting vendor domain names inside core dispatch code ties your architecture to outside company branding. It breaks as soon as companies merge or rebrand (such as Acme buying Purple Taxi and sharing one backend under two domains), forcing messy config workarounds across the system.
             </div>
           </details>
         </section>

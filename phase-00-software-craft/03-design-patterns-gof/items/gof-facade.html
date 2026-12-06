@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Provide a unified interface to a set of interfaces in a subsystem. Facade defines a higher-level interface that makes the subsystem easier to use. As subsystems evolve (often using patterns like Builder, Composite, and Visitor), they split into many small, customizable classes (e.g., <code>Scanner</code>, <code>Parser</code>, <code>ProgramNodeBuilder</code>, <code>CodeGenerator</code>). Most clients just want to call <code>compile(source, out)</code>—not manually wire five low-level subsystem objects and couple themselves to internal subsystem churn.</p>
+          <p><strong>GoF Intent:</strong> Give one clean, unified interface for a whole group of classes inside a subsystem. A Facade builds a simpler entry point on top of lower-level parts. Large subsystems split into many small classes (like <code>Scanner</code>, <code>Parser</code>, <code>ProgramNodeBuilder</code>, and <code>CodeGenerator</code>). Most callers only want to call <code>compile(source, out)</code>—they should not have to wire five internal classes or break whenever those internal classes change.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of ordering room service through a hotel concierge instead of calling the kitchen chef, the sommelier, the billing desk, and the bellhop yourself in exact sequence. The concierge is a <strong>Facade</strong>: they know which internal departments to call and in what order, shielding regular guests from internal complexity—while still allowing a VIP event planner (an advanced client) to talk directly to the chef when custom behavior is genuinely required.</p>
+          <p>Think of calling one hotel concierge for room service instead of calling the chef, wine steward, billing desk, and bellhop in exact order. The concierge is a <strong>Facade</strong>: they know which staff members to call and in what order, hiding the messy steps from guests. At the same time, an event planner with special needs can still walk straight to the kitchen and talk to the chef directly.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Facade</code> (<code>Compiler</code>) knows which subsystem classes handle each step and delegates client requests to them; <code>Subsystem classes</code> (<code>Scanner</code>, <code>Parser</code>, <code>ProgramNodeBuilder</code>, <code>RISCCodeGenerator</code>) implement the actual work and keep <strong>zero references to the Facade</strong>.</li>
-            <li><strong>Information Hiding &amp; Layering:</strong> A facade does <em>not</em> prohibit advanced clients from accessing subsystem classes directly—you choose between ease of use and full customizability. In Java, you can hide internal-only subsystem classes as package-private (or unexported in a JPMS <code>module-info.java</code>) while exposing only the <code>public</code> Facade and select public APIs.</li>
-            <li><strong>JDK Examples:</strong> <code>java.nio.file.Files</code> (a high-level facade over <code>FileSystem</code>, <code>FileSystemProvider</code>, <code>SeekableByteChannel</code>, and attribute views), <code>java.net.http.HttpClient</code>, and <code>javax.faces.context.FacesContext</code>.</li>
+            <li><strong>Participants:</strong> <code>Facade</code> (<code>Compiler</code>) knows which helper classes do each step and forwards calls to them. <code>Subsystem classes</code> (<code>Scanner</code>, <code>Parser</code>, <code>ProgramNodeBuilder</code>, <code>RISCCodeGenerator</code>) do the real work and keep <strong>zero links back to the Facade</strong>.</li>
+            <li><strong>Information Hiding &amp; Layering:</strong> A facade does <em>not</em> have to block power users from using inner classes directly. In Java, you can hide internal helpers as package-private (or unexported in a JPMS <code>module-info.java</code>), while keeping the <code>public</code> Facade and key extension classes visible.</li>
+            <li><strong>JDK Examples:</strong> Look at <code>java.nio.file.Files</code> (a simple facade over <code>FileSystem</code>, <code>FileSystemProvider</code>, <code>SeekableByteChannel</code>, and attribute views), <code>java.net.http.HttpClient</code>, and <code>javax.faces.context.FacesContext</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -91,33 +91,33 @@ new Compiler().compile(sourceReader, out);</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Consequences:</strong> Shields clients from subsystem details, promotes weak coupling and layered architecture, eliminates circular dependencies, and cuts recompilation/rebuild blast radius when subsystem internals change.</li>
-            <li><strong>Abstract / Configurable Facade:</strong> You can make <code>Facade</code> an interface or constructor-inject subsystem components (e.g., <code>Compiler(CodeGenerator)</code>) if multiple backend targets are needed—though over-parameterizing the facade defeats its primary mission of simplifying the common case.</li>
-            <li><strong>God-Object Anti-Pattern:</strong> A Facade should orchestrate and delegate, <em>not</em> swallow business logic that belongs inside subsystem classes; otherwise it turns into an unmaintainable God class that every feature touches.</li>
+            <li><strong>Consequences:</strong> Callers stay insulated from internal subsystem classes, keeping layers loosely coupled. It prevents circular links and limits how much code you rebuild when internal classes change.</li>
+            <li><strong>Abstract / Configurable Facade:</strong> You can make <code>Facade</code> an interface or pass in parts like <code>Compiler(CodeGenerator)</code> for multiple targets. Just do not add too many options, or the facade stops feeling simple.</li>
+            <li><strong>God-Object Anti-Pattern:</strong> A Facade should only coordinate and forward calls. If you pack real business logic into the Facade itself, it turns into a giant "God class" that every feature has to edit.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>How does a Java package or JPMS module realize GoF's "Public versus private subsystem classes" guidance (PDF p. 208) when building a <code>Compiler</code> facade?</p>
+          <p>How can a Java package or JPMS module apply GoF's "Public versus private subsystem classes" advice (PDF p. 208) when designing a <code>Compiler</code> facade?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Place internal subsystem helpers (e.g., <code>BytecodeEmitter</code>, <code>SymbolTable</code>) in an internal package (not <code>exports</code>-ed in <code>module-info.java</code>) or make them package-private alongside <code>public class Compiler</code> in the same package. Export only <code>Compiler</code> (and any public extension points like <code>Scanner</code>/<code>Parser</code> if advanced callers still need direct access).
+              Put internal helper classes (like <code>BytecodeEmitter</code> and <code>SymbolTable</code>) in an unexported package in <code>module-info.java</code>, or make them package-private next to <code>public class Compiler</code>. Export only <code>Compiler</code> (plus public extension points like <code>Scanner</code> or <code>Parser</code> if power users need them).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Both Facade and Mediator sit between a caller and several objects to simplify interactions. What is the fundamental structural and directional difference?</summary>
+            <summary>Scenario: Both Facade and Mediator sit between callers and multiple objects to simplify work. What is the key difference in structure and direction?</summary>
             <div class="qa-answer">
-              <strong>Facade</strong> is <em>unidirectional</em>: it defines a simpler high-level interface to an existing subsystem, adds no new peer behavior, and the subsystem classes have <strong>no knowledge</strong> of the facade. <strong>Mediator</strong> is <em>multidirectional</em>: colleague objects know about and communicate through the Mediator to decouple peer-to-peer interactions, and Mediator often centralizes coordination behavior that belongs in none of the colleagues.
+              <strong>Facade</strong> goes <em>one way</em>: it puts a simpler API in front of a subsystem, and the inner classes have <strong>no idea</strong> the facade exists. <strong>Mediator</strong> goes <em>both ways</em>: peer objects know the Mediator and talk through it to avoid linking directly to one another, and the Mediator often holds shared coordination rules.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A junior developer says "Facade is just an Adapter for multiple classes." Why is that inaccurate according to GoF (p. 239)?</summary>
+            <summary>Scenario: A junior developer says "Facade is just an Adapter for several classes." Why does GoF (p. 239) say that is wrong?</summary>
             <div class="qa-answer">
-              An <strong>Adapter</strong> reuses and conforms to an <em>already-defined expected interface</em> (Target) so incompatible classes work together. A <strong>Facade</strong> defines a <em>brand-new, simplified higher-level interface</em> over a complex subsystem.
+              An <strong>Adapter</strong> converts an existing class to match an <em>already-known target interface</em> so mismatched pieces fit together. A <strong>Facade</strong> invents a <em>brand-new, simpler high-level interface</em> over a complex subsystem.
             </div>
           </details>
         </section>

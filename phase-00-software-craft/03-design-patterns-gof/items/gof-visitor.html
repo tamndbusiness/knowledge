@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>Intent (Object Behavioral):</strong> Represent an operation to be performed on the elements of an object structure. Visitor lets you define a new operation without changing the classes of the elements on which it operates. In an AST or Composite structure (compiler nodes, equipment parts), putting type-checking, optimization, pretty-printing, and pricing directly into every node class pollutes domain models with unrelated concerns and forces recompiling every node whenever a new pass is added. Moreover, single-dispatch languages like Java only dispatch on one runtime type per method call—not both the node type and the operation type.</p>
+          <p><strong>Intent (Object Behavioral):</strong> Put an operation that runs across a group of objects into its own class. Visitor lets you add new operations without editing the element classes. In a tree of compiler AST nodes or equipment parts, putting type-checking, printing, and pricing directly into every node clutters the classes and forces edits everywhere for each new feature. Also, Java picks an overloaded method by its compile-time type, not by both the element and operation types at runtime.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a home inspector, an electrician, and a plumber visiting every room in a house: rather than teaching the kitchen, bathroom, and garage how to perform plumbing, electrical, and structural audits themselves (polluting every room with unrelated rules), each room only needs one tiny universal doorway: "Accept a visitor, and tell them what kind of room I am" (<code>visitor.visitKitchen(this)</code>). That handshake—room reveals its concrete type to the visitor, and the visitor runs its room-specific rule—is <em>double dispatch</em>.</p>
+          <p>Think of a home inspector, an electrician, and a plumber visiting every room in a house. Instead of teaching the kitchen, bathroom, and garage how to inspect pipes, wiring, and walls, each room only needs one simple door method: "Let the visitor in, and tell them what room I am" (<code>visitor.visitKitchen(this)</code>). That two-step handshake—the room reveals its real type to the visitor, and the visitor runs its room-specific code—is called <em>double dispatch</em>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Visitor</code> (declares <code>visitConcreteElement(ConcreteElement)</code> per element type), <code>ConcreteVisitor</code> (implements one complete operation across all elements and accumulates state), <code>Element</code> (declares <code>accept(Visitor)</code>), <code>ConcreteElement</code> (implements <code>accept(v) { v.visitMe(this); }</code>), and <code>ObjectStructure</code> (enumerates elements).</li>
-            <li><strong>Double dispatch in Java:</strong> Java resolves overloaded methods at <em>compile time</em> (static type) and overridden methods at <em>runtime</em> (single dynamic dispatch). Calling <code>element.accept(visitor)</code> dispatches dynamically on <code>element</code>'s runtime class; inside <code>ConcreteElement</code>, <code>this</code> has the exact concrete static type, so <code>visitor.visit(this)</code> (or <code>visitChassis(this)</code>) dispatches dynamically on <code>visitor</code>'s runtime class!</li>
-            <li><strong>Traversal responsibility:</strong> Traversal can live in the <code>ObjectStructure</code> / Composite's <code>accept</code>, in an external <strong>Iterator</strong>, or inside the <code>Visitor</code> itself when traversal order is irregular (e.g., repeating loops).</li>
-            <li><strong>JDK / Java ecosystem note:</strong> <code>java.nio.file.FileVisitor&lt;T&gt;</code> (<code>Files.walkFileTree</code>), <code>javax.lang.model.element.ElementVisitor</code>, and ASM <code>ClassVisitor</code>. In Java 21+, <code>sealed interface</code> + exhaustive pattern-matching <code>switch</code> replaces much classic Visitor boilerplate when you own the element hierarchy.</li>
+            <li><strong>Participants:</strong> <code>Visitor</code> (declares a <code>visitConcreteElement</code> method for each element class), <code>ConcreteVisitor</code> (implements one full operation across all elements and collects results), <code>Element</code> (declares <code>accept(Visitor)</code>), <code>ConcreteElement</code> (runs <code>visitor.visitMe(this)</code>), and <code>ObjectStructure</code> (lists or holds the elements).</li>
+            <li><strong>Double dispatch in Java:</strong> Java picks overloaded methods at <em>compile time</em> (static type) and overridden methods at <em>runtime</em> (single dynamic dispatch). Calling <code>element.accept(visitor)</code> picks the right <code>ConcreteElement</code> at runtime. Inside it, <code>this</code> has that exact concrete type, so <code>visitor.visitChassis(this)</code> picks the right <code>ConcreteVisitor</code> at runtime too.</li>
+            <li><strong>Who walks the structure:</strong> Walking child elements can happen inside <code>accept</code>, inside an external <strong>Iterator</strong>, or inside the <code>Visitor</code> itself when the path is irregular (like repeating loops).</li>
+            <li><strong>JDK / Java ecosystem note:</strong> Examples include <code>java.nio.file.FileVisitor&lt;T&gt;</code> (<code>Files.walkFileTree</code>), <code>javax.lang.model.element.ElementVisitor</code>, and ASM <code>ClassVisitor</code>. In Java 21+, <code>sealed interface</code> plus exhaustive pattern-matching <code>switch</code> replaces most Visitor boilerplate when you own the element classes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -106,36 +106,36 @@ public final class PricingVisitor implements EquipmentVisitor {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>The Expression Problem trade-off:</strong> Adding a new <em>operation</em> (a new <code>ConcreteVisitor</code>) is effortless; <strong>adding a new <code>ConcreteElement</code> class is hard</strong> because it forces updating the <code>Visitor</code> interface and every existing <code>ConcreteVisitor</code>! Use Visitor only when the element hierarchy is stable.</li>
-            <li><strong>Breaking encapsulation:</strong> Elements must expose public getters/state so visitors can compute results, weakening element encapsulation.</li>
-            <li><strong>Visiting unrelated hierarchies:</strong> Unlike <code>Iterator&lt;T&gt;</code> (which expects a common supertype), Visitor can declare <code>visitTypeA(TypeA)</code> and <code>visitTypeB(TypeB)</code> for completely unrelated classes.</li>
-            <li><strong>Modern Java 21+ alternative:</strong> With a closed <code>sealed interface Equipment permits FloppyDisk, Chassis</code>, an exhaustive pattern-matching <code>switch (item) { case FloppyDisk d -&gt; ...; case Chassis c -&gt; ...; }</code> gives compile-time exhaustiveness without <code>accept()</code> boilerplate.</li>
-            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (tree structures operated on by visitors), <strong>Interpreter</strong> (separating AST operations like type-checking from grammar classes), <strong>Iterator</strong>.</li>
+            <li><strong>Hard to add new elements (Expression Problem):</strong> Adding a new <em>operation</em> (a new <code>ConcreteVisitor</code>) is easy. However, <strong>adding a new <code>ConcreteElement</code> class is hard</strong> because you must update the <code>Visitor</code> interface and every existing visitor. Use Visitor only when element types rarely change.</li>
+            <li><strong>Weakens encapsulation:</strong> Elements must expose public getters so visitors can read their data and do their work.</li>
+            <li><strong>Works across unrelated classes:</strong> Unlike <code>Iterator&lt;T&gt;</code> (which expects a shared parent type), Visitor can have <code>visitTypeA(TypeA)</code> and <code>visitTypeB(TypeB)</code> for completely unrelated classes.</li>
+            <li><strong>Modern Java 21+ option:</strong> With a closed <code>sealed interface Equipment permits FloppyDisk, Chassis</code>, an exhaustive pattern-matching <code>switch (item) { case FloppyDisk d -&gt; ...; case Chassis c -&gt; ...; }</code> gives compile-time safety with no <code>accept()</code> boilerplate.</li>
+            <li><strong>Related Patterns:</strong> <strong>Composite</strong> (trees walked by visitors), <strong>Interpreter</strong> (moving tree operations like type-checking out of grammar classes), <strong>Iterator</strong>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Trace the exact two runtime dispatches that happen when a client calls <code>equipment.accept(visitor)</code> where <code>equipment</code> has static type <code>Equipment</code> (runtime <code>FloppyDisk</code>) and <code>visitor</code> has static type <code>EquipmentVisitor</code> (runtime <code>InventoryVisitor</code>).</p>
+          <p>Trace the two runtime dispatches when a caller runs <code>equipment.accept(visitor)</code>, where <code>equipment</code> has static type <code>Equipment</code> (runtime <code>FloppyDisk</code>) and <code>visitor</code> has static type <code>EquipmentVisitor</code> (runtime <code>InventoryVisitor</code>).</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Dispatch 1:</strong> Calling <code>equipment.accept(visitor)</code> dynamically dispatches on the runtime type of <code>equipment</code>, entering <code>FloppyDisk.accept(EquipmentVisitor)</code>.<br>
-              <strong>Dispatch 2:</strong> Inside <code>FloppyDisk.accept</code>, <code>this</code> has compile-time type <code>FloppyDisk</code>, so <code>visitor.visitFloppyDisk(this)</code> dynamically dispatches on the runtime type of <code>visitor</code>, entering <code>InventoryVisitor.visitFloppyDisk(FloppyDisk)</code>. Both runtime types are now resolved!
+              <strong>Dispatch 1:</strong> Calling <code>equipment.accept(visitor)</code> checks the runtime type of <code>equipment</code> and runs <code>FloppyDisk.accept(EquipmentVisitor)</code>.<br>
+              <strong>Dispatch 2:</strong> Inside <code>FloppyDisk.accept</code>, <code>this</code> has compile-time type <code>FloppyDisk</code>, so <code>visitor.visitFloppyDisk(this)</code> checks the runtime type of <code>visitor</code> and runs <code>InventoryVisitor.visitFloppyDisk(FloppyDisk)</code>. Both runtime types are now resolved!
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your AST has 6 node classes that never change, and your compiler team adds 10 new analysis/optimization passes per year. Next door, a game engine adds 3 new <code>Entity</code> subclasses every sprint with only 2 operations (<code>update</code>, <code>render</code>). Which team should use Visitor, and why?</summary>
+            <summary>Scenario: Your compiler AST has 6 node classes that never change, and your team adds 10 new analysis passes per year. Next door, a game team adds 3 new <code>Entity</code> classes every sprint with only 2 methods (<code>update</code>, <code>render</code>). Which team should use Visitor, and why?</summary>
             <div class="qa-answer">
-              The <strong>compiler team</strong> should use Visitor (stable element hierarchy, frequently changing operations). The <strong>game engine</strong> should <em>not</em> use Visitor: adding new <code>ConcreteElement</code> classes frequently forces modifying the <code>Visitor</code> interface and every existing visitor—defining <code>update()</code> and <code>render()</code> directly on <code>Entity</code> subclasses is far easier.
+              The <strong>compiler team</strong> should use Visitor (stable element classes, many new operations). The <strong>game team</strong> should <em>not</em> use Visitor: adding new <code>ConcreteElement</code> classes often forces edits to the <code>Visitor</code> interface and every visitor. Putting <code>update()</code> and <code>render()</code> directly on <code>Entity</code> subclasses is much simpler.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: How does Java 21+ <code>sealed interface</code> + pattern matching <code>switch</code> compare to GoF Visitor?</summary>
+            <summary>Scenario: How does Java 21+ <code>sealed interface</code> with pattern-matching <code>switch</code> compare to GoF Visitor?</summary>
             <div class="qa-answer">
-              Both solve the same quadrant (stable closed set of element types, open set of operations) with compile-time exhaustiveness checking when a new element type is added. Sealed pattern matching eliminates <code>accept()</code> / <code>visitX()</code> double-dispatch boilerplate when you control the sealed hierarchy, while classic Visitor remains essential when crossing unrelated hierarchies, working pre-Java 21, or needing framework callbacks like <code>FileVisitor</code>.
+              Both solve the same case (a fixed set of element types, many operations) with compile-time checks when a new element type is added. Sealed pattern matching removes the <code>accept()</code> and <code>visitX()</code> double-dispatch boilerplate when you own the sealed hierarchy. Classic Visitor is still needed for unrelated classes, older Java versions, or framework callbacks like <code>FileVisitor</code>.
             </div>
           </details>
         </section>

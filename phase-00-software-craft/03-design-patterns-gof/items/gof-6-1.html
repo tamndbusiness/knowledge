@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Hard-coding <code>new ConcreteProduct()</code> couples business logic to concrete types. As the GoF Creational Discussion explains, there are only two fundamental ways to parameterize a system by the classes of objects it creates: <strong>subclassing the creator</strong> (inheritance, Class scope) or <strong>delegating creation to a parameterized factory object</strong> (composition, Object scope). Choosing the wrong mechanism either proliferates trivial subclasses or introduces heavy factory hierarchies prematurely.</p>
+          <p>Calling <code>new ConcreteProduct()</code> directly ties your code to one exact class. In the GoF Creational Discussion, there are two main ways to let a system change what objects it builds. You can <strong>subclass the creator</strong> (inheritance, Class scope), or you can <strong>pass in a factory object</strong> (composition, Object scope). If you pick the wrong way, you either end up with too many tiny subclasses or build heavy factory classes too soon.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine custom ordering a tool kit. <strong>Factory Method</strong> is hiring a specialist carpenter and letting their apprentice swap out one specific hammer via inheritance—simple to start, but you need a new apprentice subclass for every single tool change. <strong>Abstract Factory</strong> is plugging in an entire matched vendor catalog ("all Bosch tools" vs. "all Makita tools") so every part stays compatible. <strong>Builder</strong> is handing an assembly specification to a technician who builds a multi-part custom kit step by step before handing over the finished product. <strong>Prototype</strong> is keeping a working display sample on the shelf and running it through a 3D copier (<code>clone()</code>)—no parallel factory class hierarchy required.</p>
+          <p>Imagine ordering a custom tool kit. <strong>Factory Method</strong> is like hiring a carpenter and letting a helper swap one hammer through a subclass. It is easy to start, but you need a new helper subclass for every tool change. <strong>Abstract Factory</strong> is like choosing a full brand catalog ("all Bosch tools" or "all Makita tools") so all parts work together. <strong>Builder</strong> is like giving a step-by-step build sheet to a maker who puts a complex kit together before handing it to you. <strong>Prototype</strong> is like keeping one sample tool on the shelf and making copies with a 3D printer (<code>clone()</code>). You do not need any extra factory classes at all.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Factory Method (Class scope / inheritance):</strong> Defines one overridable creation hook in a creator hierarchy (lowest initial complexity; only adds an operation, not new factory classes).</li>
-            <li><strong>Abstract Factory (Object scope / composition):</strong> Parameterizes a client with a factory object that produces a <em>family</em> of several related products. Only beats Factory Method for single-product parameterization if a factory hierarchy already exists.</li>
-            <li><strong>Builder (Object scope / composition):</strong> Parameterizes a director/caller with an incremental builder object whose protocol constructs a complex, multi-step object representation (or enforces required/optional invariants in Java).</li>
-            <li><strong>Prototype (Object scope / composition):</strong> Eliminates the parallel creator/factory hierarchy by having the product instance itself act as the factory via copying/cloning—ideal when product configurations vary dynamically at runtime.</li>
+            <li><strong>Factory Method (Class scope / inheritance):</strong> It puts one creation method in a parent class for subclasses to override. This keeps starting complexity low because you only add a method, not new factory classes.</li>
+            <li><strong>Abstract Factory (Object scope / composition):</strong> It passes a factory object to the caller to build a <em>family</em> of related parts. For building just one kind of object, it only beats Factory Method if a factory setup already exists.</li>
+            <li><strong>Builder (Object scope / composition):</strong> It gives the caller a builder object that puts a complex object together step by step. In Java, it also checks required and optional fields before returning the final object.</li>
+            <li><strong>Prototype (Object scope / composition):</strong> It removes the extra factory class tree by letting the product copy itself. This works well when object setups change dynamically while the program runs.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Premature Abstract Factory hierarchy for a single product type:
-// Parallel factory class per product adds boilerplate with zero gain
+              <pre><code>// Too many factory classes for just one product type:
+// One extra factory class per shape adds noise with no gain
 interface GraphicFactory { Graphic create(); }
 class CircleFactory implements GraphicFactory {
   public Graphic create() { return new Circle(); }
@@ -73,17 +73,17 @@ class CircleFactory implements GraphicFactory {
 class LineFactory implements GraphicFactory {
   public Graphic create() { return new Line(); }
 }
-// Even worse: cascading Factory Method subclasses just to vary 1 field!</code></pre>
+// Even worse: many Factory Method subclasses just to change one field!</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Match the creational mechanism to what actually varies:
+              <pre><code>// Match the creation pattern to what actually changes:
 // 1) Start simple: Factory Method hook (or Supplier&lt;Graphic&gt;)
 abstract class GraphicTool {
   protected abstract Graphic createGraphic();
 }
 
-// 2) Evolve to Prototype when runtime variants proliferate:
+// 2) Move to Prototype when many runtime setups exist:
 interface Graphic { Graphic copy(); }
 final class PaletteTool {
   private final Graphic prototype;
@@ -91,7 +91,7 @@ final class PaletteTool {
   Graphic spawn() { return prototype.copy(); }
 }
 
-// 3) Use Abstract Factory for cohesive families, Builder for step-by-step assembly:
+// 3) Use Abstract Factory for matching families, Builder for step-by-step setup:
 // WidgetFactory { Button createButton(); ScrollBar createScrollBar(); }
 // HttpRequest.newBuilder().uri(u).timeout(d).build();</code></pre>
             </div>
@@ -100,33 +100,33 @@ final class PaletteTool {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Evolution rule of thumb (PDF p. 156):</strong> Designs commonly start with <strong>Factory Method</strong> and evolve toward <strong>Abstract Factory</strong>, <strong>Prototype</strong>, or <strong>Builder</strong> only as flexibility demands outgrow subclassing.</li>
-            <li><strong>Factory Method trap:</strong> Creating a new subclass just to change one product class causes class proliferation and <em>cascading overrides</em> if the creator itself is instantiated by another factory method.</li>
-            <li><strong>Prototype trap:</strong> In Java, <code>Object.clone()</code> is shallow, broken for <code>final</code> fields, and bypasses constructors; prefer explicit copy constructors, <code>copy()</code> methods, or <code>Supplier&lt;T&gt;</code> factories unless deep graph cloning is genuinely needed.</li>
+            <li><strong>Growth rule of thumb (PDF p. 156):</strong> Most designs start with <strong>Factory Method</strong>. Move to <strong>Abstract Factory</strong>, <strong>Prototype</strong>, or <strong>Builder</strong> only when your needs outgrow simple subclasses.</li>
+            <li><strong>Factory Method trap:</strong> Making a new subclass just to swap one product creates way too many small classes. It also causes chained overrides if another factory method creates the creator itself.</li>
+            <li><strong>Prototype trap:</strong> In Java, <code>Object.clone()</code> makes shallow copies, breaks <code>final</code> fields, and skips constructors. Prefer a copy constructor, a <code>copy()</code> method, or a <code>Supplier&lt;T&gt;</code> factory unless you truly need deep object-graph copies.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>A GoF-style diagram editor has 25 <code>Graphic</code> shapes (<code>Circle</code>, <code>Polygon</code>, pre-styled <code>StickyNote</code>) placed by palette tools. Compare why the GoF authors prefer <strong>Prototype</strong> over <strong>Factory Method</strong> and <strong>Abstract Factory</strong> here, and write the minimal Java <code>PaletteTool</code> using a modern alternative.</p>
+          <p>A GoF-style drawing app has 25 <code>Graphic</code> shapes (like <code>Circle</code>, <code>Polygon</code>, and pre-styled <code>StickyNote</code>) placed by palette tools. Explain why the GoF authors prefer <strong>Prototype</strong> over <strong>Factory Method</strong> and <strong>Abstract Factory</strong> here. Then write a short Java <code>PaletteTool</code> using a modern Java approach.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              With <strong>Factory Method</strong>, you need 25 thin <code>GraphicTool</code> subclasses. With <strong>Abstract Factory</strong> (one product per factory), you still need 25 parallel <code>GraphicsFactory</code> classes. <strong>Prototype</strong> needs zero factory/tool subclasses—each <code>Graphic</code> implements <code>copy()</code> (which also supports a "Duplicate" menu action), or in modern Java, <code>PaletteTool</code> simply holds a <code>Supplier&lt;Graphic&gt;</code> (e.g., <code>() -&gt; new StickyNote(Color.YELLOW)</code>).
+              With <strong>Factory Method</strong>, you need 25 tiny <code>GraphicTool</code> subclasses. With <strong>Abstract Factory</strong> (one product per factory), you still need 25 matching <code>GraphicsFactory</code> classes. <strong>Prototype</strong> needs zero factory or tool subclasses. Each <code>Graphic</code> just has a <code>copy()</code> method, which also makes a "Duplicate" menu action easy. In modern Java, <code>PaletteTool</code> can simply hold a <code>Supplier&lt;Graphic&gt;</code>, such as <code>() -&gt; new StickyNote(Color.YELLOW)</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You are generating an immutable quarterly compliance report that must be exported in both PDF and HTML formats using the exact same section traversal order, and each report has 10 optional formatting flags. Should you choose Abstract Factory or Builder?</summary>
+            <summary>Scenario: You are building a fixed (immutable) quarterly report that exports to both PDF and HTML. Both exports walk through the sections in the exact same order, and each report has 10 optional format flags. Should you choose Abstract Factory or Builder?</summary>
             <div class="qa-answer">
-              <strong>Builder.</strong> Abstract Factory returns a family of distinct products immediately (<code>createHeader()</code>, <code>createFooter()</code>), whereas Builder encapsulates an <em>incremental, step-by-step construction protocol</em> (<code>beginSection()</code>, <code>addRow()</code>, <code>build()</code>) so the same director/traversal builds either a PDF or HTML representation.
+              <strong>Builder.</strong> Abstract Factory creates a group of separate parts right away (like <code>createHeader()</code> and <code>createFooter()</code>). Builder runs a step-by-step build process (<code>beginSection()</code>, <code>addRow()</code>, <code>build()</code>), so the same steps can produce either a PDF or an HTML report.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A greenfield service currently supports only PostgreSQL repositories, but teammates want to add an <code>AbstractFactory</code>, a <code>Builder</code>, and a <code>PrototypeRegistry</code> on day one "for future flexibility." What does the GoF Creational Discussion recommend?</summary>
+            <summary>Scenario: A brand-new service only uses PostgreSQL right now. Teammates want to add an <code>AbstractFactory</code>, a <code>Builder</code>, and a <code>PrototypeRegistry</code> on day one "just in case." What does the GoF Creational Discussion suggest?</summary>
             <div class="qa-answer">
-              Start with a simple constructor, static factory, or single <strong>Factory Method</strong> hook. As GoF p. 156 notes, Factory Method adds minimal complexity, and patterns like Abstract Factory, Builder, or Prototype are targets to evolve toward <em>only when you discover where more flexibility is actually needed</em>.
+              Start with a plain constructor, a static factory method, or one <strong>Factory Method</strong> hook. As GoF p. 156 notes, Factory Method keeps things simple. Only move toward Abstract Factory, Builder, or Prototype when you see real places where the code must change.
             </div>
           </details>
         </section>

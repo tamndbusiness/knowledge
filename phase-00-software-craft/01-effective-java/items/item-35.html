@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Deriving domain numbers from <code>enum.ordinal()</code> ties business meaning to declaration position—reordering constants, sharing the same number across two constants, or skipping unused numbers silently corrupts the data or forces ugly dummy constants.</p>
+          <p>Every enum constant has an <code>ordinal()</code> number based on its position in the list (0, 1, 2, ...). Using <code>ordinal()</code> for real business values ties your data to the order constants are written. If you reorder constants, share a number between two constants, or skip a number, your values silently break.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using <code>ordinal()</code> for an employee's salary grade is like assigning pay purely by the row someone sits in at a meeting: the moment two people share a row or someone switches seats, everyone's paycheck breaks. Instead, print the number directly onto each person's badge (a private <code>final</code> instance field initialized in the constructor) so their position in the room never matters.</p>
+          <p>Using <code>ordinal()</code> for a worker's pay grade is like setting pay purely by which row they sit in at a meeting. The moment two people share a row or someone moves seats, everyone's paycheck is wrong. Instead, print the number right onto each person's badge—store it in a <code>private final</code> field set by the enum constructor so position never matters.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Declare a <code>private final</code> instance field on the enum to hold the associated value (e.g., <code>private final int numberOfMusicians;</code>).</li>
-            <li>Add an enum constructor taking that value and assigning the field.</li>
-            <li>Pass the explicit value alongside each enum constant, allowing duplicates (<code>OCTET(8)</code>, <code>DOUBLE_QUARTET(8)</code>) and gaps (<code>DECTET(10)</code>, <code>TRIPLE_QUARTET(12)</code>).</li>
-            <li>Leave <code>ordinal()</code> strictly to general-purpose enum collections like <code>EnumSet</code> and <code>EnumMap</code>.</li>
+            <li>Add a <code>private final</code> field on the enum to store the number or value (such as <code>private final int numberOfMusicians;</code>).</li>
+            <li>Write an enum constructor that takes that value and saves it into the field.</li>
+            <li>Pass the number beside each enum constant. This lets two constants share the same value (<code>OCTET(8)</code>, <code>DOUBLE_QUARTET(8)</code>) or skip numbers (<code>DECTET(10)</code>, <code>TRIPLE_QUARTET(12)</code>).</li>
+            <li>Leave <code>ordinal()</code> for general enum data structures like <code>EnumSet</code> and <code>EnumMap</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -90,15 +90,15 @@
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Storing an instance field adds a tiny amount of code (one field, constructor, accessor) and one field slot per enum constant—negligible compared to the safety gained.</li>
-            <li><strong>When NOT to use:</strong> Only internal JDK/library builders implementing enum-keyed bit-vectors or arrays (like <code>EnumSet</code> and <code>EnumMap</code>) have any reason to call <code>ordinal()</code>.</li>
-            <li><strong>How it breaks:</strong> Persisting <code>ordinal()</code> into a database or config file means inserting a new enum constant alphabetically in the middle shifts every subsequent ordinal and silently corrupts historical records.</li>
+            <li><strong>Cost / Trade-off:</strong> Storing an instance field adds a few lines of code (one field, one constructor, one getter) and one field per constant. That tiny cost is well worth the safety.</li>
+            <li><strong>When NOT to use:</strong> Only people writing general-purpose enum collections (like <code>EnumSet</code> and <code>EnumMap</code> inside the JDK) should ever call <code>ordinal()</code>.</li>
+            <li><strong>How it breaks:</strong> If you save <code>ordinal()</code> to a database or config file and later insert a new constant in the middle of the enum, every number after it shifts. Old saved records silently map to the wrong constant.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a <code>HttpRetryStatus</code> enum with codes <code>RATE_LIMITED(429)</code>, <code>BAD_GATEWAY(502)</code>, and <code>SERVICE_UNAVAILABLE(503)</code> without using <code>ordinal()</code>, exposing an immutable <code>code()</code> accessor.</p>
+          <p>Write an <code>HttpRetryStatus</code> enum with codes <code>RATE_LIMITED(429)</code>, <code>BAD_GATEWAY(502)</code>, and <code>SERVICE_UNAVAILABLE(503)</code> without using <code>ordinal()</code>. Expose a read-only <code>code()</code> method.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -120,13 +120,13 @@
           <details class="qa">
             <summary>Scenario 1: You want to add <code>TRIPLE_QUARTET</code> (12 musicians) to an ordinal-based <code>Ensemble</code> enum that ends at <code>DECTET</code> (10). Why is <code>ordinal() + 1</code> stuck?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> You cannot jump from 10 to 12 with ordinals unless you invent a bogus dummy constant for 11—and you still cannot represent two constants with the same count like <code>OCTET(8)</code> and <code>DOUBLE_QUARTET(8)</code>.
+              <strong>Answer:</strong> You cannot jump from 10 to 12 with ordinals unless you add a fake dummy constant for 11. You also cannot give two constants the same count, such as <code>OCTET(8)</code> and <code>DOUBLE_QUARTET(8)</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why does the <code>Enum</code> Javadoc specifically warn application programmers away from <code>ordinal()</code>?</summary>
+            <summary>Scenario 2: Why does the official <code>Enum</code> Javadoc warn application developers not to use <code>ordinal()</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Because <code>ordinal()</code> was designed exclusively for general-purpose enum data structures like <code>EnumSet</code> and <code>EnumMap</code>, not for carrying domain semantics that break if constants are reordered.
+              <strong>Answer:</strong> Because <code>ordinal()</code> was built only for general enum collections like <code>EnumSet</code> and <code>EnumMap</code>, not for business values that break if you reorder constants.
             </div>
           </details>
         </section>

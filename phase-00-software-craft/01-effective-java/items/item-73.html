@@ -44,18 +44,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Letting a low-level exception (like <code>SQLException</code> or <code>NoSuchElementException</code>) leak out of a high-level API pollutes the upper abstraction with internal implementation details. When you later swap the storage layer or underlying collection, the thrown exceptions change too, breaking existing callers that caught or declared the leaked type.</p>
+          <p>Letting a low-level exception (like <code>SQLException</code> or <code>NoSuchElementException</code>) leak out of a high-level API exposes internal details to callers. If you change the database or inner collection later, the thrown exception changes too and breaks callers that caught the old one.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine ordering a pizza from a restaurant waiter, and instead of saying "Sorry, we are out of dough," the waiter yells raw factory error codes from the flour supplier's truck engine. As a diner, you should hear problems in restaurant terms ("OrderUnavailable"), while the kitchen manager keeps the supplier's truck diagnostic ticket clipped to the back of the slip (exception chaining) for debugging.</p>
+          <p>Imagine ordering pizza at a restaurant. Instead of saying "Sorry, we are out of dough," the waiter shouts raw engine fault codes from the flour supplier's truck. As a customer, you should hear restaurant terms ("OrderUnavailable"). Meanwhile, the manager clips the truck repair ticket to the back of the order slip (exception chaining) so the team can debug the root cause.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>First, try to prevent lower-level exceptions entirely (e.g., validate inputs before delegating) or handle/log them silently in the higher layer when safe.</li>
-            <li>If propagation is required and the low-level exception does not match the higher abstraction, catch it and throw a higher-level exception (<strong>exception translation</strong>).</li>
-            <li>When the underlying failure helps debugging, pass the caught exception to the higher-level exception's cause constructor or <code>initCause()</code> (<strong>exception chaining</strong>) so <code>getCause()</code> and stack traces preserve both layers.</li>
+            <li>First, try to prevent low-level exceptions (by checking inputs before calling down), or handle and log them quietly inside the higher layer when safe.</li>
+            <li>If the error must pass up and does not fit the higher layer, catch it and throw a higher-level exception (<strong>exception translation</strong>).</li>
+            <li>When the original error helps debugging, pass it into the higher exception's cause constructor or <code>initCause()</code> (<strong>exception chaining</strong>). That keeps both error traces via <code>getCause()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -63,12 +63,12 @@
               <pre><code>// Leaks iterator's NoSuchElementException from List.get()
 public E get(int index) {
     ListIterator&lt;E&gt; i = listIterator(index);
-    return i.next(); // Wrong abstraction if index == size()
+    return i.next(); // Wrong error type if index == size()
 }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Exception translation + chaining when debugging cause helps
+              <pre><code>// Translate exception + chain cause to help debugging
 try {
     return i.next();
 } catch (NoSuchElementException cause) {
@@ -82,14 +82,14 @@ try {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Exception translation requires defining or reusing domain-appropriate exceptions and adds a <code>try-catch</code> wrapper around low-level calls.</li>
-            <li><strong>When NOT to use:</strong> Do not blindly translate exceptions if you can avoid the lower-level failure by validating arguments upfront, or if the lower layer already guarantees exceptions appropriate to the upper layer (e.g., both speak <code>IllegalArgumentException</code>).</li>
-            <li><strong>How it breaks:</strong> Translating an exception <em>without</em> chaining the original cause (<code>super(cause)</code> or <code>initCause</code>) erases the root stack trace—leaving SREs with a generic wrapper and no clue which database query or socket call actually failed.</li>
+            <li><strong>Cost / Trade-off:</strong> Translating exceptions means creating or reusing domain exceptions and wrapping low-level calls in a <code>try-catch</code> block.</li>
+            <li><strong>When NOT to use:</strong> Do not wrap calls blindly if you can check inputs upfront to prevent the error, or if the lower layer already throws an exception that fits the upper layer (for instance, both use <code>IllegalArgumentException</code>).</li>
+            <li><strong>How it breaks:</strong> Translating an exception <em>without</em> chaining the original cause (<code>super(cause)</code> or <code>initCause</code>) wipes out the root stack trace. Support engineers then see a vague wrapper error with no clue which SQL query or socket call failed.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a <code>UserRepository.findById(String id)</code> method that queries JDBC (throwing <code>SQLException</code>) and translates it into a domain exception <code>RepositoryException</code> while preserving the original cause for debugging.</p>
+          <p>Write a <code>UserRepository.findById(String id)</code> method that queries JDBC (throwing <code>SQLException</code>) and translates it into <code>RepositoryException</code> while keeping the original cause for debugging.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -106,22 +106,22 @@ public Optional&lt;User&gt; findById(String id) {
         throw new RepositoryException("Failed to load user id=" + id, cause);
     }
 }</code></pre>
-              <strong>Check:</strong> The constructor chains <code>cause</code> to <code>Throwable</code> so <code>getCause()</code> and printed stack traces integrate the <code>SQLException</code>.
+              <strong>Check:</strong> The constructor passes <code>cause</code> to <code>RuntimeException</code> so <code>getCause()</code> and printed stack traces include the <code>SQLException</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Before reaching for exception translation around every call, what two better options should you consider first?</summary>
+            <summary>Scenario: Before wrapping every lower call in exception translation, what two better choices should you check first?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> (1) Prevent the lower-level exception from happening by validating parameters in the higher layer before calling down, and (2) if unpreventable, silently work around and log the failure at the higher layer when callers shouldn't be exposed to it.
+              <strong>Answer:</strong> (1) Stop the lower-level error from happening by validating inputs in the higher layer first; (2) if you cannot prevent it, quietly handle and log the error inside the higher layer when callers do not need to know.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You translate a low-level exception into a standard JDK exception like <code>IndexOutOfBoundsException</code> whose constructor doesn't accept a <code>Throwable cause</code>. How do you still chain the cause?</summary>
+            <summary>Scenario: You translate a low-level error into a standard exception like <code>IndexOutOfBoundsException</code> whose constructor has no <code>Throwable cause</code> parameter. How do you still chain the cause?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Call <code>ex.initCause(cause)</code> on the newly constructed exception before throwing it. This integrates the cause's stack trace and enables <code>ex.getCause()</code>.
+              <strong>Answer:</strong> Call <code>ex.initCause(cause)</code> on the new exception before throwing it. That attaches the original stack trace and makes <code>ex.getCause()</code> work.
             </div>
           </details>
         </section>

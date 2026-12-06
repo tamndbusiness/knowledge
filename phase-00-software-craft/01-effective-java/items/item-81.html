@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Raw <code>wait()</code> and <code>notify()</code> are "concurrency assembly language"—notoriously prone to missed signals, spurious wakeups, stolen conditions, and accidental deadlocks. Synchronizing externally around legacy wrappers like <code>Collections.synchronizedMap</code> also serializes every call and ruins scalability.</p>
+          <p>Low-level <code>wait()</code> and <code>notify()</code> are very easy to get wrong. They often cause missed signals, fake wakeups, stolen turns, and deadlocks. Also, locking around old wrappers like <code>Collections.synchronizedMap</code> forces threads to wait in one single line and hurts speed.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using <code>wait</code> and <code>notify</code> directly is like coordinating an intersection by hand-waving with flashlights in fog—you have to double-check every car when you wake up in case someone else jumped the light. Using <code>java.util.concurrent</code> (<code>ConcurrentHashMap</code>, <code>BlockingQueue</code>, <code>CountDownLatch</code>) is installing traffic lights, conveyor belts, and starting gates built by traffic engineers.</p>
+          <p>Using <code>wait</code> and <code>notify</code> directly is like directing cars at a foggy intersection by waving flashlights. Every time you wake up, you have to check if another driver already jumped the light. Using <code>java.util.concurrent</code> (<code>ConcurrentHashMap</code>, <code>BlockingQueue</code>, <code>CountDownLatch</code>) is like installing real traffic lights, conveyor belts, and starting gates built by experts.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Replace <code>Collections.synchronizedMap</code> with <code>ConcurrentHashMap</code>, optimizing read-heavy canonicalization with <code>map.get(s)</code> before <code>map.putIfAbsent(s, s)</code>.</li>
-            <li>Use <code>BlockingQueue</code> (<code>put</code>/<code>take</code>) for producer-consumer queues and synchronizers like <code>CountDownLatch</code>, <code>Semaphore</code>, <code>CyclicBarrier</code>, or <code>Phaser</code> for thread coordination.</li>
-            <li>Always measure elapsed durations with <code>System.nanoTime()</code> (monotonic), never <code>System.currentTimeMillis()</code> (wall-clock).</li>
-            <li>If maintaining legacy <code>wait()</code> code, always wrap <code>obj.wait()</code> inside <code>synchronized (obj) { while (!cond) obj.wait(); }</code> and prefer <code>notifyAll()</code> over <code>notify()</code>.</li>
+            <li>Replace <code>Collections.synchronizedMap</code> with <code>ConcurrentHashMap</code>. For fast read-heavy lookups, call <code>map.get(s)</code> first before calling <code>map.putIfAbsent(s, s)</code>.</li>
+            <li>Use <code>BlockingQueue</code> (<code>put</code> and <code>take</code>) for producer-consumer queues, and tools like <code>CountDownLatch</code>, <code>Semaphore</code>, <code>CyclicBarrier</code>, or <code>Phaser</code> to line up threads.</li>
+            <li>Always measure elapsed time with <code>System.nanoTime()</code> (a steady timer), never <code>System.currentTimeMillis()</code> (wall-clock time, which can jump).</li>
+            <li>When maintaining old <code>wait()</code> code, always put <code>obj.wait()</code> inside <code>synchronized (obj) { while (!cond) obj.wait(); }</code> and prefer <code>notifyAll()</code> over <code>notify()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Unsafe wait in 'if' (spurious/stolen wakeup) + wall-clock timing
+              <pre><code>// Unsafe wait in 'if' + wall-clock timer
 synchronized (lock) {
     if (!ready) lock.wait();
 }
@@ -69,7 +69,7 @@ long elapsed = System.currentTimeMillis() - startMillis;</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// CountDownLatch + monotonic System.nanoTime()
+              <pre><code>// CountDownLatch + steady System.nanoTime()
 ready.await();
 long startNanos = System.nanoTime();
 start.countDown();
@@ -81,14 +81,14 @@ long elapsedNanos = System.nanoTime() - startNanos;</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Because concurrent collections manage synchronization internally, you cannot lock them externally to make multiple calls atomic—you must use their atomic state-dependent methods (like <code>putIfAbsent</code> or <code>computeIfAbsent</code>).</li>
-            <li><strong>When NOT to use:</strong> <code>CountDownLatch</code> is single-use; if threads must synchronize repeatedly across phases or rounds, use <code>CyclicBarrier</code> or <code>Phaser</code> instead.</li>
-            <li><strong>How it breaks:</strong> Passing a single-thread executor into a <code>CountDownLatch</code> barrier expecting <code>concurrency &gt; 1</code> workers causes a permanent <em>thread starvation deadlock</em> because waiting workers occupy the pool before later workers can run.</li>
+            <li><strong>Cost / Trade-off:</strong> Because concurrent collections handle locking internally, you cannot lock them from outside to group multiple calls. Use their single-step methods (like <code>putIfAbsent</code> or <code>computeIfAbsent</code>) instead.</li>
+            <li><strong>When NOT to use:</strong> <code>CountDownLatch</code> works only once. If threads must meet up across repeated rounds, use <code>CyclicBarrier</code> or <code>Phaser</code> instead.</li>
+            <li><strong>How it breaks:</strong> Passing a single-thread executor into a <code>CountDownLatch</code> test that needs more than 1 worker causes permanent <em>thread starvation deadlock</em>. Waiting workers fill the pool before other workers can run.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a high-speed thread-safe <code>intern(String s)</code> method backed by a <code>ConcurrentMap&lt;String, String&gt;</code> that avoids calling <code>putIfAbsent</code> on cache hits.</p>
+          <p>Without looking at your notes, write a fast thread-safe <code>intern(String s)</code> method using a <code>ConcurrentMap&lt;String, String&gt;</code>. Avoid calling <code>putIfAbsent</code> when the key is already in the map.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -104,22 +104,22 @@ public static String intern(String s) {
     }
     return result;
 }</code></pre>
-              <strong>Check:</strong> Calls <code>map.get(s)</code> first because <code>ConcurrentHashMap</code> is heavily optimized for lock-free reads, invoking <code>putIfAbsent</code> only on misses.
+              <strong>Check:</strong> Calls <code>map.get(s)</code> first because <code>ConcurrentHashMap</code> makes reads very fast without locking, and calls <code>putIfAbsent</code> only on misses.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why must legacy <code>obj.wait()</code> always sit inside a <code>while (!condition)</code> loop rather than an <code>if (!condition)</code>?</summary>
+            <summary>Scenario: Why must old <code>obj.wait()</code> calls always sit inside a <code>while (!condition)</code> loop instead of an <code>if (!condition)</code> check?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Testing before waiting ensures liveness (not missing an already-fired notification), while re-testing after wakeup ensures safety against four hazards: another thread stealing the condition, accidental/malicious <code>notify</code> on a public lock, overly generous <code>notifyAll</code>, and spurious wakeups.
+              <strong>Answer:</strong> Checking before waiting prevents missing a signal that already fired. Re-checking after waking up protects against four bugs: another thread taking the turn first, an accidental or hostile <code>notify</code> on a public lock, an overly wide <code>notifyAll</code>, and random fake wakeups.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: When maintaining legacy code, why is <code>notifyAll()</code> safer than <code>notify()</code> even when threads wait for the same condition?</summary>
+            <summary>Scenario: In old code, why is <code>notifyAll()</code> safer than <code>notify()</code> even when all threads wait for the same event?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> If an unrelated thread accidentally or maliciously waits on the same object, <code>notify()</code> could wake only that unrelated thread and swallow the signal—leaving the real waiting thread stuck forever. <code>notifyAll()</code> guarantees all eligible threads re-check their condition.
+              <strong>Answer:</strong> If an unrelated thread waits on the same object by mistake or on purpose, <code>notify()</code> might wake only that thread and lose the signal. <code>notifyAll()</code> wakes everyone so every real waiter checks the condition again.
             </div>
           </details>
         </section>

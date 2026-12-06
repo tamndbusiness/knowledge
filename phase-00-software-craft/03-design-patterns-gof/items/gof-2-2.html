@@ -47,37 +47,37 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Knowing how to store a tree of <code>Glyph</code>s does not decide <em>where</em> line breaks and column breaks should fall. Line-breaking algorithms involve hard speed-vs-quality trade-offs (fast greedy wrapping during interactive typing vs. TeX-style paragraph optimization for even "color"—balanced text and whitespace—before printing) plus memory-vs-speed caching choices. Hardcoding formatting inside <code>Glyph</code> or <code>Composition</code> couples document structure to one algorithm and blocks swapping policies at run-time.</p>
+          <p>Storing a tree of <code>Glyph</code>s does not tell Lexi <em>where</em> to break lines and columns. Line-breaking rules involve tough speed-vs-look trade-offs. You want fast, simple wrapping while typing, or slow TeX-style math before printing to keep page "color" (even spacing of text and white space) balanced. Putting one rule directly inside <code>Glyph</code> or <code>Composition</code> ties document storage to one policy and prevents swapping rules at run-time.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a box of raw loose words (<code>Composition</code>) and a professional typesetter (<code>Compositor</code>). The box holds the content, and whenever text is edited, it hands itself to the typesetter and says "arrange my contents into neat rows and columns." Because the typesetter is a separate plug-in object, you can swap a fast-draft typesetter (<code>SimpleCompositor</code>) for a book-publishing typesetter (<code>TeXCompositor</code>) without rebuilding the box or changing any <code>Character</code> or <code>Polygon</code> glyphs.</p>
+          <p>Think of a box of loose words (<code>Composition</code>) and a skilled typesetter (<strong><code>Compositor</code></strong>—an object whose job is placing line and column breaks). The box holds the content, and after each edit it calls the typesetter: "arrange my items into rows and columns." Because the typesetter is a plug-in object, you can swap a fast draft typesetter (<code>SimpleCompositor</code>) for a book-quality one (<code>TeXCompositor</code>) without touching the box or any <code>Character</code> glyph.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong><code>Compositor</code> (Strategy Interface):</strong> Declares <code>setComposition(Composition)</code> (what to format) and <code>compose()</code> (when to format).</li>
-            <li><strong><code>Composition</code> (Context &amp; <code>Glyph</code> Subclass):</strong> Initially holds only visible leaf glyphs (<code>Character</code>s, graphics). When edited or dirty, <code>Composition</code> calls <code>compositor.compose()</code>.</li>
-            <li><strong>Dynamic Restructuring:</strong> The concrete <code>Compositor</code> (e.g., <code>SimpleCompositor</code>, <code>TeXCompositor</code>, <code>ArrayCompositor</code>) traverses <code>Composition</code>'s glyphs and inserts structural <code>Row</code> and <code>Column</code> glyphs via the standard <code>Glyph</code> interface (<code>insert</code>, <code>remove</code>, <code>child</code>).</li>
-            <li><strong>Runtime Swappability:</strong> Adding <code>setCompositor(Compositor)</code> on <code>Composition</code> lets Lexi switch formatting quality/speed policies at run-time.</li>
+            <li><strong><code>Compositor</code> (Strategy Interface):</strong> Defines <code>setComposition(Composition)</code> (what to lay out) and <code>compose()</code> (when to run layout).</li>
+            <li><strong><code>Composition</code> (Context &amp; <code>Glyph</code> Subclass):</strong> Holds the visible leaf glyphs (<code>Character</code>s and shapes). After an edit, <code>Composition</code> calls <code>compositor.compose()</code>.</li>
+            <li><strong>Updating the Tree:</strong> The concrete <code>Compositor</code> (such as <code>SimpleCompositor</code>, <code>TeXCompositor</code>, or <code>ArrayCompositor</code>) walks through <code>Composition</code>'s glyphs and inserts <code>Row</code> and <code>Column</code> glyphs using normal <code>Glyph</code> methods (<code>insert</code>, <code>remove</code>, <code>child</code>).</li>
+            <li><strong>Swapping at Run-Time:</strong> Adding <code>setCompositor(Compositor)</code> to <code>Composition</code> lets Lexi change speed-vs-quality rules while running.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Hardcodes formatting policy inside document container
+              <pre><code>// Locks formatting rules inside the document container
 public class Composition extends Glyph {
   private FormattingMode mode = FormattingMode.SIMPLE;
   public void insert(Glyph g, int idx) {
     super.insert(g, idx);
-    if (mode == FormattingMode.SIMPLE) { /* greedy line break */ }
+    if (mode == FormattingMode.SIMPLE) { /* fast line break */ }
     else if (mode == FormattingMode.TEX) { /* TeX DP line break */ }
-    // Adding a new algorithm forces editing Composition!
+    // Every new rule forces editing Composition!
   }
 }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Strategy pattern: Composition delegates line-breaking to Compositor
+              <pre><code>// Strategy pattern: Composition delegates line breaks to Compositor
 public interface Compositor {
   void setComposition(Composition composition);
   void compose();
@@ -85,12 +85,12 @@ public interface Compositor {
 public class SimpleCompositor implements Compositor {
   private Composition composition;
   @Override public void setComposition(Composition c) { this.composition = c; }
-  @Override public void compose() { /* fast greedy line breaks into Rows */ }
+  @Override public void compose() { /* fast line breaks into Rows */ }
 }
 public class TeXCompositor implements Compositor {
   private Composition composition;
   @Override public void setComposition(Composition c) { this.composition = c; }
-  @Override public void compose() { /* optimize paragraph "color" */ }
+  @Override public void compose() { /* balance paragraph "color" */ }
 }
 public class Composition extends Glyph {
   private Compositor compositor;
@@ -111,33 +111,33 @@ public class Composition extends Glyph {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Interface Generalization Cost:</strong> Both <code>Composition</code> and <code>Compositor</code> interfaces must be general enough to support future algorithms (e.g., passing enough glyph/child info) without needing changes when a new <code>Compositor</code> is added.</li>
-            <li><strong>Bidirectional Coupling Risk:</strong> Notice <code>Compositor</code> holds a reference back to <code>Composition</code> (via <code>setComposition</code>), and footnote 7 highlights that <code>TeXCompositor</code> needs character codes from <code>Character</code> glyphs—requiring care (solved via Visitor in §2.8) so <code>Glyph</code> stays clean.</li>
-            <li><strong>Overkill for One Fixed Algorithm:</strong> If a component only ever formats one way, injecting a <code>Compositor</code> object adds unnecessary indirection.</li>
+            <li><strong>Wide-Enough Interfaces:</strong> Both <code>Composition</code> and <code>Compositor</code> interfaces must give future algorithms enough info (like child glyphs and bounds) so you do not have to edit them later.</li>
+            <li><strong>Two-Way Link Risk:</strong> Notice <code>Compositor</code> stores a link back to <code>Composition</code> (via <code>setComposition</code>). Footnote 7 also notes that <code>TeXCompositor</code> needs character codes from <code>Character</code> glyphs—later solved cleanly with <strong>Visitor</strong> in §2.8 so <code>Glyph</code> stays simple.</li>
+            <li><strong>Too Heavy for One Rule:</strong> If a widget only ever lays out items one way, adding a separate <code>Compositor</code> class adds extra layers for nothing.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In Lexi's formatting design, which class is the <strong>Strategy</strong>, which is the <strong>Context</strong>, and what structural glyphs does <code>compose()</code> insert into the tree?</p>
+          <p>In Lexi's formatting design, which class is the <strong>Strategy</strong>, which is the <strong>Context</strong>, and what container glyphs does <code>compose()</code> add to the tree?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>Compositor</code> (and subclasses <code>SimpleCompositor</code>, <code>TeXCompositor</code>) is the <strong>Strategy</strong>; <code>Composition</code> (a <code>Glyph</code> subclass) is the <strong>Context</strong>. Calling <code>compose()</code> causes the compositor to traverse the visible leaf glyphs and insert structural <code>Row</code> and <code>Column</code> glyphs into <code>Composition</code>.
+              <code>Compositor</code> (with <code>SimpleCompositor</code> and <code>TeXCompositor</code>) is the <strong>Strategy</strong>. <code>Composition</code> (a <code>Glyph</code> subclass) is the <strong>Context</strong>. Calling <code>compose()</code> walks the leaf glyphs and inserts <code>Row</code> and <code>Column</code> glyphs into <code>Composition</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Users complain Lexi lags while typing in a 200-page document using <code>TeXCompositor</code>, yet they still want TeX-quality output on print preview. How does the <code>Composition</code>/<code>Compositor</code> split solve this cleanly?</summary>
+            <summary>Scenario: Users say Lexi lags while typing in a 200-page file with <code>TeXCompositor</code>, but still want TeX-quality pages in Print Preview. How does the <code>Composition</code>/<code>Compositor</code> split fix this?</summary>
             <div class="qa-answer">
-              Call <code>composition.setCompositor(new SimpleCompositor())</code> during interactive editing for fast response, and swap to <code>composition.setCompositor(new TeXCompositor())</code> for print/export—with zero changes to <code>Glyph</code> subclasses or <code>Composition</code>'s core code.
+              Call <code>composition.setCompositor(new SimpleCompositor())</code> while typing for instant speed, then switch to <code>composition.setCompositor(new TeXCompositor())</code> before printing—with zero edits to <code>Glyph</code> classes or <code>Composition</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why did GoF use <code>Strategy</code> (composition) instead of subclassing <code>Composition</code> into <code>SimpleComposition</code> and <code>TeXComposition</code> (Template Method)?</summary>
+            <summary>Scenario: Why did GoF pick <code>Strategy</code> (composition) instead of subclassing <code>Composition</code> into <code>SimpleComposition</code> and <code>TeXComposition</code> (Template Method)?</summary>
             <div class="qa-answer">
-              Subclassing <code>Composition</code> freezes the formatting algorithm at compile-time (cannot swap from Simple to TeX at run-time) and mixes formatting logic into the <code>Glyph</code> inheritance hierarchy instead of keeping algorithms independent and reusable.
+              Subclassing <code>Composition</code> locks the layout rule at compile time (you cannot switch from Simple to TeX while running) and mixes layout math into the <code>Glyph</code> tree instead of keeping algorithms separate and reusable.
             </div>
           </details>
         </section>

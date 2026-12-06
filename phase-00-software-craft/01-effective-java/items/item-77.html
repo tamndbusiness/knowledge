@@ -44,23 +44,23 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>An empty <code>catch</code> block defeats the entire purpose of Java's exception mechanism—forcing callers to handle exceptional conditions. Silently swallowing either checked or unchecked exceptions lets a broken program limp along until it fails much later in an unrelated module with no trace of the original cause.</p>
+          <p>An empty <code>catch</code> block defeats the whole point of Java exceptions—making callers deal with errors. Silently swallowing checked or unchecked exceptions lets a broken program keep running until it crashes much later in another place, with no clue about the real cause.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Writing an empty <code>catch</code> block is like hearing a fire alarm in an office building, walking over with duct tape to silence the bell, and telling no one. You might get lucky if it was burnt toast, or the building could burn down twenty minutes later with everyone wondering why nobody evacuated. Letting an exception propagate at least fails fast and points directly to the fire.</p>
+          <p>Writing an empty <code>catch</code> block is like hearing a fire alarm in an office, putting tape over the bell so it goes quiet, and telling nobody. Maybe it was just burnt toast, or maybe the building burns down twenty minutes later while everyone wonders why no alarm rang. Letting an exception travel up makes the app fail fast and points right to the fire.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Handle the exception with genuine recovery logic, translate and rethrow it, or let it propagate so the program fails fast with a clean stack trace.</li>
-            <li>Only ignore an exception in rare, provably safe cases (such as closing a read-only <code>FileInputStream</code> or falling back to a safe default on <code>Future.get</code> timeout).</li>
-            <li>Whenever ignoring is intentionally justified, name the catch parameter <code>ignored</code> and add a comment explaining <em>why</em> ignoring it is safe.</li>
+            <li>Either handle the error with real recovery code, wrap and rethrow it, or let it pass up so the program fails fast with a clear stack trace.</li>
+            <li>Only ignore an exception when you are 100% sure it is safe (such as closing a read-only <code>FileInputStream</code> or using a safe default when <code>Future.get</code> times out).</li>
+            <li>When ignoring is truly safe, name the catch variable <code>ignored</code> and write a comment explaining <em>why</em> ignoring it is safe.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Empty catch block silently hides bugs &amp; failures
+              <pre><code>// Empty catch block hides real bugs and errors
 try {
     numColors = future.get(1L, TimeUnit.SECONDS);
 } catch (TimeoutException | ExecutionException e) {
@@ -68,11 +68,11 @@ try {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>int numColors = 4; // Default; guaranteed sufficient for any map
+              <pre><code>int numColors = 4; // Safe default for any map
 try {
     numColors = future.get(1L, TimeUnit.SECONDS);
 } catch (TimeoutException | ExecutionException ignored) {
-    // Use default: minimal coloring is desirable, not required
+    // Use default: fewest colors is nice to have, not required
 }</code></pre>
             </div>
           </div>
@@ -80,14 +80,14 @@ try {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Propagating or logging exceptions may require wrapping or adjusting method signatures, whereas empty catches seem like a quick shortcut.</li>
-            <li><strong>When NOT to use:</strong> Even in the valid <code>FileInputStream.close()</code> or fallback-default cases, ignoring is only acceptable if the state was unmodified or a sound invariant fallback already exists—otherwise log or propagate.</li>
-            <li><strong>How it breaks:</strong> Swallowing an unexpected <code>NullPointerException</code> or <code>IllegalStateException</code> inside a broad <code>catch (Exception e) {}</code> causes silent data corruption that surfaces hours later far from the real bug.</li>
+            <li><strong>Cost / Trade-off:</strong> Passing exceptions up or logging them may require updating method signatures, while an empty <code>catch</code> looks like an easy shortcut.</li>
+            <li><strong>When NOT to use:</strong> Even when closing a <code>FileInputStream</code> or using a default value, only ignore an error if no data was changed and a safe backup value exists. Otherwise, log or rethrow it.</li>
+            <li><strong>How it breaks:</strong> Swallowing a surprise <code>NullPointerException</code> or <code>IllegalStateException</code> inside a broad <code>catch (Exception e) {}</code> causes silent bad data that shows up hours later far from the real bug.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>You have a non-critical optimization cache lookup wrapped in a <code>Future&lt;Integer&gt;</code> with a 50ms timeout; if it times out or fails, falling back to a direct computation is completely safe. Write the clean <code>try-catch</code> block following Item 77's exact convention.</p>
+          <p>Without looking at your notes, write a clean <code>try-catch</code> block for a non-critical cache lookup in a <code>Future&lt;Integer&gt;</code> with a 50ms timeout. If it times out or fails, falling back to a direct calculation is safe. Follow Item 77's rule.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -95,24 +95,24 @@ try {
 try {
     result = cacheFuture.get(50L, TimeUnit.MILLISECONDS);
 } catch (TimeoutException | ExecutionException ignored) {
-    // Safe to ignore: computeDirectly() already provides the exact fallback value
+    // Safe to ignore: computeDirectly() already gives the exact backup value
 }</code></pre>
-              <strong>Check:</strong> Catch variable is named <code>ignored</code> and accompanied by a clear comment explaining why ignoring is safe (and <code>InterruptedException</code> is handled/propagated separately rather than swallowed).
+              <strong>Check:</strong> Names the variable <code>ignored</code> and adds a comment explaining why it is safe. Also leaves <code>InterruptedException</code> to be handled or passed up instead of swallowed.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why is ignoring an exception while closing a read-only <code>FileInputStream</code> generally safe, whereas ignoring an exception while closing a <code>FileOutputStream</code> is dangerous?</summary>
+            <summary>Scenario: Why is ignoring an error when closing a read-only <code>FileInputStream</code> usually safe, while ignoring one when closing a <code>FileOutputStream</code> is dangerous?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> For a read-only input stream, you haven't modified the file and already read the data you needed. For an output stream, <code>close()</code> flushes buffered writes to disk—ignoring an exception there can silently lose written data.
+              <strong>Answer:</strong> On a read-only input stream, you did not change the file and you already read the bytes you wanted. On an output stream, <code>close()</code> flushes buffered bytes to disk, so ignoring an error can silently lose written data.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A developer writes <code>catch (InterruptedException ignored) {}</code> inside a <code>Future.get()</code> fallback block. What is wrong with ignoring <code>InterruptedException</code> here?</summary>
+            <summary>Scenario: A teammate writes <code>catch (InterruptedException ignored) {}</code> inside a <code>Future.get()</code> fallback block. Why is ignoring <code>InterruptedException</code> wrong here?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Swallowing <code>InterruptedException</code> erases the thread's interrupt status and prevents graceful cancellation/shutdown. Either propagate it, or restore the interrupt flag via <code>Thread.currentThread().interrupt()</code>.
+              <strong>Answer:</strong> Swallowing <code>InterruptedException</code> clears the thread's interrupt flag and blocks clean task cancellation or shutdown. Either pass the exception up or restore the flag with <code>Thread.currentThread().interrupt()</code>.
             </div>
           </details>
         </section>

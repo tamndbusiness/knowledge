@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Lexi's document viewport needs optional visual embellishments—borders, scroll bars, drop shadows—that can be added, removed, or reordered easily as the UI evolves. Extending <code>Composition</code> via inheritance produces a combinatorial explosion of classes (<code>BorderedComposition</code>, <code>ScrollableComposition</code>, <code>BorderedScrollableComposition</code>) and prevents toggling embellishments at run-time. Meanwhile, embedding border/scroll logic inside <code>Composition</code> bloats the core document container.</p>
+          <p>Lexi's document window needs optional visual extras—borders, scrollbars, drop shadows—that you can add, remove, or reorder as the UI grows. Subclassing <code>Composition</code> creates way too many classes (<code>BorderedComposition</code>, <code>ScrollableComposition</code>, <code>BorderedScrollableComposition</code>) and stops you from toggling extras at run-time. Putting border or scroll code inside <code>Composition</code> also bloats the document class.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of framing and laminating a photograph: the frame wraps <em>one</em> photo, and anyone holding the framed photo still hangs it on a nail the exact same way—it still behaves like a "picture" (<strong>transparent enclosure</strong>). In Lexi, <code>MonoGlyph</code> is that transparent wrapper: it implements <code>Glyph</code>, holds a single child <code>Glyph</code>, and forwards every call to it. A <code>Border</code> or <code>Scroller</code> subclasses <code>MonoGlyph</code>, lets the wrapped component draw itself first (or clips it), and adds its border or scrollbars around it without the wrapped component or client ever knowing.</p>
+          <p>Think of putting a photo inside a frame, then putting glass over it. Each layer wraps <em>one</em> photo, and you still hang the framed photo on a nail the exact same way—it still acts like a picture. GoF calls this <strong>transparent enclosure</strong> (wrapping one object while keeping its exact interface). In Lexi, <code>MonoGlyph</code> is that wrapper: it extends <code>Glyph</code>, holds one child <code>Glyph</code>, and passes calls through. A <code>Border</code> or <code>Scroller</code> extends <code>MonoGlyph</code>, lets the child draw itself, and draws its border or scrollbars around it.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Transparent Enclosure:</strong> Combines two properties: (1) <em>single-child composition</em> (wrapping one component, unlike multi-child <code>Row</code>/<code>Column</code>), and (2) <em>compatible interfaces</em> (the wrapper inherits from <code>Glyph</code>).</li>
-            <li><strong><code>MonoGlyph</code> (Abstract Decorator):</strong> Subclasses <code>Glyph</code>, stores <code>private final Glyph component;</code>, and forwards all <code>Glyph</code> operations (like <code>draw(w)</code> &rarr; <code>component.draw(w)</code>) transparently by default.</li>
-            <li><strong>Concrete Embellishments (<code>Border</code>, <code>Scroller</code>):</strong> <code>Border.draw(w)</code> calls <code>super.draw(w)</code> to let the component draw, then invokes <code>drawBorder(w)</code>. <code>Scroller</code> clips rendering to its bounds and shifts the component based on scrollbar positions.</li>
-            <li><strong>Composable Nesting Order:</strong> Wrapping <code>new Border(new Scroller(composition))</code> keeps a fixed border around a scrollable page, whereas <code>new Scroller(new Border(composition))</code> scrolls the border along with the text.</li>
+            <li><strong>Transparent Enclosure:</strong> Combines two rules: (1) <em>single-child wrapping</em> (holding one component, unlike multi-child <code>Row</code> and <code>Column</code>), and (2) <em>matching interfaces</em> (the wrapper extends <code>Glyph</code>).</li>
+            <li><strong><code>MonoGlyph</code> (Abstract Decorator):</strong> Extends <code>Glyph</code>, holds <code>private final Glyph component;</code>, and passes all <code>Glyph</code> calls (like <code>draw(w)</code> &rarr; <code>component.draw(w)</code>) straight through by default.</li>
+            <li><strong>Concrete Wrappers (<code>Border</code>, <code>Scroller</code>):</strong> <code>Border.draw(w)</code> calls <code>super.draw(w)</code> to draw the inner glyph, then calls <code>drawBorder(w)</code>. <code>Scroller</code> clips drawing to its box and shifts the inner view using scrollbar positions.</li>
+            <li><strong>Order Matters When Nesting:</strong> <code>new Border(new Scroller(composition))</code> keeps a fixed border around a scrolling page, while <code>new Scroller(new Border(composition))</code> scrolls the border along with the text.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Subclass explosion: 2^N classes for N UI embellishments,
+              <pre><code>// Subclass explosion: 2^N classes for N UI extras,
 // and impossible to toggle scrollbars or borders at runtime.
 public class BorderedComposition extends Composition { ... }
 public class ScrollableComposition extends Composition { ... }
@@ -84,8 +84,8 @@ public class Border extends MonoGlyph {
   private final int width;
   public Border(Glyph component, int width) { super(component); this.width = width; }
   @Override public void draw(Window w) {
-    super.draw(w);       // delegate to wrapped glyph
-    drawBorder(w);       // augment with border
+    super.draw(w);       // draw wrapped glyph first
+    drawBorder(w);       // add border around it
   }
   private void drawBorder(Window w) { /* draw border lines */ }
 }
@@ -96,35 +96,35 @@ public class Border extends MonoGlyph {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Object Identity Pitfall:</strong> A decorated glyph is <em>not</em> the same object reference (<code>==</code>) as the inner <code>Composition</code>; code that checks object identity or downcasts to <code>Composition</code> breaks through the decorator wrapper.</li>
-            <li><strong>Order Sensitivity:</strong> Composing <code>Border(Scroller(x))</code> vs. <code>Scroller(Border(x))</code> produces visually different behavior; callers assembling decorators must understand wrapping order.</li>
-            <li><strong>Forwarding Completeness:</strong> In Java, if <code>MonoGlyph</code> forgets to forward a <code>Glyph</code> method (e.g., <code>bounds()</code> or <code>intersects()</code>), hit detection or layout silently breaks on embellished views.</li>
+            <li><strong>Object Identity Trap:</strong> A wrapped glyph is <em>not</em> the same object reference (<code>==</code>) as the inner <code>Composition</code>. Code that checks <code>==</code> or casts down to <code>Composition</code> breaks when wrapped in a decorator.</li>
+            <li><strong>Wrapping Order Sensitivity:</strong> Nesting <code>Border(Scroller(x))</code> vs. <code>Scroller(Border(x))</code> looks and behaves differently. Callers must pick the wrapping order carefully.</li>
+            <li><strong>Missing Forwarding Methods:</strong> In Java, if <code>MonoGlyph</code> forgets to forward a <code>Glyph</code> method (like <code>bounds()</code> or <code>intersects()</code>), layout or mouse clicks silently break on decorated views.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>What two properties define <strong>transparent enclosure</strong>, why does <code>MonoGlyph</code> wrap only a <em>single</em> child rather than a list, and what happens if you reverse <code>Border(Scroller(comp))</code> to <code>Scroller(Border(comp))</code>?</p>
+          <p>What two rules define <strong>transparent enclosure</strong>? Why does <code>MonoGlyph</code> wrap only <em>one</em> child instead of a list, and what changes if you flip <code>Border(Scroller(comp))</code> to <code>Scroller(Border(comp))</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Two properties:</strong> (1) Single-child composition and (2) compatible interface (subclassing <code>Glyph</code>).<br>
-              <strong>Why single child:</strong> Multi-child composition is already handled by <code>Row</code>/<code>Column</code>; keeping embellishment single-child prevents mixing row/column layout logic into decorators.<br>
-              <strong>Reversed order:</strong> In <code>Scroller(Border(comp))</code>, the border is inside the scroller and scrolls along with the text instead of framing the viewport.
+              <strong>Two rules:</strong> (1) Single-child wrapping and (2) matching interface (extending <code>Glyph</code>).<br>
+              <strong>Why one child:</strong> Multi-child groups already live in <code>Row</code> and <code>Column</code>. Keeping decorators single-child keeps row/column layout code out of visual wrappers.<br>
+              <strong>Flipped order:</strong> In <code>Scroller(Border(comp))</code>, the border sits inside the scroller and scrolls with the page instead of staying fixed around the viewport.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You implement <code>DropShadow extends MonoGlyph</code>, override <code>draw(Window w)</code>, and draw the shadow without calling <code>super.draw(w)</code>. What goes wrong?</summary>
+            <summary>Scenario: You write <code>DropShadow extends MonoGlyph</code>, override <code>draw(Window w)</code>, and draw the shadow without calling <code>super.draw(w)</code>. What breaks?</summary>
             <div class="qa-answer">
-              The underlying document/component never renders—replacing <code>super.draw(w)</code> instead of extending it breaks transparent enclosure and leaves an empty shadow box. Decorators must delegate to <code>super</code> (or <code>component</code>) before and/or after adding their own work.
+              The inner document never draws at all. Skipping <code>super.draw(w)</code> breaks transparent enclosure and leaves an empty shadow box. Decorators must forward to <code>super</code> (or <code>component</code>) before or after adding their own work.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Compare <code>Row</code> (Composite) and <code>MonoGlyph</code> (Decorator) in Lexi—their class diagrams look almost identical. How do their intents and child cardinalities differ?</summary>
+            <summary>Scenario: Compare <code>Row</code> (Composite) and <code>MonoGlyph</code> (Decorator) in Lexi—their class boxes look almost identical. How do their goals and child counts differ?</summary>
             <div class="qa-answer">
-              <code>Row</code> (Composite) aggregates <em>many</em> children to build part-whole document structure; <code>MonoGlyph</code> (Decorator) encloses <em>one</em> component to dynamically attach UI responsibilities (borders, scrolling) without subclassing.
+              <code>Row</code> (Composite) holds <em>many</em> children to build tree structure. <code>MonoGlyph</code> (Decorator) wraps <em>one</em> child to add UI features (borders, scrollbars) at run-time without subclassing.
             </div>
           </details>
         </section>

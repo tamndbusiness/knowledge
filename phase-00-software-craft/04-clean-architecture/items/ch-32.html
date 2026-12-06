@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Framework authors solve their own problems, not yours—and their documentation urges you into an <strong>asymmetric marriage</strong>: you commit deeply to the framework by inheriting its base classes and sprinkling its annotations across your Entities, while the framework author makes zero commitment to you. Frameworks often violate the Dependency Rule by pulling outer infrastructure into your innermost circle, locking you in when your product outgrows the framework, the framework makes breaking changes, or a better alternative arrives.</p>
+          <p>Framework authors build tools to solve their own problems, not yours. Their guides push you into an <strong>asymmetric marriage</strong> (<strong>framework coupling</strong>): you tie your code deeply to the framework by extending its base classes and adding its annotations to your Entities, while the framework team makes zero promise to protect your app. Frameworks often break the Dependency Rule by pulling outer tools into your inner circle. That traps you when your app outgrows the framework, when breaking updates land, or when a better tool appears.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine moving into a furnished rental apartment where the landlord insists you weld your own kitchen appliances directly into the building's plumbing and electrical studs. On day one, cooking feels effortless! Two years later, when you outgrow the stove, the landlord raises rent, or a pipe changes spec, you realize you can't take your kitchen with you without demolishing the house. <strong>Date the framework, don't marry it</strong>: keep it plugged in at the outer doorway ("get the milk without buying the cow") so your core rooms never depend on the landlord's studs.</p>
+          <p>Imagine renting a furnished apartment where the landlord tells you to weld your own stove and fridge straight into the building's pipes and walls. On day one, cooking feels super easy! Two years later, when you need a bigger stove, the landlord raises rent, or a pipe breaks, you realize you cannot move your kitchen without tearing down the apartment. <strong>Date the framework, do not marry it</strong>: keep it plugged in at the outer doorway so your core rooms never depend on the building's walls.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Refuse framework inheritance in Entities:</strong> Never let core business classes extend framework base classes (or import framework packages); if a framework demands a subclass, derive a <em>proxy</em> in an outer plugin component that delegates to your pure entity.</li>
-            <li><strong>Keep DI/framework annotations out of core code:</strong> Use Spring (or another DI container) if it helps, but do <em>not</em> sprinkle <code>@Autowired</code>, <code>@Service</code>, or <code>@Transactional</code> throughout business objects and use cases.</li>
-            <li><strong>Confine framework wiring to <code>Main</code> / Configuration plugins:</strong> Let <code>Main</code> (the lowest-level, dirtiest outer component) instantiate Spring and wire dependencies into constructor-injected, framework-free domain objects via Java <code>@Configuration</code> factories.</li>
-            <li><strong>Recognize intentional exceptions:</strong> Some foundational libraries—like the Java standard library (<code>java.*</code>) or C++ STL—you <em>must</em> marry; just make that lifelong commitment consciously, not accidentally.</li>
+            <li><strong>Never extend framework classes in Entities:</strong> Keep core business classes free of framework base classes and imports. If a framework forces you to subclass something, build a <em>proxy</em> class in an outer plugin that wraps and calls your pure entity.</li>
+            <li><strong>Keep framework annotations out of core code:</strong> Use Spring (or another DI tool) if it helps, but do <em>not</em> put <code>@Autowired</code>, <code>@Service</code>, or <code>@Transactional</code> on domain entities and use cases.</li>
+            <li><strong>Keep framework wiring in <code>Main</code> / Config:</strong> Put Spring setup inside <code>Main</code> (the outermost, dirtiest component). Use Java <code>@Configuration</code> factories there to create your pure domain objects and pass dependencies through constructors.</li>
+            <li><strong>Choose lifelong commitments carefully:</strong> You <em>must</em> marry a few core libraries, like the Java standard library (<code>java.*</code>) or C++ STL. Just make that choice on purpose, not by accident.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -101,19 +101,19 @@ public class AppWiring {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Centralized configuration verbosity:</strong> Moving <code>@Autowired</code> and <code>@Bean</code> out of domain classes into outer <code>@Configuration</code> / <code>Main</code> classes means writing explicit constructor wiring instead of classpath component-scanning magic—a small upfront cost for huge portability and instant framework-free unit testing.</li>
-            <li><strong>Transaction boundaries &amp; proxies:</strong> Putting <code>@Transactional</code> on domain classes marries business logic to Spring AOP; instead, wrap use-case invocations in an outer transactional decorator/proxy in the config/adapter layer.</li>
-            <li><strong>Accidental marriage to "must-marry" platforms:</strong> Even when adopting the Java standard library or an embedded runtime intentionally, verify that third-party frameworks masquerading as "standard" don't sneak into Entities unexamined.</li>
+            <li><strong>Extra wiring in config classes:</strong> Taking <code>@Autowired</code> and <code>@Bean</code> out of domain classes means writing explicit constructor calls in <code>@Configuration</code> or <code>Main</code> instead of relying on automatic classpath scanning. That small extra code buys huge portability and fast unit tests with zero framework startup.</li>
+            <li><strong>Transactions and AOP proxies:</strong> Putting <code>@Transactional</code> on domain classes ties business rules to Spring AOP. Instead, wrap use-case calls in an outer transactional decorator or proxy inside the config/adapter layer.</li>
+            <li><strong>Mistaking third-party tools for standard libraries:</strong> Even when you knowingly adopt the Java standard library, watch out so third-party frameworks do not sneak into your Entities uninvited.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, list the four risks of marrying a framework from Chapter 32, and show how to use Spring Boot to wire a <code>PayEmployeeInteractor</code> without placing a single Spring import or annotation inside the interactor or entity packages.</p>
+          <p>Close your notes and list the four risks of marrying a framework from Chapter 32. Then show how to wire a <code>PayEmployeeInteractor</code> with Spring Boot without placing any Spring import or annotation inside the interactor or entity packages.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Four risks:</strong> (1) Frameworks violate the Dependency Rule by pulling outer code into Entities; (2) the app outgrows early framework features and the framework starts fighting you; (3) the framework evolves in unhelpful or breaking directions; (4) you cannot switch to a better framework. <strong>Solution:</strong> Use pure constructor injection in <code>PayEmployeeInteractor(EmployeeGateway, PayrollClock)</code> with zero Spring annotations; create a <code>@Configuration</code> class inside the outer <code>Main</code>/application package with <code>@Bean</code> methods that instantiate and wire the interactor and gateways.
+              <strong>Four risks:</strong> (1) Frameworks break the Dependency Rule by pulling outer code into Entities; (2) your app outgrows early features and fights the framework; (3) the framework changes in ways that hurt you; (4) you cannot switch to a better tool later. <strong>Solution:</strong> Use plain constructor injection in <code>PayEmployeeInteractor(EmployeeGateway, PayrollClock)</code> with no Spring annotations. Then create a <code>@Configuration</code> class inside the outer <code>Main</code> package with <code>@Bean</code> methods that build and wire the interactor and gateways.
             </div>
           </details>
         </section>
@@ -121,15 +121,15 @@ public class AppWiring {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A third-party workflow framework requires every domain entity to extend <code>WorkflowEntityBase</code> so it can track state transitions. How do you adopt the framework without marrying your Entities to it?</summary>
+            <summary>Scenario: A third-party workflow tool requires every domain entity to extend <code>WorkflowEntityBase</code> to track state changes. How do you use this tool without marrying your Entities to it?</summary>
             <div class="qa-answer">
-              Say no to extending it in your Entities. Keep your Entities plain objects, and derive a <strong>proxy</strong> class from <code>WorkflowEntityBase</code> inside an outer plugin component that delegates to or wraps your pure Entity.
+              Do not extend it in your Entities. Keep your Entities as plain Java objects, and create a <strong>proxy</strong> class extending <code>WorkflowEntityBase</code> inside an outer plugin that wraps and forwards calls to your pure Entity.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A developer argues, "Chapter 32 says never couple to frameworks, so we shouldn't even use <code>java.util.List</code> or <code>Optional</code> in Entities!" Is that what Uncle Bob recommends?</summary>
+            <summary>Scenario: A teammate says, "Chapter 32 says never couple to frameworks, so we should stop using <code>java.util.List</code> and <code>Optional</code> in Entities!" Is that right?</summary>
             <div class="qa-answer">
-              No. Chapter 32 explicitly notes that there are foundational frameworks you <strong>must marry</strong>—such as the C++ STL or the <strong>Java standard library</strong>. The key is making that marriage a conscious architectural decision rather than blindly letting external frameworks invade the inner circles.
+              No. Chapter 32 clearly says there are core libraries you <strong>must marry</strong>, like the C++ STL or the <strong>Java standard library</strong>. The rule is to make that commitment on purpose, rather than letting outside frameworks creep into your inner circles.
             </div>
           </details>
         </section>

@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Static utility methods written with raw types (like <code>Set union(Set s1, Set s2)</code>) emit unchecked warnings, lose type safety across arguments and return values, and force callers to cast results manually.</p>
+          <p>Static helper methods written with raw types (like <code>Set union(Set s1, Set s2)</code>) trigger unchecked warnings. They lose type safety between inputs and outputs and force callers to cast the returned values by hand.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A raw static utility method is a blender with no label telling you what goes in or comes out—you toss in two bags and hope you don't pull out a bolt when you expect a blueberry. A generic method stamps a temporary type variable (<code>&lt;E&gt;</code>) right before the return type, acting like a matching color tag for that single call: whatever type goes into <code>s1</code> and <code>s2</code> is guaranteed to come out in the returned <code>Set&lt;E&gt;</code>. And because Java erases types at runtime, stateless utilities like an identity function can share one singleton instance dressed up in any type tag via a generic singleton factory.</p>
+          <p>A raw static helper method is a blender with no label telling you what goes in or comes out. You toss in two bags and hope you do not pull out a bolt when you expect a berry. A generic method puts a short type tag (<code>&lt;E&gt;</code>) right before the return type. That tag links the inputs and output for that call: if <code>s1</code> and <code>s2</code> hold <code>E</code>, the returned set also holds <code>E</code>. Since Java erases type tags at runtime, stateless helpers can even share one object across many types (a <em>generic singleton factory</em>).</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Declare the method's type parameter list between modifiers and return type: <code>public static &lt;E&gt; Set&lt;E&gt; union(Set&lt;E&gt; s1, Set&lt;E&gt; s2)</code>.</li>
-            <li>For stateless, type-agnostic function objects (like <code>Collections.reverseOrder()</code>), use the <strong>generic singleton factory</strong> pattern: hold one private instance and cast it inside a generic static factory with <code>@SuppressWarnings("unchecked")</code>.</li>
-            <li>For algorithms requiring elements to compare against one another, use a <strong>recursive type bound</strong>: <code>&lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)</code> ("any type <code>E</code> comparable to itself").</li>
-            <li>Let callers invoke the method without explicit type arguments thanks to type inference.</li>
+            <li>Put the method's type parameters between the modifiers and the return type: <code>public static &lt;E&gt; Set&lt;E&gt; union(Set&lt;E&gt; s1, Set&lt;E&gt; s2)</code>.</li>
+            <li>For stateless helpers that work on any type (like <code>Collections.reverseOrder()</code>), use a <strong>generic singleton factory</strong>. Keep one private constant and cast it inside a generic static method with <code>@SuppressWarnings("unchecked")</code>.</li>
+            <li>When items need to compare against each other, use a <strong>recursive type bound</strong>: <code>&lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)</code> ("any type <code>E</code> that can compare to itself").</li>
+            <li>Callers usually do not need to write the type parameter, because Java figures it out from the arguments (type inference).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -89,15 +89,15 @@ public static &lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Simple generic methods like <code>union(Set&lt;E&gt;, Set&lt;E&gt;)</code> require both inputs and the return value to share the exact same type <code>E</code> until you loosen them with bounded wildcards (Item 31).</li>
-            <li><strong>When NOT to use:</strong> Don't use a generic singleton factory for mutable or stateful objects (like a non-empty list); sharing one instance across types only works for immutable, stateless objects (like <code>Function.identity()</code> or <code>Collections.emptySet()</code>).</li>
-            <li><strong>How it breaks:</strong> Using <code>&lt;E extends Comparable&lt;E&gt;&gt;</code> rejects subtypes like <code>ScheduledFuture</code> that inherit <code>Comparable&lt;Delayed&gt;</code> from a superinterface rather than implementing <code>Comparable</code> directly on themselves (fixed in Item 31).</li>
+            <li><strong>Cost / Trade-off:</strong> Simple generic methods like <code>union(Set&lt;E&gt;, Set&lt;E&gt;)</code> force both inputs and the output to have the exact same type <code>E</code> unless you add bounded wildcards (Item 31).</li>
+            <li><strong>When NOT to use:</strong> Never use a generic singleton factory for objects that hold state or can change (like a non-empty list). Sharing one object only works for unchangeable, stateless helpers like <code>Function.identity()</code> or <code>Collections.emptySet()</code>.</li>
+            <li><strong>How it breaks:</strong> Writing <code>&lt;E extends Comparable&lt;E&gt;&gt;</code> rejects subtypes like <code>ScheduledFuture</code>. It inherits <code>Comparable&lt;Delayed&gt;</code> from a parent interface instead of implementing <code>Comparable</code> on itself (Item 31 fixes this).</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a generic singleton factory <code>identityFunction()</code> returning <code>UnaryOperator&lt;T&gt;</code> backed by a single private <code>UnaryOperator&lt;Object&gt;</code> constant, and explain why the unchecked cast is safe.</p>
+          <p>Write a generic singleton factory <code>identityFunction()</code> that returns <code>UnaryOperator&lt;T&gt;</code> using one private <code>UnaryOperator&lt;Object&gt;</code> constant. Explain why the unchecked cast is safe.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -105,10 +105,10 @@ public static &lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)
 
 @SuppressWarnings("unchecked")
 public static &lt;T&gt; UnaryOperator&lt;T&gt; identityFunction() {
-  // Safe: IDENTITY_FN is stateless and returns its T argument unmodified
+  // Safe: IDENTITY_FN is stateless and returns its T argument unchanged
   return (UnaryOperator&lt;T&gt;) IDENTITY_FN;
 }</code></pre>
-              <p>Because generics are erased at runtime and the identity function merely returns its input unchanged without storing or inspecting it, it is typesafe for every <code>T</code>. (In production code, use the standard <code>Function.identity()</code>.)</p>
+              <p>Java removes generic type details at runtime, and the identity function simply returns its input without saving or changing it. That makes it safe for any type <code>T</code>. (In real projects, use Java's built-in <code>Function.identity()</code>.)</p>
             </div>
           </details>
         </section>
@@ -116,15 +116,15 @@ public static &lt;T&gt; UnaryOperator&lt;T&gt; identityFunction() {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: Why does the generic singleton factory work in Java, whereas in a language with reified generics you would need one identity object per type?</summary>
+            <summary>Scenario 1: Why does the generic singleton factory work in Java, while a language that keeps generic types at runtime would need one identity object per type?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Java implements generics by erasure, so at runtime <code>UnaryOperator&lt;String&gt;</code>, <code>UnaryOperator&lt;Number&gt;</code>, and <code>UnaryOperator&lt;Object&gt;</code> have the exact same erased runtime type, allowing one stateless object to serve all parameterizations.
+              <strong>Answer:</strong> Java erases generic types when compiling. At runtime, <code>UnaryOperator&lt;String&gt;</code>, <code>UnaryOperator&lt;Number&gt;</code>, and <code>UnaryOperator&lt;Object&gt;</code> all have the exact same runtime type, so one stateless object works for all of them.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: What happens if you call <code>max(List.of())</code> on the Item 30 implementation <code>&lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)</code>, and what is the better alternative?</summary>
+            <summary>Scenario 2: What happens if you call <code>max(List.of())</code> on Item 30's <code>&lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)</code>, and what is a cleaner design?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> It throws <code>IllegalArgumentException</code> if <code>c.isEmpty()</code> (and assumes no <code>null</code> elements via <code>Objects.requireNonNull</code>). A cleaner modern design returns <code>Optional&lt;E&gt;</code> (Item 55) instead of throwing on empty input.
+              <strong>Answer:</strong> It throws <code>IllegalArgumentException</code> when <code>c</code> is empty (and expects no <code>null</code> items via <code>Objects.requireNonNull</code>). A cleaner modern choice is to return <code>Optional&lt;E&gt;</code> (Item 55) instead of throwing on an empty collection.
             </div>
           </details>
         </section>

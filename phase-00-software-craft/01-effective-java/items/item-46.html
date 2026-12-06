@@ -47,26 +47,26 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Mutating external collections inside <code>forEach</code> (e.g., <code>words.forEach(w -&gt; freq.merge(...))</code>) is just an imperative loop disguised as a stream—destroying readability, composability, and thread safety under parallel execution.</p>
+          <p>Changing an outside map or list inside <code>forEach</code> (like <code>words.forEach(w -&gt; freq.merge(...))</code>) is just a regular loop wearing a stream costume. It hurts readability and breaks if you run the stream in parallel.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Streams are a pure functional paradigm: each stage should act like a sealed kitchen station that only transforms the ingredients handed to it, never reaching across the room to scribble on a shared chalkboard. When you need a final summary (a <code>List</code>, <code>Set</code>, or frequency <code>Map</code>), hand the stream a <strong>Collector</strong> recipe (<code>toList()</code>, <code>groupingBy(...)</code>, <code>toMap(...)</code>) to assemble the result cleanly at the end—saving <code>forEach</code> strictly for printing or reporting the finished dish.</p>
+          <p>Each stage in a stream should work like a closed kitchen station that only transforms the food handed to it, without reaching out to scribble on a shared wall board. When you want a final result (a <code>List</code>, <code>Set</code>, or <code>Map</code>), give the stream a <strong>Collector</strong> recipe (<code>toList()</code>, <code>groupingBy(...)</code>, <code>toMap(...)</code>) to pack everything at the end. Save <code>forEach</code> only for printing or showing the final result.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Keep every mapper, filter, and predicate passed to streams pure (depending only on inputs, mutating no shared state).</li>
-            <li>Never perform computations inside <code>forEach</code>; reserve <code>forEach</code> strictly for reporting results (or rarely adding to a preexisting collection).</li>
-            <li>Static-import <code>java.util.stream.Collectors.*</code> and use <code>toList()</code>, <code>toSet()</code>, <code>toCollection(...)</code>, <code>toMap(...)</code>, <code>groupingBy(...)</code>, and <code>joining(...)</code> to build outputs declaratively.</li>
-            <li>Handle duplicate keys in <code>toMap</code> using the 3-arg overload with a merge function (e.g., <code>BinaryOperator.maxBy(...)</code> or <code>(v1, v2) -&gt; v2</code>), and note that 3-arg <code>groupingBy(classifier, mapFactory, downstream)</code> puts <code>mapFactory</code> <em>before</em> <code>downstream</code>.</li>
+            <li>Keep every function you pass to a stream pure. It should depend only on its input and never change outside state.</li>
+            <li>Never do real work inside <code>forEach</code>. Use <code>forEach</code> only to print or report results (or rarely to add to an existing list).</li>
+            <li>Static-import <code>java.util.stream.Collectors.*</code> and use <code>toList()</code>, <code>toSet()</code>, <code>toCollection(...)</code>, <code>toMap(...)</code>, <code>groupingBy(...)</code>, and <code>joining(...)</code> to gather your results.</li>
+            <li>Handle duplicate keys in <code>toMap</code> by passing a 3rd argument to merge values (like <code>BinaryOperator.maxBy(...)</code> or <code>(v1, v2) -&gt; v2</code>). Note that 3-arg <code>groupingBy(classifier, mapFactory, downstream)</code> puts <code>mapFactory</code> <em>before</em> <code>downstream</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Imperative code in stream disguise (not parallel-safe!)
+              <pre><code>// Regular loop disguised as a stream (breaks in parallel!)
 Map&lt;String, Long&gt; freq = new HashMap&lt;&gt;();
 try (Stream&lt;String&gt; words = new Scanner(file).tokens()) {
   words.forEach(w -&gt;
@@ -88,15 +88,15 @@ try (Stream&lt;String&gt; words = new Scanner(file).tokens()) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>Collectors</code> has 39 factory methods, many designed only as downstream collectors (like <code>counting()</code>, <code>summing*</code>, <code>averaging*</code>); calling <code>stream.collect(counting())</code> directly is redundant overhead when <code>stream.count()</code> exists.</li>
-            <li><strong>When NOT to use:</strong> Don't use 2-argument <code>toMap(keyMapper, valueMapper)</code> unless keys are guaranteed unique—a single key collision throws <code>IllegalStateException</code>.</li>
-            <li><strong>How it breaks:</strong> Adding <code>.parallel()</code> to a pipeline whose <code>forEach</code> mutates a shared <code>HashMap</code> triggers race conditions, lost updates, or <code>ConcurrentModificationException</code>. Also note <code>joining(",")</code> produces ambiguous CSV if elements themselves contain commas.</li>
+            <li><strong>Cost / Trade-off:</strong> <code>Collectors</code> has 39 factory methods, and many are meant only as inner helpers (like <code>counting()</code>, <code>summing*</code>, <code>averaging*</code>). Calling <code>stream.collect(counting())</code> directly does extra work when <code>stream.count()</code> already exists.</li>
+            <li><strong>When NOT to use:</strong> Never use 2-argument <code>toMap(keyMapper, valueMapper)</code> unless you are sure every key is unique. Even one duplicate key throws an <code>IllegalStateException</code>.</li>
+            <li><strong>How it breaks:</strong> Adding <code>.parallel()</code> when <code>forEach</code> updates a shared <code>HashMap</code> causes race conditions, lost counts, or <code>ConcurrentModificationException</code>. Also, <code>joining(",")</code> creates broken CSV if items already contain commas.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Given a stream of <code>Album</code> records (<code>artist()</code>, <code>sales()</code>) and a frequency map <code>Map&lt;String, Long&gt; freq</code>, write: (1) a collector building <code>Map&lt;Artist, Album&gt; topHits</code> mapping each artist to their best-selling album, and (2) a pipeline returning the top 10 most frequent words from <code>freq</code>.</p>
+          <p>Given a stream of <code>Album</code> objects (<code>artist()</code>, <code>sales()</code>) and a map <code>Map&lt;String, Long&gt; freq</code>, write: (1) a collector building <code>Map&lt;Artist, Album&gt; topHits</code> with each artist's top-selling album, and (2) a stream returning the 10 most common words from <code>freq</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -116,15 +116,15 @@ List&lt;String&gt; topTen = freq.keySet().stream()
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: You pass a stream with two items sharing the same key to <code>collect(toMap(Item::key, Item::val))</code>. What happens at runtime, and how do you make it keep the latest value?</summary>
+            <summary>Scenario 1: Two items in your stream have the same key when you call <code>collect(toMap(Item::key, Item::val))</code>. What happens at runtime, and how do you keep the newer value instead?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Two-argument <code>toMap</code> throws <code>IllegalStateException</code> on duplicate keys. Use the 3-argument overload with a last-write-wins merge function: <code>toMap(Item::key, Item::val, (v1, v2) -&gt; v2)</code>.
+              Two-argument <code>toMap</code> throws <code>IllegalStateException</code> when keys collide. Pass a 3rd merge function to keep the latest value: <code>toMap(Item::key, Item::val, (v1, v2) -&gt; v2)</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why does <code>groupingBy(classifier, TreeMap::new, toSet())</code> put <code>TreeMap::new</code> as the <em>second</em> argument while <code>toMap(k, v, merge, TreeMap::new)</code> puts it <em>last</em>?</summary>
+            <summary>Scenario 2: Why does <code>groupingBy(classifier, TreeMap::new, toSet())</code> put <code>TreeMap::new</code> <em>second</em> while <code>toMap(k, v, merge, TreeMap::new)</code> puts it <em>last</em>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>Collectors.groupingBy</code> intentionally breaks the standard telescoping parameter pattern by placing <code>mapFactory</code> before the <code>downstream</code> collector—a well-known API quirk to watch out for.
+              <code>Collectors.groupingBy</code> breaks the usual pattern by placing <code>mapFactory</code> before the <code>downstream</code> collector. It is a known quirk in the standard library API.
             </div>
           </details>
         </section>

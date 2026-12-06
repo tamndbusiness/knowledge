@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>Intent (Class Behavioral):</strong> Define the skeleton of an algorithm in an operation, deferring some steps to subclasses. Template Method lets subclasses redefine certain steps of an algorithm without changing the algorithm's structure. When multiple subclasses repeat the same outer workflow (check permissions &rarr; open resource &rarr; process &rarr; clean up) with small variations inside, copying the skeleton invites bugs when invariants (like cleanup or state setup) are forgotten.</p>
+          <p><strong>Intent (Class Behavioral):</strong> Write the outline of an algorithm in one base method, and let subclasses fill in certain steps. Template Method lets subclasses change specific steps without changing the overall order. When classes copy the same outer workflow (check permissions &rarr; open file &rarr; process &rarr; close) with small edits inside, copying leads to bugs when critical cleanup steps get skipped.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a restaurant franchise recipe book: headquarters locks the exact sequence—preheat oven, prepare base, bake for 12 minutes, garnish, box—and refuses to let local branches reorder or skip the food-safety steps. Instead, the franchise leaves two blank slots on the recipe card ("choose filling," "optional regional spice"). Subclasses fill in those specific slots, and headquarters calls them at the right moment (the <em>Hollywood Principle</em>: "Don't call us, we'll call you").</p>
+          <p>Think of a franchise restaurant recipe book. Headquarters locks the exact steps—heat oven, prepare base, bake 12 minutes, garnish, box—and forbids local stores from skipping food-safety steps. Instead, the recipe card leaves two blank spots ("pick filling" and "optional local spice"). Branches fill in those spots, and headquarters calls them at the right moment (the <em>Hollywood Principle</em>: "Don't call us, we'll call you").</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>AbstractClass</code> (implements the template method skeleton and declares primitive/hook operations) and <code>ConcreteClass</code> (implements subclass-specific steps).</li>
-            <li><strong>Five kinds of calls inside a template method (GoF):</strong> concrete helper operations, concrete <code>AbstractClass</code> operations, abstract <em>primitive operations</em> (must override), <strong>Factory Methods</strong> (to instantiate domain objects), and <em>hook operations</em> (default no-op or default behavior that subclasses <em>may</em> optionally override).</li>
-            <li><strong>Protect the invariant skeleton:</strong> Mark the template method <code>final</code> in Java so subclasses cannot accidentally override and break the algorithm order or setup/teardown invariants; mark primitive/hook methods <code>protected</code>.</li>
-            <li><strong>JDK / Java ecosystem note:</strong> <code>java.io.InputStream.read(byte[], int, int)</code> delegates to abstract <code>read()</code>; <code>java.util.AbstractList</code> builds traversal/search atop abstract <code>get(int)</code> and <code>size()</code>; <code>HttpServlet.service(...)</code> dispatches to <code>doGet</code>/<code>doPost</code>; <code>AbstractQueuedSynchronizer.acquire()</code> calls <code>tryAcquire()</code>.</li>
+            <li><strong>Participants:</strong> <code>AbstractClass</code> (defines the fixed template method and declares required or optional steps) and <code>ConcreteClass</code> (fills in the subclass steps).</li>
+            <li><strong>Five kinds of calls inside a template method (GoF):</strong> concrete helper methods, concrete <code>AbstractClass</code> methods, abstract <em>primitive operations</em> (must override), <strong>Factory Methods</strong> (to build objects), and <em>hook operations</em> (methods with empty or default bodies that subclasses <em>may</em> override).</li>
+            <li><strong>Lock the outer order:</strong> Mark the template method <code>final</code> in Java so subclasses cannot override it and break the step order or cleanup rules. Mark primitive and hook methods <code>protected</code>.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.io.InputStream.read(byte[], int, int)</code> calls abstract <code>read()</code>; <code>java.util.AbstractList</code> builds list methods atop abstract <code>get(int)</code> and <code>size()</code>; <code>HttpServlet.service(...)</code> calls <code>doGet</code> or <code>doPost</code>; <code>AbstractQueuedSynchronizer.acquire()</code> calls <code>tryAcquire()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -102,35 +102,35 @@ class CsvExporter extends DataExporter {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Inheritance rigidity (white-box reuse):</strong> Subclasses are statically bound to <code>AbstractClass</code> at compile time, eating Java's single class inheritance slot.</li>
-            <li><strong>Too many primitive operations:</strong> Requiring subclasses to override 8 abstract methods makes the framework tedious—minimize required primitives and provide sensible defaults via hooks.</li>
-            <li><strong>Confusing override contract:</strong> Subclass authors must clearly see which methods are mandatory primitives (<code>abstract</code>), optional hooks (<code>protected</code> non-abstract), and non-overridable skeletons (<code>final</code>).</li>
-            <li><strong>Modern Java alternative:</strong> When only 1–2 steps vary, prefer <em>composition with functional hooks</em> (e.g., a <code>final</code> class accepting <code>Consumer&lt;Writer&gt;</code> or <code>Supplier</code>) over creating subclasses.</li>
-            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (frequently called inside template methods, e.g., <code>doCreateDocument()</code>), <strong>Strategy</strong> (delegation vs. inheritance).</li>
+            <li><strong>Rigid inheritance (white-box reuse):</strong> Subclasses are locked to <code>AbstractClass</code> at compile time and use up Java's single class inheritance slot.</li>
+            <li><strong>Too many required methods:</strong> Forcing subclasses to override 8 abstract methods makes the base class painful to use. Keep required primitives few, and offer sensible defaults with hooks.</li>
+            <li><strong>Clear override rules:</strong> Authors need to tell apart required steps (<code>abstract</code>), optional hooks (<code>protected</code> non-abstract), and locked skeletons (<code>final</code>).</li>
+            <li><strong>Modern Java option:</strong> When only 1 or 2 steps vary, use composition with functional hooks instead—make the class <code>final</code> and pass a <code>Consumer&lt;Writer&gt;</code> or <code>Supplier</code>.</li>
+            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (often called inside template methods, like <code>doCreateDocument()</code>), <strong>Strategy</strong> (delegation instead of inheritance).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In GoF's Template Method pattern, what is the difference between a <em>primitive operation</em> and a <em>hook operation</em>, and how do you enforce both in Java?</p>
+          <p>In Template Method, what is the difference between a <em>primitive operation</em> and a <em>hook operation</em>, and how do you mark both in Java?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              A <strong>primitive operation</strong> is declared <code>protected abstract</code>—subclasses <em>must</em> implement it to fill in a required step of the algorithm. A <strong>hook operation</strong> is declared <code>protected</code> with an empty or default body—subclasses <em>may</em> override it at designated extension points without breaking callers if left alone. Meanwhile, mark the template method itself <code>public final</code>.
+              A <strong>primitive operation</strong> is <code>protected abstract</code>—every subclass <em>must</em> implement it because it is a required step. A <strong>hook operation</strong> is <code>protected</code> with an empty or default body—subclasses <em>may</em> override it at extension points, or skip it safely. Mark the template method itself <code>public final</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: What does "the Hollywood Principle" mean in Template Method, and what bug does it prevent compared to calling <code>super.operation()</code> inside an overridden method?</summary>
+            <summary>Scenario: What does "the Hollywood Principle" mean in Template Method, and what bug does it stop compared to calling <code>super.operation()</code> inside a child override?</summary>
             <div class="qa-answer">
-              "Don't call us, we'll call you": the parent class controls the execution flow and invokes subclass hooks at the exact right moments. When subclasses instead override a method and must remember to call <code>super.operation()</code>, forgetting <code>super</code> silently breaks parent invariants (like setup/cleanup or Observer notification).
+              "Don't call us, we'll call you" means the parent class runs the main flow and calls child hooks at the right times. When children instead override a method and have to remember <code>super.operation()</code>, forgetting <code>super</code> silently breaks parent rules like cleanup or Observer updates.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A <code>ReportGenerator</code> base class has a <code>generate()</code> template method with just one varying step: <code>formatRow(Row r)</code>. How would you modernize this in Java 8+ to avoid mandatory subclassing?</summary>
+            <summary>Scenario: A <code>ReportGenerator</code> base class has a <code>generate()</code> template method with just one changing step: <code>formatRow(Row r)</code>. How do you modernize this in Java 8+ without subclasses?</summary>
             <div class="qa-answer">
-              Replace inheritance with composition (Strategy): make <code>ReportGenerator</code> a concrete <code>final</code> class whose <code>generate(Function&lt;Row, String&gt; rowFormatter)</code> method executes the fixed skeleton and invokes the passed lambda at the extension point.
+              Switch from inheritance to composition (Strategy): make <code>ReportGenerator</code> a concrete <code>final</code> class whose <code>generate(Function&lt;Row, String&gt; rowFormatter)</code> method runs the fixed steps and calls the passed lambda for each row.
             </div>
           </details>
         </section>

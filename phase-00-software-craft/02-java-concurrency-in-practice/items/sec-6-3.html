@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><code>Runnable.run()</code> cannot return a value or throw checked exceptions, forcing callers into shared-state side effects to retrieve results. Even with <code>Callable</code> and <code>Future</code>, coarse heterogeneous decomposition (one task for text rendering, one task for downloading <em>all</em> images in <code>FutureRenderer</code>) hits Amdahl-style scaling limits and delays showing any image until the slowest one finishes. Furthermore, waiting indefinitely on slow remote calls wrecks page responsiveness.</p>
+          <p><code>Runnable.run()</code> cannot return a value or throw checked exceptions, forcing callers to share fields just to collect answers. Even with <code>Callable</code> (a task that returns a value) and <code>Future</code> (a handle for a pending result), splitting work into two unequal jobs—one for text and one to download <em>all</em> images in <code>FutureRenderer</code>—limits speedup and hides every image until the slowest one finishes. Also, waiting forever on slow network calls ruins page load time.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><code>FutureRenderer</code> sends one intern to fetch ten coffees at once: even if you work on paperwork meanwhile, you cannot drink any coffee until the tenth cup is ready. <code>ExecutorCompletionService</code> gives ten separate runners one coffee order each and puts a bell-ringing tray (<code>BlockingQueue</code>) on your desk: each runner drops their cup onto the tray the instant they return, so you can drink the fast ones immediately without polling anyone. Adding a time budget (<code>Future.get(timeLeft, NANOSECONDS)</code> or <code>invokeAll(tasks, time, unit)</code>) means if a runner isn't back before your meeting starts, you cancel their order and serve water instead.</p>
+          <p><code>FutureRenderer</code> sends one intern to grab ten coffees at once. Even while you read email, you cannot drink any coffee until the tenth cup arrives. <code>ExecutorCompletionService</code> sends ten runners for one coffee each and places a tray (<code>BlockingQueue</code>) on your desk. Each runner drops their cup on the tray the moment they return, so you drink fast cups right away without checking on anyone. Setting a time limit (<code>Future.get(timeLeft, NANOSECONDS)</code> or <code>invokeAll(tasks, time, unit)</code>) means if a runner is late for your meeting, you cancel their order and move on.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Model result-bearing tasks with <code>Callable&lt;V&gt;</code> and inspect/retrieve results via <code>Future&lt;V&gt;</code>; <code>Future.get()</code> safely publishes the result, wraps task exceptions in <code>ExecutionException</code> (use <code>launderThrowable(e.getCause())</code>), and throws <code>CancellationException</code> if cancelled.</li>
-            <li>To overlap homogeneous tasks and process results in completion order, wrap a shared <code>Executor</code> in <code>new ExecutorCompletionService&lt;&gt;(executor)</code>; internally, <code>QueueingFuture.done()</code> places each completed <code>FutureTask</code> onto a <code>BlockingQueue</code> for <code>take()</code>/<code>poll()</code>.</li>
-            <li>On <code>InterruptedException</code> while calling <code>Future.get()</code> when the result is no longer needed, re-assert <code>Thread.currentThread().interrupt()</code> and call <code>future.cancel(true)</code>.</li>
-            <li>Enforce overall time budgets by computing <code>long timeLeft = endNanos - System.nanoTime()</code> (negative timeouts are safely treated as zero by <code>java.util.concurrent</code>) and calling <code>f.get(timeLeft, NANOSECONDS)</code>, cancelling on <code>TimeoutException</code>; or submit a whole batch with <code>exec.invokeAll(tasks, time, unit)</code>, which preserves input iterator order and cancels any unfinished tasks upon timeout.</li>
+            <li>Use <code>Callable&lt;V&gt;</code> for tasks that return values and <code>Future&lt;V&gt;</code> to track them. <code>Future.get()</code> safely delivers the result, wraps task exceptions in <code>ExecutionException</code> (unwrap with <code>launderThrowable(e.getCause())</code>), and throws <code>CancellationException</code> if cancelled.</li>
+            <li>To run similar tasks in parallel and handle each result as soon as it finishes, wrap an <code>Executor</code> in <code>new ExecutorCompletionService&lt;&gt;(executor)</code>. Inside it, <code>QueueingFuture.done()</code> puts each finished <code>FutureTask</code> onto a <code>BlockingQueue</code> for <code>take()</code> or <code>poll()</code>.</li>
+            <li>If <code>Future.get()</code> throws <code>InterruptedException</code> and you no longer need the result, call <code>Thread.currentThread().interrupt()</code> and <code>future.cancel(true)</code>.</li>
+            <li>To enforce a total time limit, compute <code>long timeLeft = endNanos - System.nanoTime()</code> (<code>java.util.concurrent</code> treats negative numbers as zero) and call <code>f.get(timeLeft, NANOSECONDS)</code>, cancelling on <code>TimeoutException</code>. Or run a batch with <code>exec.invokeAll(tasks, time, unit)</code>, which returns <code>Future</code>s in input order and cancels unfinished tasks when time runs out.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -90,33 +90,33 @@ for (int t = 0, n = info.size(); t &lt; n; t++) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Splitting heterogeneous tasks (e.g., 1 text task + 1 image-batch task) caps speedup at 2&times;, and if one task is 10&times; larger than the other, speedup drops to ~9% while adding coordination complexity. Homogeneous independent tasks scale far better.</li>
-            <li><strong>When NOT to use <code>CompletionService</code>:</strong> When you need positional 1-to-1 correlation with input tasks under a single global deadline and cannot tolerate tracking task identity separately—<code>invokeAll(tasks, time, unit)</code> returns <code>Future</code>s in the exact iterator order of <code>tasks</code>.</li>
-            <li><strong>How it breaks:</strong> Swallowing <code>TimeoutException</code> without calling <code>future.cancel(true)</code> leaves abandoned tasks burning CPU/network resources; likewise, forgetting to re-assert <code>Thread.currentThread().interrupt()</code> on <code>InterruptedException</code> drops cancellation signals.</li>
+            <li><strong>Cost / Trade-off:</strong> Splitting two different tasks (1 text task + 1 image-batch task) caps speedup at 2&times;. If one task is 10&times; slower than the other, speedup falls to ~9% while adding extra code. Splitting into many equal tasks scales much better.</li>
+            <li><strong>When NOT to use <code>CompletionService</code>:</strong> When you must match each result back to its exact input slot under one shared deadline, use <code>invokeAll(tasks, time, unit)</code> instead, since it keeps input order.</li>
+            <li><strong>How it breaks:</strong> Catching <code>TimeoutException</code> without calling <code>future.cancel(true)</code> leaves unwanted tasks wasting CPU and network time. Likewise, forgetting <code>Thread.currentThread().interrupt()</code> after <code>InterruptedException</code> drops the cancel signal.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>How does <code>ExecutorCompletionService</code> track only the tasks belonging to a single batch when multiple callers share the same underlying <code>Executor</code>, and how does <code>renderPageWithAd()</code> (Listing 6.16) avoid computing an edge-case check for <code>timeLeft &lt;= 0</code>?</p>
+          <p>How does <code>ExecutorCompletionService</code> track only one batch's tasks when callers share the same <code>Executor</code>? Also, why does <code>renderPageWithAd()</code> (Listing 6.16) skip checking if <code>timeLeft &lt;= 0</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Each <code>ExecutorCompletionService</code> instance owns its own private completion <code>BlockingQueue</code> and wraps tasks submitted through it in <code>QueueingFuture</code> (whose <code>done()</code> adds to that private queue). Remembering the count <code>n</code> of submitted tasks lets the caller loop <code>n</code> times calling <code>take()</code> without interfering with other batches sharing the same <code>Executor</code>. In <code>renderPageWithAd()</code>, <code>timeLeft = endNanos - System.nanoTime()</code> can become negative if <code>renderPageBody()</code> exceeded the budget, and all timed methods in <code>java.util.concurrent</code> treat negative timeouts as zero.
+              Each <code>ExecutorCompletionService</code> keeps its own private completion <code>BlockingQueue</code> and wraps tasks in <code>QueueingFuture</code> (whose <code>done()</code> adds to that private queue). Tracking the submitted count <code>n</code> lets the caller call <code>take()</code> <code>n</code> times without mixing results from other batches on the same <code>Executor</code>. In <code>renderPageWithAd()</code>, <code>timeLeft = endNanos - System.nanoTime()</code> turns negative if <code>renderPageBody()</code> took too long, and every timed method in <code>java.util.concurrent</code> treats negative timeouts as zero.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: In <code>getRankedTravelQuotes</code> (Listing 6.17), <code>exec.invokeAll(tasks, time, unit)</code> returns after the 2-second budget expires, and your loop calls <code>f.get()</code> on every returned <code>Future</code>. What exceptions must your loop catch for failed vs. timed-out providers?</summary>
+            <summary>Scenario: In <code>getRankedTravelQuotes</code> (Listing 6.17), <code>exec.invokeAll(tasks, time, unit)</code> returns after the 2-second limit, and your loop calls <code>f.get()</code> on each <code>Future</code>. Which exceptions must you catch for failed vs. timed-out tasks?</summary>
             <div class="qa-answer">
-              Catch <code>ExecutionException</code> for providers whose <code>call()</code> threw an exception (unwrapping <code>e.getCause()</code> for a failure quote), and catch <code>CancellationException</code> for providers that did not finish before the timeout and were automatically cancelled by <code>invokeAll</code> (producing a timeout placeholder quote).
+              Catch <code>ExecutionException</code> when a provider's <code>call()</code> threw an error (unwrap <code>e.getCause()</code> to build a failure quote). Catch <code>CancellationException</code> for providers that ran out of time and were cancelled by <code>invokeAll</code> (return a timeout quote).
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A portal fetches 10 independent widgets with <code>CompletionService</code>. After 4 widgets arrive, the calling thread is interrupted. What happens to the 6 still-running tasks if you only call <code>Thread.currentThread().interrupt()</code> and return?</summary>
+            <summary>Scenario: A portal loads 10 widgets with <code>CompletionService</code>. After 4 widgets finish, the calling thread is interrupted. What happens to the other 6 tasks if you only call <code>Thread.currentThread().interrupt()</code> and return?</summary>
             <div class="qa-answer">
-              Those 6 background tasks continue running to completion unless you retained their <code>Future</code> references and cancel them (<code>future.cancel(true)</code>) on exit/interruption. <code>CompletionService</code> does not automatically cancel uncollected tasks when the consumer stops taking.
+              Those 6 background tasks keep running until done unless you saved their <code>Future</code> handles and call <code>future.cancel(true)</code> before returning. <code>CompletionService</code> does not cancel unfinished tasks automatically when you stop taking results.
             </div>
           </details>
         </section>

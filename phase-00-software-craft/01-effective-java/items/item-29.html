@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Container classes written with <code>Object</code> (like a pre-Java-5 <code>Stack</code>) force every client to cast popped values manually, turning accidental type mismatches into runtime <code>ClassCastException</code> crashes.</p>
+          <p>Container classes built with <code>Object</code> (like an old pre-Java-5 <code>Stack</code>) force every caller to cast popped items by hand. If you put in the wrong type by mistake, the code crashes at runtime with a <code>ClassCastException</code>.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>An <code>Object</code>-based stack is a coat check that hands you back an unlabeled bundle and makes you guess if it's your jacket or someone else's umbrella—you only find out when you try to put it on. A generic <code>Stack&lt;E&gt;</code> stamps the ticket type right onto the class declaration. Internally, Java won't let you build an array of mystery type <code>new E[]</code>, so you either build an <code>Object[]</code> locker and label the whole locker <code>(E[])</code> once at construction, or keep it labeled <code>Object[]</code> and cast each item as you hand it back.</p>
+          <p>An <code>Object</code>-based stack is a coat check that hands back an unlabeled bundle and makes you guess if it is a jacket or an umbrella. You only find out when you try to wear it. A generic <code>Stack&lt;E&gt;</code> stamps the item type right on the class. Inside, Java will not let you build <code>new E[]</code>. So you either build an <code>Object[]</code> array and cast it to <code>(E[])</code> once in the constructor, or keep it as <code>Object[]</code> and cast each item when you pop it.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Add a formal type parameter (e.g., <code>public class Stack&lt;E&gt;</code>) and replace <code>Object</code> in public method signatures (<code>push(E e)</code>, <code>E pop()</code>).</li>
-            <li>When backed by an array, choose Technique 1 (preferred): declare <code>private E[] elements</code>, cast <code>(E[]) new Object[CAP]</code> once in the constructor with a documented <code>@SuppressWarnings("unchecked")</code>.</li>
-            <li>Or choose Technique 2: declare <code>private Object[] elements</code> and cast <code>@SuppressWarnings("unchecked") E result = (E) elements[--size];</code> inside <code>pop()</code>.</li>
-            <li>When the class needs domain methods on <code>E</code>, use a bounded type parameter such as <code>class DelayQueue&lt;E extends Delayed&gt;</code>.</li>
+            <li>Add a type parameter to the class (<code>public class Stack&lt;E&gt;</code>) and replace <code>Object</code> in public methods (<code>push(E e)</code>, <code>E pop()</code>).</li>
+            <li>For an array-backed class, Option 1 (preferred) is to declare <code>private E[] elements</code> and cast <code>(E[]) new Object[CAP]</code> once in the constructor with a documented <code>@SuppressWarnings("unchecked")</code>.</li>
+            <li>Option 2 is to keep <code>private Object[] elements</code> and cast inside <code>pop()</code>: <code>@SuppressWarnings("unchecked") E result = (E) elements[--size];</code>.</li>
+            <li>If the class needs to call specific methods on <code>E</code>, add a bound like <code>class DelayQueue&lt;E extends Delayed&gt;</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -91,15 +91,15 @@
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Technique 1 (casting at array creation) requires only one cast and is more readable, but causes harmless heap pollution because the runtime array type is <code>Object[]</code>, not <code>E[]</code>; Technique 2 avoids heap pollution at the cost of casting on every read.</li>
-            <li><strong>When NOT to use:</strong> Java generics do not support primitive type arguments (<code>Stack&lt;int&gt;</code> is illegal—clients must use boxed types like <code>Integer</code> or specialized primitive containers).</li>
-            <li><strong>How it breaks:</strong> If Technique 1 leaks the private <code>E[] elements</code> field outside the class (e.g., returning it directly from a <code>toArray()</code> method), the caller gets an <code>Object[]</code> disguised as <code>E[]</code> and crashes with <code>ClassCastException</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Option 1 (casting once at creation) is shorter and easier to read, though the runtime array type is <code>Object[]</code> instead of <code>E[]</code> (harmless heap pollution if kept private). Option 2 avoids heap pollution completely, but casts on every read.</li>
+            <li><strong>When NOT to use:</strong> Java generics cannot take primitive types like <code>int</code> (<code>Stack&lt;int&gt;</code> does not compile). Callers must use boxed types like <code>Integer</code> or special primitive classes.</li>
+            <li><strong>How it breaks:</strong> In Option 1, if you ever return the private <code>E[] elements</code> field directly (such as from a <code>toArray()</code> method), the caller receives an <code>Object[]</code> pretending to be <code>E[]</code> and crashes with <code>ClassCastException</code>.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Convert a <code>RingBuffer</code> with <code>Object[] buf</code>, <code>put(Object)</code>, and <code>Object take()</code> into <code>RingBuffer&lt;E&gt;</code> using Technique 2 (no heap pollution) and place <code>@SuppressWarnings("unchecked")</code> in the smallest possible scope.</p>
+          <p>Change a <code>RingBuffer</code> with <code>Object[] buf</code>, <code>put(Object)</code>, and <code>Object take()</code> into <code>RingBuffer&lt;E&gt;</code>. Use Option 2 (no heap pollution) and put <code>@SuppressWarnings("unchecked")</code> on the smallest possible scope.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -121,15 +121,15 @@
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: In <code>Stack&lt;E&gt;</code> using Technique 1 (<code>elements = (E[]) new Object[16]</code>), you add <code>public E[] snapshot() { return elements; }</code>. What goes wrong at runtime for <code>String[] s = stringStack.snapshot();</code>?</summary>
+            <summary>Scenario 1: In <code>Stack&lt;E&gt;</code> using Option 1 (<code>elements = (E[]) new Object[16]</code>), you add <code>public E[] snapshot() { return elements; }</code>. What happens at runtime for <code>String[] s = stringStack.snapshot();</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>elements</code> has runtime type <code>Object[]</code>, not <code>String[]</code>. Returning it leaks the heap pollution and triggers a <code>ClassCastException</code> at the caller's invisible cast to <code>String[]</code>.
+              <strong>Answer:</strong> <code>elements</code> is really an <code>Object[]</code> at runtime, not a <code>String[]</code>. Returning it leaks that mismatch to the caller, and the compiler's hidden cast to <code>String[]</code> throws a <code>ClassCastException</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why is <code>DelayQueue&lt;Delayed&gt;</code> legal when the class is declared <code>class DelayQueue&lt;E extends Delayed&gt;</code>?</summary>
+            <summary>Scenario 2: Why is <code>DelayQueue&lt;Delayed&gt;</code> allowed when the class is declared <code>class DelayQueue&lt;E extends Delayed&gt;</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> In Java's subtyping rules, every type is defined as a subtype of itself, so <code>Delayed</code> satisfies <code>E extends Delayed</code>.
+              <strong>Answer:</strong> In Java, every type counts as a subtype of itself. That means <code>Delayed</code> fits <code>E extends Delayed</code>.
             </div>
           </details>
         </section>

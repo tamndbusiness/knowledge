@@ -44,19 +44,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Timing a single concurrent operation is distorted by thread startup, barrier arrival skew, and coarse clock ticks, while reporting only mean throughput hides catastrophic tail-latency variance caused by lock/semaphore scheduling policies. Performance tests must measure aggregate throughput across synchronized start/stop barriers, validate correctness simultaneously, and measure service-time histograms when responsiveness matters.</p>
+          <p>Timing one call in a multi-threaded test gets skewed by thread startup, uneven start times, and coarse system clocks. Worse, looking only at average speed hides huge spikes in wait times caused by lock or semaphore rules. Good speed tests time the full batch between start and end barriers, verify correctness at the same time, and record a spread of response times when smoothness matters.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Timing one sprint with a manual stopwatch while runners are still tying their shoes measures shoe-tying, not sprinting. Instead, attach a precision photo-finish clock (<code>BarrierTimer</code>) to the starting pistol and the finish tape (a reusable <code>CyclicBarrier</code>): the clock starts only after all runners reach the line, stops only after the last runner crosses, and dividing by total laps gives true throughput. Then check the histogram of individual lap times to see whether everyone finished smoothly or if one runner waited 80&times; longer than another.</p>
+          <p>Timing a race with a hand stopwatch while runners are still tying their shoes measures shoe-tying, not running. Instead, wire a precision clock (<code>BarrierTimer</code>) to the starting gate and the finish line (a reusable <code>CyclicBarrier</code>). The clock starts only after every runner reaches the line, and stops only after the last runner finishes. Dividing by total items gives true speed. Then plot all lap times to see if everyone finished smoothly or if one runner waited 80&times; longer.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Always verify correctness inside performance tests:</strong> Keep <code>assertEquals(putSum.get(), takeSum.get())</code> in <code>TimedPutTakeTest</code> so you never benchmark broken code.</li>
-            <li><strong>Barrier-based timer (<code>BarrierTimer</code>):</strong> Pass a <code>Runnable</code> timer as the barrier action to <code>new CyclicBarrier(npairs * 2 + 1, timer)</code>. The first <code>barrier.await()</code> records <code>startTime = System.nanoTime()</code> once all workers are ready; the second records <code>endTime</code> when all finish. Compute <code>timer.getTime() / (nPairs * (long) nTrials)</code> for ns/item.</li>
-            <li><strong>Comparing queues &amp; capacities:</strong> Buffer capacity 1 destroys throughput (threads block every item); capacity 10 improves dramatically, with diminishing returns past 10. Comparing 256-slot buffers shows <code>LinkedBlockingQueue</code> outscales <code>ArrayBlockingQueue</code> and <code>BoundedBuffer</code>: despite allocating a node per insert (thread-local and cheap), linked queues let head and tail update independently with lower contention.</li>
-            <li><strong>Measuring responsiveness (variance histograms):</strong> Track completion times of small batches (avoiding timer-tick artifacts). On 256-task runs with capacity 1000, non-fair semaphores varied 104–8,714 ms (>80&times; range) with high throughput, whereas fair semaphores shrank variance to 38,194–38,207 ms at a severe throughput penalty.</li>
+            <li><strong>Always check correctness too:</strong> Keep <code>assertEquals(putSum.get(), takeSum.get())</code> inside <code>TimedPutTakeTest</code> so you never time broken code.</li>
+            <li><strong>Barrier-based timer (<code>BarrierTimer</code>):</strong> Pass a <code>Runnable</code> timer to <code>new CyclicBarrier(npairs * 2 + 1, timer)</code>. The first <code>barrier.await()</code> saves <code>startTime = System.nanoTime()</code> once all workers are ready. The second saves <code>endTime</code> when all finish. Divide <code>timer.getTime() / (nPairs * (long) nTrials)</code> to get nanoseconds per item.</li>
+            <li><strong>Comparing queues &amp; sizes:</strong> Buffer size 1 kills speed because threads block on every item. Size 10 boosts speed sharply, with smaller gains after 10. Among 256-slot queues, <code>LinkedBlockingQueue</code> scales better than <code>ArrayBlockingQueue</code> and <code>BoundedBuffer</code>. Even though it creates a node per insert (cheap in thread-local memory), its two locks let head and tail update independently.</li>
+            <li><strong>Measuring smoothness (time histograms):</strong> Time small batches of work (so clock ticks don't skew tiny single ops). On 256-task runs with buffer size 1000, non-fair semaphores ranged from 104 to 8,714 ms (>80&times; spread) with high throughput. Fair semaphores narrowed the spread to 38,194–38,207 ms, but cut total throughput hard.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -95,33 +95,33 @@ public class BarrierTimer implements Runnable {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Fair semaphores/locks deliver predictable, narrow service-time variance at the expense of dramatically lower overall throughput; non-fair modes maximize throughput with wider tail latency (except at capacity=1, where threads block constantly anyway so fair and non-fair perform similarly).</li>
-            <li><strong>When NOT to use:</strong> Do not conclude from artificial <code>TimedPutTakeTest</code> runs (where adding 128 thread pairs barely degrades throughput because producers/consumers do trivial work and leave CPU slack) that real applications with nontrivial per-item work can add threads freely without thrashing.</li>
-            <li><strong>How it breaks:</strong> Measuring single operations individually hits OS timer granularity limits; measure small batches when building responsiveness histograms.</li>
+            <li><strong>Cost / Trade-off:</strong> Fair locks and semaphores give steady, predictable run times at the cost of much lower total throughput. Non-fair locks give top throughput with wider tail spikes (except at size 1, where threads block every turn anyway so both act alike).</li>
+            <li><strong>When NOT to use:</strong> In toy runs of <code>TimedPutTakeTest</code>, even 128 thread pairs barely slow down because producers and consumers do almost no real work. Do not assume real apps with heavy per-item work can add threads freely without thrashing.</li>
+            <li><strong>How it breaks:</strong> Timing single calls one by one hits OS clock limits and reads zero or noisy ticks. Measure small batches instead when building response-time charts.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>LinkedBlockingQueue</code> scale better than <code>ArrayBlockingQueue</code> in Figure 12.2 even though <code>LinkedBlockingQueue</code> allocates a new node object on every <code>put</code>?</p>
+          <p>Why does <code>LinkedBlockingQueue</code> scale better than <code>ArrayBlockingQueue</code> in Figure 12.2, even though <code>LinkedBlockingQueue</code> allocates a new node object on every <code>put</code>?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> Because object allocation is mostly thread-local and cheap on modern JVMs, whereas lock contention is expensive: <code>LinkedBlockingQueue</code>'s two-lock algorithm lets producers update the tail independently of consumers updating the head, reducing contention compared to a single-lock array buffer.</p>
+              <p><strong>Check:</strong> Modern JVMs allocate small objects in thread-local memory very cheaply, whereas waiting on a shared lock is expensive. <code>LinkedBlockingQueue</code> uses two separate locks so producers update the tail at the same time consumers update the head, cutting lock contention compared to a one-lock array.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: In <code>TimedPutTakeTest</code>, buffer capacity 1 yields terrible throughput compared to capacity 10, yet capacity 1000 offers little extra gain over 10. Why?</summary>
+            <summary>Scenario: In <code>TimedPutTakeTest</code>, buffer size 1 gives awful speed compared to size 10, while size 1000 adds little extra over 10. Why?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> At capacity 1, nearly every put or take forces a blocking handoff and context switch; increasing to 10 lets producers and consumers run ahead without blocking on every item, after which contention/handoff stops being the bottleneck.
+              <strong>Answer:</strong> At size 1, almost every put or take forces a thread to wait and switch. Raising size to 10 lets producers and consumers keep moving without blocking every item; beyond that, handoffs are no longer the bottleneck.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Switching <code>BoundedBuffer</code>'s semaphores to fair mode dropped batch completion range from 104–8,714 ms to 38,194–38,207 ms. Was this a pure win?</summary>
+            <summary>Scenario: Switching <code>BoundedBuffer</code>'s semaphores to fair mode narrowed batch times from 104–8,714 ms to 38,194–38,207 ms. Was this a pure win?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> No—it drastically reduced variance (improving predictability), but at the cost of a huge drop in aggregate throughput (mean completion time jumped roughly 4&times;+ in the histogram).
+              <strong>Answer:</strong> No. It made wait times much more predictable, but it cut total throughput sharply (average batch time jumped more than 4&times; in the test).
             </div>
           </details>
         </section>

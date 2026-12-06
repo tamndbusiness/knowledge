@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Thread safety cannot be reliably guessed from a class name or method signatures—<code>SimpleDateFormat</code>, for example, looks stateless/safe to many developers yet is famously not thread-safe. Clear documentation serves two distinct audiences: <strong>clients</strong> need to know thread-safety guarantees and any required locking protocol, while <strong>maintainers</strong> need to know the internal synchronization policy so future edits do not break invariants.</p>
+          <p>You cannot safely guess if a class is thread-safe just by looking at its name or methods. For example, <code>SimpleDateFormat</code> looks stateless to many people, yet it is not thread-safe. Good docs serve two groups: <strong>clients</strong> need to know what safety guarantees they get and which locks to hold, while <strong>maintainers</strong> need to know the internal locking plan so later edits do not break safety rules.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine buying a power tool with no label saying whether it is waterproof (<em>client guarantees</em>) and opening it up later with no wiring diagram showing which breaker isolates which circuit (<em>maintainer policy</em>). Guessing wrong electrocutes you in production. Writing <code>@ThreadSafe</code> / <code>@GuardedBy</code> and documenting lock behavior in Javadoc at design time saves months of forensic debugging later.</p>
+          <p>Think of buying a power tool with no label saying whether it is waterproof (<em>client guarantees</em>), and opening it later with no wiring diagram showing which breaker protects which circuit (<em>maintainer policy</em>). Guessing wrong causes bugs in production. Adding <code>@ThreadSafe</code> or <code>@GuardedBy</code> and writing lock rules in Javadoc up front saves weeks of hard debugging later.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Document guarantees for clients:</strong> State explicitly whether the class is thread-safe (<code>@ThreadSafe</code>, <code>@Immutable</code>, <code>@NotThreadSafe</code>), whether it invokes callbacks while holding locks, and whether it supports client-side locking (and on which lock).</li>
-            <li><strong>Document policy for maintainers:</strong> Record which fields are <code>volatile</code>, confined, immutable, or guarded by which lock (using <code>@GuardedBy("lockName")</code>), and which compound actions must stay atomic.</li>
-            <li><strong>Do not guess optimistically on undocumented classes:</strong> Assume a class is <em>not</em> thread-safe (like <code>SimpleDateFormat</code>) unless specified otherwise.</li>
-            <li><strong>Interpret vague specs from the implementer's viewpoint:</strong> Containers must expect concurrent access on <code>ServletContext</code>, <code>HttpSession</code>, and <code>DataSource.getConnection()</code> (so those must be thread-safe), whereas attributes stored in <code>HttpSession</code> or leased JDBC <code>Connection</code>s are owned by the application (<code>HttpSession</code> attributes should be thread-safe if container replicates/passivates them).</li>
+            <li><strong>Write rules for clients:</strong> State clearly whether the class is thread-safe (<code>@ThreadSafe</code>, <code>@Immutable</code>, <code>@NotThreadSafe</code>), whether it calls outside callbacks while holding locks, and whether callers may use client-side locking (and on which lock).</li>
+            <li><strong>Write rules for maintainers:</strong> Note which fields are <code>volatile</code>, hidden (confined), unchangeable, or guarded by which lock (with <code>@GuardedBy("lockName")</code>), plus which multi-step actions must stay atomic.</li>
+            <li><strong>Do not guess safely on undocumented classes:</strong> Treat a class as <em>not</em> thread-safe (like <code>SimpleDateFormat</code>) unless its docs say otherwise.</li>
+            <li><strong>Read vague specs from the implementer's side:</strong> Web containers face many threads calling <code>ServletContext</code>, <code>HttpSession</code>, and <code>DataSource.getConnection()</code>, so those must be thread-safe. Objects stored inside <code>HttpSession</code> or a borrowed JDBC <code>Connection</code> belong to your app (make <code>HttpSession</code> values thread-safe if the server copies or saves sessions across threads).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -91,33 +91,33 @@ public class SafeDateFormatter {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Committing publicly to a specific client-side lock constrains future implementation changes; explicitly stating "no client-side locking supported" preserves encapsulation while keeping clients informed.</li>
-            <li><strong>When NOT to use:</strong> Never leave clients guessing about whether external locking works (locking an arbitrary object only protects against other callers who happen to lock that exact same object).</li>
-            <li><strong>How it breaks:</strong> Undocumented synchronization policies cause maintainers to add unsynchronized helper methods or reorder lock acquisitions, and cause callers to share non-thread-safe JDK classes like <code>SimpleDateFormat</code> across threads under load.</li>
+            <li><strong>Cost / Trade-off:</strong> Promising a public client-side lock limits how you can change the class later. Writing "client-side locking is not supported" keeps your internals private while still informing callers.</li>
+            <li><strong>When NOT to use:</strong> Never leave callers guessing if external locking works. Locking on an object only protects against other callers that lock on that exact same object.</li>
+            <li><strong>How it breaks:</strong> Without clear notes, future maintainers add unlocked helper methods or flip lock order. Callers also share unsafe JDK classes like <code>SimpleDateFormat</code> across threads and hit corrupt data under load.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, distinguish what should be documented for <strong>clients</strong> versus <strong>maintainers</strong>, and explain JCIP's heuristic for reasoning about vague platform specs like <code>DataSource</code> vs. <code>Connection</code>.</p>
+          <p>Without looking at your notes, explain what you should document for <strong>clients</strong> versus <strong>maintainers</strong>. Also explain JCIP's rule of thumb for reading unclear specs like <code>DataSource</code> vs. <code>Connection</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              For <strong>clients</strong>: thread-safety guarantees, whether callbacks occur with locks held, and whether/which locks support client-side locking. For <strong>maintainers</strong>: which fields are <code>volatile</code>, confined, immutable, or <code>@GuardedBy</code> which locks, plus compound atomicity rules. Heuristic: interpret the spec from the <em>implementer's</em> perspective—<code>DataSource.getConnection()</code> is invoked concurrently by applications without any documented lock, so implementations must be thread-safe; a leased <code>Connection</code> is typically confined to one activity/thread, so applications must synchronize if they share one across threads.
+              For <strong>clients</strong>: thread-safety promises, whether callbacks run while locks are held, and whether client-side locking works (and which lock to use). For <strong>maintainers</strong>: which fields are <code>volatile</code>, confined, unchangeable, or <code>@GuardedBy</code> which locks, plus which multi-step actions must stay atomic. Rule of thumb: view the spec from the <em>implementer's</em> side. Apps call <code>DataSource.getConnection()</code> from many threads with no external lock, so it must be thread-safe. A borrowed <code>Connection</code> is normally used by one thread or task at a time, so the app must lock if it shares one across threads.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You store a mutable user-profile POJO inside <code>HttpSession.setAttribute(...)</code> and only one HTTP request per user runs at a time. Why should that POJO still be thread-safe?</summary>
+            <summary>Scenario: You store a changeable user-profile object in <code>HttpSession.setAttribute(...)</code> and expect only one request per user at a time. Why should that object still be thread-safe?</summary>
             <div class="qa-answer">
-              Two reasons: (1) users can trigger overlapping concurrent requests (e.g., multiple tabs/AJAX calls), and (2) servlet containers may access/serialize <code>HttpSession</code> attributes asynchronously for session replication or passivation without knowing any custom application locking protocol.
+              Two reasons: (1) users often open multiple browser tabs or AJAX calls that hit the server at the same time, and (2) the web server may read and serialize <code>HttpSession</code> values in the background for session backup or clustering without knowing your app's locks.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Someone tries to make a poorly documented third-party object "thread-safe" by wrapping every call they write in <code>synchronized (obj) { obj.doWork(); }</code>. When does this fail?</summary>
+            <summary>Scenario: Someone tries to make an undocumented third-party object "thread-safe" by wrapping every call they write in <code>synchronized (obj) { obj.doWork(); }</code>. When does this fail?</summary>
             <div class="qa-answer">
-              It fails unless you control <em>all</em> code that ever accesses <code>obj</code> AND <code>obj</code> uses its own intrinsic lock internally (or no internal threads/callbacks access it). Otherwise, it provides only the illusion of thread safety.
+              It fails unless you control <em>all</em> code that ever touches <code>obj</code> AND <code>obj</code> uses its own built-in lock (with no hidden background threads or callbacks touching it). Otherwise, it only creates a false sense of safety.
             </div>
           </details>
         </section>

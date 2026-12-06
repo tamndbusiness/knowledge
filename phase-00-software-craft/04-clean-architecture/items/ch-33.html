@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Theory is useless unless you can apply SRP and the Dependency Rule together on a real product—here, a tutorial video storefront (like <code>cleancoders.com</code>) serving individual streamers/downloaders, corporate batch-license buyers, video authors, and site administrators. Without two-dimensional separation—partitioning by <strong>actor</strong> (different reasons for change) and by <strong>policy level</strong> (different rates of change)—changes for admins or viewers ripple into purchasing rules, and UI changes force core recompilation.</p>
+          <p>Architecture rules only matter when you can apply them to a real product. Chapter 33 walks through an online video store (like <code>cleancoders.com</code>) with four user types: individual viewers, bulk business buyers, video authors, and site admins. You must split the system in two ways: by <strong>actor</strong> (SRP: different groups that ask for changes) and by <strong>policy level</strong> (Dependency Rule: code that changes at different speeds). Without both splits, admin or viewer changes break buying rules, and UI edits force core code to recompile.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Picture a theater organized as a neat grid. Each <strong>column</strong> belongs to a different stakeholder department (Viewer, Purchaser, Author, Admin) so redecorating the Box Office never disturbs Backstage. Each <strong>row</strong> represents policy altitude: Outer Views and Controllers sit at street level, Presenters translate at the lobby desk, and Interactors set core house rules in the executive suite. Crucially, messages walk <em>inward and outward</em> along the corridors, but every structural blueprint arrow points <em>upward toward the executive suite</em>—and once built cleanly, you can ship the rooms as 20 tiny trailers, 5 department trucks, or 2 combined buses whenever needs shift.</p>
+          <p>Picture a theater laid out like a clean grid. Each <strong>column</strong> belongs to one user group (Viewer, Purchaser, Author, Admin), so changing the Box Office never disturbs Backstage. Each <strong>row</strong> shows policy height: Views and Controllers sit at street level, Presenters translate at the front desk, and Interactors hold core rules in the top office. Messages travel both <em>inward and outward</em> along the halls, but every dependency arrow points <em>upward toward the top office</em>. Once the rooms are built cleanly, you can pack them into 20 small boxes, 5 layer JARs, or 2 combined JARs as your needs change.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Identify Actors &amp; Use Cases (SRP):</strong> Partition use cases around the four primary sources of change—<strong>Viewer</strong>, <strong>Purchaser</strong>, <strong>Author</strong>, and <strong>Administrator</strong>—so changes to one actor don't break another.</li>
-            <li><strong>Spot Abstract Use Cases:</strong> When two use cases share general policy (e.g., <code>View Catalog as Viewer</code> and <code>View Catalog as Purchaser</code>), optionally unify them under an abstract use case (<code>View Catalog</code>) backed by abstract <code>CatalogView</code> and <code>CatalogPresenter</code> components.</li>
-            <li><strong>Enforce the Dependency Rule across boundaries:</strong> Control flows from Controller &rarr; Interactor &rarr; Presenter &rarr; View, while cross-boundary dependencies always point inward toward higher-level policy; open-arrow using relationships follow control flow, whereas closed-arrow inheritance relationships (OCP) point <em>against</em> control flow.</li>
-            <li><strong>Defer physical JAR grouping:</strong> Structure the build into independent component units (potential <code>.jar</code>/<code>.dll</code> boundaries), then combine them flexibly into 5 JARs (Views, Presenters, Interactors, Controllers, Utilities), 2 JARs (UI vs. Core), or more as change rates dictate.</li>
+            <li><strong>Split by Actor and Use Case (SRP):</strong> Group use cases around the four main actors—<strong>Viewer</strong>, <strong>Purchaser</strong>, <strong>Author</strong>, and <strong>Administrator</strong>—so a change for one actor never breaks another.</li>
+            <li><strong>Share common rules with Abstract Use Cases:</strong> When two use cases share general rules (such as <code>View Catalog as Viewer</code> and <code>View Catalog as Purchaser</code>), you can group them under an abstract use case (<code>View Catalog</code>) with abstract <code>CatalogView</code> and <code>CatalogPresenter</code> types.</li>
+            <li><strong>Point dependencies inward across layers:</strong> Runtime calls flow Controller &rarr; Interactor &rarr; Presenter &rarr; View, but source-code dependencies always point inward to higher-level policy. Open-arrow "uses" links follow runtime flow, while closed-arrow inheritance links (OCP) point <em>against</em> runtime flow.</li>
+            <li><strong>Delay physical JAR packaging choices:</strong> Keep components cleanly separated in your build (potential <code>.jar</code> or <code>.dll</code> units). Then group them into 5 JARs (Views, Presenters, Interactors, Controllers, Utilities), 2 JARs (UI vs. Core), or more as deployment needs change.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -93,19 +93,19 @@ public class PurchaserCatalogPresenter extends CatalogPresenter {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Prematurely deploying 20+ tiny JARs:</strong> Uncle Bob asks whether he'd literally ship every box in Figure 33.2 as a separate <code>.jar</code> and answers "Yes and no": keep the <em>compile/build partitioning</em> clean, but combine deliverables (e.g., 5 JARs or 2 JARs) until independent deployment is actually needed.</li>
-            <li><strong>Over-unifying actors with abstract use cases:</strong> Unifying <code>View Catalog</code> for Viewer and Purchaser is optional; if their catalog rules diverge sharply later, forcing them through a shared abstraction violates SRP.</li>
-            <li><strong>Reversing inheritance arrows:</strong> Letting an Interactor inherit from or import a concrete Presenter/View violates the Dependency Rule and causes low-level UI changes to ripple inward.</li>
+            <li><strong>Shipping 20+ tiny JARs too early:</strong> Uncle Bob asks if he would literally deploy every box in Figure 33.2 as its own <code>.jar</code> and answers "Yes and no." Keep the <em>build separation</em> clean, but bundle them into fewer deployables (like 5 JARs or 2 JARs) until separate shipping is actually needed.</li>
+            <li><strong>Over-sharing abstract use cases:</strong> Merging <code>View Catalog</code> for Viewer and Purchaser is optional. If their catalog rules grow apart later, forcing both actors through one shared base class breaks SRP.</li>
+            <li><strong>Pointing inheritance the wrong way:</strong> Letting an Interactor extend or import a concrete Presenter or View breaks the Dependency Rule. Then every small screen tweak ripples inward into business rules.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, name the four primary actors in the Video Sales case study, explain the two dimensions of separation in Figure 33.2, and trace why inheritance arrows point <em>against</em> the flow of control between Presenters and Views.</p>
+          <p>Close your notes and name the four main actors in the Video Sales case study. Explain the two ways Figure 33.2 splits the system, and trace why inheritance arrows point <em>against</em> control flow between Presenters and Views.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Four actors:</strong> Viewer, Purchaser, Author, and Administrator. <strong>Two dimensions:</strong> (1) Horizontal/actor separation via SRP (different reasons for change) and (2) vertical/policy-level separation via the Dependency Rule (different rates of change: Views, Presenters, Interactors, Controllers, Utilities). Control flows Controller &rarr; Interactor &rarr; Presenter &rarr; View, while concrete View classes implement/inherit from interfaces or abstract classes owned by the Presenter component—so inheritance arrows point <strong>inward against control flow</strong> (OCP), preventing UI changes from affecting Presenters or Interactors.
+              <strong>Four actors:</strong> Viewer, Purchaser, Author, and Administrator. <strong>Two splits:</strong> (1) Vertical columns by <strong>actor</strong> using SRP (different reasons to change), and (2) horizontal rows by <strong>policy level</strong> using the Dependency Rule (Views, Presenters, Interactors, Controllers, Utilities). Runtime control flows Controller &rarr; Interactor &rarr; Presenter &rarr; View, while concrete View classes implement interfaces owned by the Presenter layer. Because of that, inheritance arrows point <strong>inward against control flow</strong> (OCP), keeping UI changes from breaking Presenters or Interactors.
             </div>
           </details>
         </section>
@@ -113,15 +113,15 @@ public class PurchaserCatalogPresenter extends CatalogPresenter {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your Video Sales build splits Views, Presenters, Interactors, Controllers, and Utilities into separate Gradle modules, but ops prefers deploying fewer artifacts right now. How does Chapter 33 recommend handling this?</summary>
+            <summary>Scenario: Your Video Sales repo separates Views, Presenters, Interactors, Controllers, and Utilities into different Gradle modules, but ops wants to deploy fewer files right now. What does Chapter 33 advise?</summary>
             <div class="qa-answer">
-              Keep the clean compile-time component separation in your build, and <strong>combine them into fewer deployables</strong> (for example, 5 JARs by layer, or 2 JARs—Views/Presenters in one and Interactors/Controllers/Utilities in the other) while preserving the option to split later as change rates diverge.
+              Keep the clean compile-time module split in your build, and <strong>bundle them into fewer deployable files</strong>—for example, 5 JARs by layer, or 2 JARs (Views and Presenters in one, Interactors, Controllers, and Utilities in the other). You still keep the option to split them later if change speeds differ.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Corporate license discounting rules change weekly (Purchaser actor), while video upload encoding rules rarely change (Author actor). How does Figure 33.2 ensure discount edits don't force retesting or redeploying Author workflows?</summary>
+            <summary>Scenario: Bulk-license discount rules change every week (Purchaser actor), while video upload encoding rules rarely change (Author actor). How does Figure 33.2 keep discount edits from forcing retests on Author workflows?</summary>
             <div class="qa-answer">
-              Because the system is partitioned vertically by <strong>actor (SRP)</strong> as well as horizontally by policy layer, Purchaser controllers, interactors, presenters, and views live in separate components from Author components with no cross-actor dependencies.
+              Because the system splits vertically by <strong>actor (SRP)</strong> as well as horizontally by layer, Purchaser controllers, interactors, presenters, and views live in separate components from Author components with zero cross-actor dependencies.
             </div>
           </details>
         </section>

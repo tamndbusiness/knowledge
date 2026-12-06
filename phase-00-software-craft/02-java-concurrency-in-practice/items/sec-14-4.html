@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><code>ReentrantLock</code>, <code>Semaphore</code>, <code>CountDownLatch</code>, <code>ReentrantReadWriteLock</code>, <code>FutureTask</code>, and <code>SynchronousQueue</code> all behave like a "gate" controlling which threads pass, wait, or fail immediately—and all support interruptible, uninterruptible, timed, and fair/nonfair queuing. Implementing one synchronizer on top of another (like <code>SemaphoreOnLock</code>) introduces <em>two</em> points of blocking and double contention; factoring the shared queuing machinery into <code>AbstractQueuedSynchronizer</code> (AQS) gives every synchronizer a single blocking point and high scalability.</p>
+          <p><code>ReentrantLock</code>, <code>Semaphore</code>, <code>CountDownLatch</code>, <code>ReentrantReadWriteLock</code>, <code>FutureTask</code>, and <code>SynchronousQueue</code> all act like a gate. Each decides which threads pass, wait, or fail right away. Building one synchronizer on top of another (like <code>SemaphoreOnLock</code>) creates <em>two</em> places to block and double lock traffic. Moving shared queuing code into <code>AbstractQueuedSynchronizer</code> (AQS, a shared waiting-queue helper) gives every gate one blocking point and much higher speed.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Building <code>SemaphoreOnLock</code> is like putting a ticket booth (<code>Condition</code>) behind a guarded turnstile (<code>ReentrantLock</code>): every visitor has to wait in line at the turnstile just to ask if tickets are left, and then wait in a second line at the booth if they're sold out. AQS merges the turnstile and ticket booth into a single smart gate—visitors check the ticket counter atomically in one step and only ever park in one queue.</p>
+          <p>Building <code>SemaphoreOnLock</code> is like placing a ticket booth (<code>Condition</code>) behind a guarded turnstile (<code>ReentrantLock</code>). Every visitor must wait at the turnstile just to ask if tickets remain, then wait in a second line if tickets are sold out. AQS combines the turnstile and booth into one smart gate: visitors check the ticket count in one fast atomic step and wait in only one line.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Interchangeability:</strong> Locks can build counting semaphores (<code>SemaphoreOnLock</code>, Listing 14.12) and vice versa, because both implement state-gated thread admission.</li>
-            <li><strong>Why layering synchronizers hurts:</strong> In <code>SemaphoreOnLock</code>, <code>acquire()</code> can block <em>twice</em>—first contending on <code>lock.lock()</code> guarding <code>permits</code>, and second blocking on <code>permitsAvailable.await()</code>.</li>
-            <li><strong>Single blocking point with AQS:</strong> AQS handles FIFO wait-queue management and atomic state transitions internally, so AQS-based synchronizers block at most once, cutting context-switch overhead and raising throughput.</li>
+            <li><strong>Swappable building blocks:</strong> Locks can build counting semaphores (<code>SemaphoreOnLock</code>, Listing 14.12) and semaphores can build locks. Both control thread entry based on state.</li>
+            <li><strong>Why stacking synchronizers is slow:</strong> In <code>SemaphoreOnLock</code>, <code>acquire()</code> can block <em>twice</em>: first waiting on <code>lock.lock()</code> to check <code>permits</code>, and second waiting on <code>permitsAvailable.await()</code>.</li>
+            <li><strong>Single blocking point with AQS:</strong> AQS manages a FIFO wait queue and atomic state changes inside one helper. Threads block at most once, cutting thread-switch overhead and boosting speed.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -85,33 +85,33 @@ sem.acquire(); // checks CAS state once; parks in AQS queue only if needed</code
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Layering a custom synchronizer on <code>ReentrantLock</code> + <code>Condition</code> is simpler to write and reason about for custom multi-field state, at the cost of lock-acquisition overhead on every <code>acquire</code>/<code>release</code>.</li>
-            <li><strong>When NOT to use AQS:</strong> When your synchronizer needs to guard complex multi-variable state that cannot fit cleanly into an integer + CAS/volatile piggybacking, or when performance of a <code>Lock</code>+<code>Condition</code> wrapper is already sufficient.</li>
-            <li><strong>How it breaks:</strong> Note that in Java 6, even <code>SynchronousQueue</code> moved off AQS to a scalable non-blocking dual-queue/dual-stack algorithm—showing that while AQS fits most synchronizers, specialized handoff structures can outgrow it.</li>
+            <li><strong>Cost / Trade-off:</strong> Layering a custom gate on <code>ReentrantLock</code> and <code>Condition</code> is easier to write for multi-field state. The price is extra lock traffic on every <code>acquire</code> and <code>release</code>.</li>
+            <li><strong>When NOT to use AQS:</strong> Skip AQS if your state has multiple unrelated fields that do not fit into one integer, or if a simple <code>Lock</code> and <code>Condition</code> wrapper is already fast enough.</li>
+            <li><strong>How it breaks:</strong> In Java 6, even <code>SynchronousQueue</code> moved off AQS to a lock-free dual-queue design. AQS fits most synchronizers, but special handoff queues can still outgrow it.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the six <code>java.util.concurrent</code> classes mentioned in JCIP 14.4 that were originally built on AQS, and explain the core performance advantage AQS has over <code>SemaphoreOnLock</code>.</p>
+          <p>Name the six <code>java.util.concurrent</code> classes mentioned in JCIP 14.4 that were first built on AQS. Explain the main speed advantage AQS has over <code>SemaphoreOnLock</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>ReentrantLock</code>, <code>Semaphore</code>, <code>CountDownLatch</code>, <code>ReentrantReadWriteLock</code>, <code>SynchronousQueue</code> (replaced by a non-blocking implementation in Java 6), and <code>FutureTask</code>. Unlike <code>SemaphoreOnLock</code>—which can block both acquiring the guard lock and waiting on the condition—AQS-based synchronizers have only <strong>one</strong> blocking point, reducing context switches and boosting throughput.
+              <code>ReentrantLock</code>, <code>Semaphore</code>, <code>CountDownLatch</code>, <code>ReentrantReadWriteLock</code>, <code>SynchronousQueue</code> (replaced by a non-blocking version in Java 6), and <code>FutureTask</code>. Unlike <code>SemaphoreOnLock</code>—which can block once on the guard lock and again on the condition—AQS-based classes have only <strong>one</strong> blocking point. That cuts thread switches and raises throughput.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You build a custom barrier using a <code>ReentrantLock</code> and a <code>Condition</code>, and profiling shows heavy thread parking even when permits/slots are immediately available. Why does this happen?</summary>
+            <summary>Scenario: You build a custom barrier using a <code>ReentrantLock</code> and a <code>Condition</code>. Profiling shows heavy thread parking even when permits are free. Why does this happen?</summary>
             <div class="qa-answer">
-              Every caller must contend for the internal <code>ReentrantLock</code> just to inspect the state, creating a blocking/contention point before the condition predicate is even checked. An AQS-based design uses non-blocking CAS on the state integer first and only queues threads when the gate is closed.
+              Every caller must compete for the inner <code>ReentrantLock</code> just to read the permit count, creating a blocking point before the rule is even checked. An AQS design uses a fast non-blocking Compare-and-Swap (CAS) check on the integer state first and only queues threads when the gate is closed.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: True or false: in <code>java.util.concurrent</code>, <code>Semaphore</code> is implemented on top of <code>ReentrantLock</code> (or <code>ReentrantLock</code> on top of a 1-permit <code>Semaphore</code>).</summary>
+            <summary>Scenario: True or false: in <code>java.util.concurrent</code>, <code>Semaphore</code> is built on top of <code>ReentrantLock</code> (or <code>ReentrantLock</code> on top of a 1-permit <code>Semaphore</code>).</summary>
             <div class="qa-answer">
-              False. Although each <em>could</em> theoretically be implemented on top of the other (as <code>SemaphoreOnLock</code> demonstrates), both are actually implemented independently on top of the shared <code>AbstractQueuedSynchronizer</code> (AQS) framework.
+              False. Even though you <em>could</em> build one on top of the other (as <code>SemaphoreOnLock</code> shows), both are built directly on top of the shared <code>AbstractQueuedSynchronizer</code> (AQS) framework.
             </div>
           </details>
         </section>

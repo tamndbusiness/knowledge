@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Value classes with an obvious natural order (alphabetical, numerical, chronological) cannot work with <code>Arrays.sort</code>, <code>Collections.binarySearch</code>, <code>TreeSet</code>, or <code>TreeMap</code> unless they implement <code>Comparable&lt;T&gt;</code>. Worse, naive implementations using subtraction (<code>a - b</code>) or relational <code>&lt;</code>/<code>&gt;</code> break transitivity via integer overflow and IEEE 754 floating-point quirks.</p>
+          <p>Value classes with a clear natural order (alphabetical, numeric, or by date) cannot work with <code>Arrays.sort</code>, <code>Collections.binarySearch</code>, <code>TreeSet</code>, or <code>TreeMap</code> unless they implement <code>Comparable&lt;T&gt;</code>. Also, naive comparisons using subtraction (<code>a - b</code>) or <code>&lt;</code> and <code>&gt;</code> can break ordering rules because of integer overflow and floating-point quirks.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>If <code>equals()</code> checks whether two playing cards are identical, <code>Comparable</code> is the ranking rule that tells a dealer how to sort the whole deck from lowest to highest. Once your class teaches Java how to compare two instances ("negative if smaller, zero if tied, positive if larger"), every sorting algorithm and ordered tree in the standard library immediately knows how to file, search, and rank them. Just never rank numbers by subtracting them—if one number is huge and negative and the other is positive, subtraction wraps around the speedometer and claims the smallest card beats the largest!</p>
+          <p>If <code>equals()</code> tells you whether two cards match, <code>Comparable</code> gives the ranking rule to sort the whole deck from lowest to highest. Once your class returns negative for smaller, zero for equal, and positive for larger, every sorter and ordered tree in Java works with it automatically. Never rank numbers by subtracting them: if one number is huge and negative and the other is positive, subtraction wraps around and claims the smallest card beats the biggest!</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Implement <code>Comparable&lt;MyClass&gt;</code> and obey the contract: antisymmetry (<code>sgn(x.compareTo(y)) == -sgn(y.compareTo(x))</code>), transitivity, and congruence (<code>compareTo == 0</code> implies identical comparisons against any <code>z</code>).</li>
-            <li>Compare fields from most significant to least significant: use static boxed methods (<code>Short.compare</code>, <code>Integer.compare</code>, <code>Double.compare</code>) or recursive <code>compareTo</code> / <code>Comparator</code>, returning immediately on the first non-zero result.</li>
-            <li>Or build a static fluent <code>Comparator</code> with Java 8's <code>comparingInt</code> / <code>comparing</code> / <code>thenComparingInt</code> / <code>thenComparing</code> and delegate <code>COMPARATOR.compare(this, other)</code>.</li>
-            <li>Make <code>compareTo == 0</code> consistent with <code>equals</code> whenever possible (or explicitly document any inconsistency in Javadoc).</li>
+            <li>Implement <code>Comparable&lt;MyClass&gt;</code> and follow the rules: reversed order flips the sign (antisymmetry), ordering stays consistent across chains (transitivity), and tied items compare identically against any third item (congruence).</li>
+            <li>Compare fields from most important to least important. Use static helper methods (<code>Short.compare</code>, <code>Integer.compare</code>, <code>Double.compare</code>) or call <code>compareTo</code> / <code>Comparator</code>, and return on the first non-zero result.</li>
+            <li>Or build a static fluent <code>Comparator</code> using Java 8's <code>comparingInt</code> / <code>comparing</code> / <code>thenComparingInt</code> / <code>thenComparing</code> and call <code>COMPARATOR.compare(this, other)</code>.</li>
+            <li>Keep <code>compareTo == 0</code> matching <code>equals</code> whenever you can (or document any mismatch clearly in Javadoc).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -86,18 +86,18 @@ public int compare(Object o1, Object o2) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Fluent Java 8 comparator construction methods (<code>comparingInt</code> / <code>thenComparingInt</code>) are concise and readable, but add roughly ~10% runtime overhead in tight sorting loops compared to direct <code>Short.compare</code> chains.</li>
-            <li><strong>When NOT to use:</strong> Classes without an obvious single natural ordering (provide external <code>Comparator</code>s instead), or subclasses adding a new value component to an instantiable <code>Comparable</code> class (use composition + view method, just like Item 10).</li>
-            <li><strong>How it breaks:</strong> Subtraction-based comparators (<code>a.val - b.val</code>) overflow on large <code>int</code>s (<code>Integer.MIN_VALUE - 1 &gt; 0</code>) and fail on IEEE 754 <code>NaN</code>s; writing <code>compareTo</code> inconsistent with <code>equals</code> makes <code>HashSet</code> and <code>TreeSet</code> disagree on duplicates.</li>
+            <li><strong>Cost / Trade-off:</strong> Java 8 comparator chains (<code>comparingInt</code> / <code>thenComparingInt</code>) are clean and easy to read, but run roughly ~10% slower in tight sorting loops than direct <code>Short.compare</code> calls.</li>
+            <li><strong>When NOT to use:</strong> Skip <code>Comparable</code> when a class has no single obvious natural order (offer separate <code>Comparator</code>s instead), or when subclassing a concrete <code>Comparable</code> class with a new value field (use composition + a view method, like Item 10).</li>
+            <li><strong>How it breaks:</strong> Subtracting values (<code>a.val - b.val</code>) overflows on large <code>int</code>s (<code>Integer.MIN_VALUE - 1 &gt; 0</code>) and breaks on floating-point <code>NaN</code> values. Also, if <code>compareTo</code> disagrees with <code>equals</code>, <code>HashSet</code> and <code>TreeSet</code> will disagree on duplicates.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is the explicit parameter type <code>(PhoneNumber pn)</code> needed in <code>comparingInt((PhoneNumber pn) -&gt; pn.areaCode)</code> while subsequent <code>thenComparingInt(pn -&gt; pn.prefix)</code> calls omit it? And rewrite that comparator using zero-overhead static <code>Short.compare</code> calls.</p>
+          <p>Why is the explicit type <code>(PhoneNumber pn)</code> needed in <code>comparingInt((PhoneNumber pn) -&gt; pn.areaCode)</code> while later <code>thenComparingInt(pn -&gt; pn.prefix)</code> calls leave it out? Then rewrite that check using fast static <code>Short.compare</code> calls.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Java's type inference isn't strong enough to infer the type of the first lambda inside chained <code>comparingInt(...).thenComparingInt(...)</code> calls, so the explicit <code>(PhoneNumber pn)</code> hint anchors the chain; downstream <code>thenComparingInt</code> calls then inherit <code>PhoneNumber</code> automatically. Zero-overhead version:
+              Java cannot figure out the lambda type at the start of a chained <code>comparingInt(...).thenComparingInt(...)</code> call, so the explicit <code>(PhoneNumber pn)</code> tells the compiler the type for the whole chain. Later <code>thenComparingInt</code> calls get <code>PhoneNumber</code> automatically. Fast static version:
               <pre><code>@Override public int compareTo(PhoneNumber pn) {
   int result = Short.compare(areaCode, pn.areaCode);
   if (result == 0) {
@@ -113,15 +113,15 @@ public int compare(Object o1, Object o2) {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You add <code>new BigDecimal("1.0")</code> and <code>new BigDecimal("1.00")</code> to an empty <code>HashSet</code>, and separately to an empty <code>TreeSet</code>. How many elements end up in each set, and why?</summary>
+            <summary>Scenario: You add <code>new BigDecimal("1.0")</code> and <code>new BigDecimal("1.00")</code> to an empty <code>HashSet</code>, and also to an empty <code>TreeSet</code>. How many items end up in each set, and why?</summary>
             <div class="qa-answer">
-              <code>HashSet</code> ends up with <strong>2 elements</strong> because <code>BigDecimal.equals</code> compares scale as well as value (<code>1.0 != 1.00</code>). <code>TreeSet</code> ends up with <strong>1 element</strong> because sorted collections test equality via <code>compareTo</code>, and <code>BigDecimal.compareTo</code> is inconsistent with <code>equals</code> (returning <code>0</code>).
+              <code>HashSet</code> holds <strong>2 items</strong> because <code>BigDecimal.equals</code> checks both value and scale (<code>1.0 != 1.00</code>). <code>TreeSet</code> holds <strong>1 item</strong> because sorted sets check equality using <code>compareTo</code>, and <code>BigDecimal.compareTo</code> treats <code>1.0</code> and <code>1.00</code> as equal (returning <code>0</code>).
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Someone passes <code>null</code> to <code>x.compareTo(null)</code>. Should it return <code>1</code>, <code>false</code>, or throw an exception?</summary>
+            <summary>Scenario: Someone calls <code>x.compareTo(null)</code>. Should it return <code>1</code>, return <code>false</code>, or throw an exception?</summary>
             <div class="qa-answer">
-              Unlike <code>x.equals(null)</code> (which must return <code>false</code>), <code>x.compareTo(null)</code> must throw a <code>NullPointerException</code> (which normally happens naturally on first field access of the argument).
+              Unlike <code>x.equals(null)</code> (which must return <code>false</code>), <code>x.compareTo(null)</code> must throw a <code>NullPointerException</code>. This usually happens on its own when the method reads the first field of the argument.
             </div>
           </details>
         </section>

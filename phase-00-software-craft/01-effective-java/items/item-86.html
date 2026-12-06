@@ -44,32 +44,32 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Adding two words—<code>implements Serializable</code>—looks effortless, yet permanently freezes your internal fields as part of your exported public API, opens a hidden backdoor constructor (<code>readObject</code>) that can violate invariants, and multiplies your cross-version compatibility testing burden across every release.</p>
+          <p>Adding just two words—<code>implements Serializable</code>—looks easy, but it locks your private fields into your public API forever. It also creates a hidden constructor (<code>readObject</code>) that can break class rules, and makes cross-version testing much harder on every release.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Implementing <code>Serializable</code> is like turning your restaurant's messy backstage kitchen layout into a published tourist map. Once customers memorize where every fridge and spice rack sits (the default serialized fields), you can never remodel the kitchen without breaking old maps—and worse, strangers can sneak through the back delivery door (<code>readObject</code>) without passing the front host stand (constructors).</p>
+          <p>Adding <code>Serializable</code> is like turning your restaurant's messy back kitchen layout into a printed tourist map. Once customers rely on where every fridge and shelf sits (the default saved fields), you can never remodel the kitchen without breaking old maps. Worse, strangers can sneak in through the back delivery door (<code>readObject</code>) without passing the front host stand (constructors).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Weigh long-term costs before adding <code>implements Serializable</code>: implement it for value classes or collection components only when frameworks require it, and avoid it on active entities (e.g., thread pools) or non-static inner classes.</li>
-            <li>Always declare an explicit <code>private static final long serialVersionUID</code> so adding a convenience method never silently changes the generated SHA-1 UID and throws <code>InvalidClassException</code>.</li>
-            <li>Avoid making classes designed for inheritance serializable (and avoid extending <code>Serializable</code> in interfaces); if a stateful extendable class must be serializable, make <code>finalize()</code> <code>final</code> and implement <code>readObjectNoData()</code>.</li>
+            <li>Think carefully about long-term costs before adding <code>implements Serializable</code>. Use it on value classes or collection items only when frameworks require it. Skip it on active objects (like thread pools) and non-static inner classes.</li>
+            <li>Always write an explicit <code>private static final long serialVersionUID</code>. Otherwise, even adding one helper method changes the auto-generated ID and causes <code>InvalidClassException</code>.</li>
+            <li>Do not make classes built for subclassing serializable, and do not make interfaces extend <code>Serializable</code>. If a stateful parent class must be serializable, mark <code>finalize()</code> as <code>final</code> and write <code>readObjectNoData()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Extendable serializable class missing UID, final finalize, &amp; noData guard
+              <pre><code>// Extendable class missing UID, final finalize, &amp; noData guard
 public abstract class BaseService implements Serializable {
     private int state;
-    // Inner class also must NEVER implement Serializable!
+    // Inner class must NEVER implement Serializable!
     class Helper implements Serializable { }
 }</code></pre>
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Omit Serializable on extendable/inner classes; or if mandatory:
+              <pre><code>// Skip Serializable on base/inner classes; or if required:
 public abstract class BaseService implements Serializable {
     private static final long serialVersionUID = 1L;
     @Override protected final void finalize() {} // Stops finalizer attacks
@@ -83,36 +83,36 @@ public abstract class BaseService implements Serializable {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Refusing <code>Serializable</code> on a base class designed for inheritance keeps the base clean, but forces any subclass that wants default serialization to rely on an accessible parameterless superclass constructor (or else use a serialization proxy).</li>
-            <li><strong>When NOT to use:</strong> Never implement <code>Serializable</code> on non-static inner classes—their compiler-generated synthetic enclosing references and anonymous/local class names are unspecified, leaving their serialized form ill-defined. (Static member classes may implement it.)</li>
-            <li><strong>How it breaks:</strong> Omitting <code>serialVersionUID</code> causes a compiler-computed SHA-1 hash over every member (including synthetic methods); even adding one helper method breaks deserialization of older streams with <code>InvalidClassException</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Keeping <code>Serializable</code> off a base class keeps the base clean. However, any subclass that wants default serialization needs a visible zero-argument constructor on the parent (or a serialization proxy).</li>
+            <li><strong>When NOT to use:</strong> Never put <code>Serializable</code> on non-static inner classes. Their hidden outer-class links and compiler-generated names are not standard, so their saved format is unstable. (Static nested classes may implement it.)</li>
+            <li><strong>How it breaks:</strong> Skipping <code>serialVersionUID</code> lets the compiler hash every member (including hidden helper methods). Adding even one simple method breaks reading old saved streams with <code>InvalidClassException</code>.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Suppose you write a non-serializable base class <code>AbstractAsset</code> designed for inheritance, and a subclass <code>StockAsset implements Serializable</code> wants to use standard Java serialization. What constructor requirement must <code>AbstractAsset</code> satisfy?</p>
+          <p>Without looking at your notes, imagine you have a non-serializable parent class <code>AbstractAsset</code> built for inheritance. A subclass <code>StockAsset implements Serializable</code> wants standard Java serialization. What constructor must <code>AbstractAsset</code> provide?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
               <pre><code>public abstract class AbstractAsset {
-    protected AbstractAsset() { } // Accessible parameterless constructor
+    protected AbstractAsset() { } // Visible zero-argument constructor
 }</code></pre>
-              <strong>Check:</strong> Normal deserialization of a serializable subclass whose superclass is non-serializable requires an accessible (typically <code>protected</code> or <code>public</code>) parameterless constructor on the superclass—otherwise subclasses must adopt the serialization proxy pattern (Item 90).
+              <strong>Check:</strong> A serializable subclass with a non-serializable parent needs a visible (usually <code>protected</code> or <code>public</code>) zero-argument constructor on the parent. Otherwise, subclasses must use the serialization proxy pattern (Item 90).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: What is the purpose of <code>readObjectNoData()</code> in a stateful serializable class designed for inheritance?</summary>
+            <summary>Scenario: Why do you add <code>readObjectNoData()</code> to a stateful serializable class built for inheritance?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> If a serializable superclass is later added to an existing serializable class, older streams lack data for the new superclass's fields. Without <code>readObjectNoData()</code> throwing <code>InvalidObjectException</code>, those fields silently default to zero/<code>false</code>/<code>null</code>, violating invariants.
+              <strong>Answer:</strong> If you later insert a serializable parent class above an existing serializable class, old saved data has no bytes for the new parent's fields. Without <code>readObjectNoData()</code> throwing <code>InvalidObjectException</code>, those fields silently become <code>0</code>, <code>false</code>, or <code>null</code> and break class rules.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does implementing <code>Serializable</code> undermine Item 15 ("Minimize the accessibility of classes and members") when you accept the default serialized form?</summary>
+            <summary>Scenario: How does adding <code>Serializable</code> with the default format break Item 15 ("Minimize the accessibility of classes and members")?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> The default serialized form encodes every non-transient private and package-private instance field into the byte stream, permanently turning internal representation details into part of the class's public exported API.
+              <strong>Answer:</strong> The default format writes every non-transient private and package-private field into the byte stream. That permanently exposes your internal fields as part of your public API.
             </div>
           </details>
         </section>

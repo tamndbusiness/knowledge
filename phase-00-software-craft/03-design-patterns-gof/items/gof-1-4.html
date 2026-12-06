@@ -47,25 +47,25 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Object composition often feels weaker than inheritance if the helper object needs access back to the receiving object (what <code>this</code> gives subclasses automatically). Meanwhile, static code structure rarely matches the dynamic object network at run-time, and unanticipated requirement changes force expensive cascades of class redefinition and retesting. GoF addresses all three: <strong>delegation</strong> makes composition as powerful as inheritance; distinguishing <strong>aggregation vs. acquaintance</strong> and <strong>generics vs. composition</strong> clarifies binding trade-offs; and <strong>designing for change</strong> isolates the 8 common causes of redesign behind patterns.</p>
+          <p>Object composition can feel weaker than inheritance when a helper object needs access back to the caller (which <code>this</code> gives subclasses for free). Also, static source files look very different from the live web of objects at run-time, and surprise changes can force painful rewrites across many classes. GoF solves all three: <strong>delegation</strong> (handing work to a helper along with <code>this</code>) gives composition the full power of inheritance; separating <strong>aggregation vs. acquaintance</strong> and <strong>generics vs. composition</strong> clarifies choices; and <strong>designing for change</strong> guards against 8 common redesign triggers.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine a store manager (<code>Window</code>) who delegates geometry math to a specialist contractor (<code>Rectangle</code> or <code>Circle</code>). In simple <em>forwarding</em>, the manager just hands over a blank task; in true <strong>delegation</strong>, the manager hands over a badge pointing back to <code>this</code> ("call me back if you need window context"), matching how a subclass's <code>this</code> accesses the whole object—except now the manager can fire <code>Rectangle</code> and hire <code>Circle</code> at run-time! Similarly, knowing the difference between a <em>toolkit</em> (you call the library, like <code>java.util</code>) and a <em>framework</em> (inversion of control: the framework calls your subclasses) tells you why frameworks rely heavily on design patterns to absorb change.</p>
+          <p>Picture a store manager (<code>Window</code>) who sends area math to a helper (<code>Rectangle</code> or <code>Circle</code>). In plain forwarding, the manager hands over numbers with no link back. In true <strong>delegation</strong>, the manager passes a callback badge pointing to <code>this</code> ("ask me if you need window details"), just like <code>this</code> works in a subclass—except the manager can fire <code>Rectangle</code> and hire <code>Circle</code> at run-time! Also, a <em>toolkit</em> (like <code>java.util</code>) is a set of parts your code calls, while a <em>framework</em> flips control and calls your subclasses—which is why frameworks lean heavily on patterns to handle change.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Delegation:</strong> Two objects handle a request: the receiver delegates to a delegate and passes <code>this</code> if the delegate needs a reference back to the receiver. Used heavily by <code>State</code>, <code>Strategy</code>, and <code>Visitor</code>, and selectively by <code>Mediator</code>, <code>Chain of Responsibility</code>, and <code>Bridge</code>. Proves composition can replace inheritance.</li>
-            <li><strong>Three Composition Techniques (e.g., Sorting Comparison):</strong> (1) <em>Inheritance</em> (<code>Template Method</code>—subclass overrides compare); (2) <em>Object Composition</em> (<code>Strategy</code>—pass a <code>Comparator</code> object, swappable at run-time); (3) <em>Parameterized Types / Generics</em> (C++ templates / Java generics—compile-time type parameterization, cannot swap at run-time).</li>
-            <li><strong>Run-Time vs. Compile-Time Structures:</strong> Code structure is frozen at compile-time, whereas run-time structure is a changing web of objects. Distinguish <strong>Aggregation</strong> (one object owns/shares lifetime with another) from <strong>Acquaintance</strong> (association/using—weaker, looser coupling, often only knowing an interface).</li>
-            <li><strong>8 Causes of Redesign &amp; Software Categories:</strong> GoF lists 8 redesign triggers—explicit class creation, dependence on specific operations, platform dependence, representation dependence, algorithmic dependence, tight coupling, extending via subclassing, and inability to alter classes—and maps each to patterns. Patterns matter in <em>Applications</em> (internal reuse), <em>Toolkits</em> (general-purpose libraries), and <em>Frameworks</em> (inverted control architectures; patterns are more abstract, smaller, and less domain-specific than frameworks).</li>
+            <li><strong>Delegation:</strong> Two objects handle one call: the receiver passes the work to a helper (delegate) and includes <code>this</code> when the helper needs the receiver's state. Patterns like <code>State</code>, <code>Strategy</code>, and <code>Visitor</code> rely on it heavily, while <code>Mediator</code>, <code>Chain of Responsibility</code>, and <code>Bridge</code> use it selectively.</li>
+            <li><strong>Three Ways to Swap Behavior (e.g., Sorting):</strong> (1) <em>Inheritance</em> (<code>Template Method</code>—a subclass overrides compare); (2) <em>Object Composition</em> (<code>Strategy</code>—pass a <code>Comparator</code> object you can swap at run-time); (3) <em>Parameterized Types / Generics</em> (C++ templates or Java generics—fixed at compile time, not swappable at run-time).</li>
+            <li><strong>Run-Time vs. Compile-Time Views:</strong> Source code is fixed at compile time, while run-time objects constantly link and unlink. Tell apart <strong>Aggregation</strong> (one object owns another and shares its lifetime) from <strong>Acquaintance</strong> (one object merely knows and uses another, with looser coupling).</li>
+            <li><strong>8 Redesign Triggers &amp; Code Types:</strong> GoF lists 8 triggers that break rigid code—naming concrete classes in <code>new</code>, depending on fixed operations, platform tie-in, hiding-detail leaks, locked algorithms, tight coupling, extending only by subclassing, and classes you cannot edit. Patterns help in <em>Applications</em> (internal reuse), <em>Toolkits</em> (reusable libraries), and <em>Frameworks</em> (inverted control architectures; patterns are smaller, more abstract, and less domain-specific than frameworks).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Inheritance misuse: Window IS-A Rectangle.
-// Locked to rectangular geometry at compile time.
+              <pre><code>// Wrong inheritance: claims Window IS-A Rectangle.
+// Locks Window to rectangle math at compile time.
 public class Rectangle {
   protected double width, height;
   public double area() { return width * height; }
@@ -78,8 +78,8 @@ public class Window extends Rectangle {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Delegation: Window HAS-A Shape and can pass 'this' when needed.
-// Shape can be swapped from Rectangle to Circle at runtime.
+              <pre><code>// Delegation: Window HAS-A Shape and passes 'this' when needed.
+// You can swap Rectangle for Circle at runtime.
 public interface Shape {
   double area(Window owner);
 }
@@ -101,36 +101,36 @@ public final class Window {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Comprehension Cost of Delegation:</strong> GoF cautions that highly dynamic, parameterized delegation is harder to read statically than inheritance; "the human inefficiencies are more important in the long run" than small runtime indirection costs. Use delegation when it simplifies more than it complicates, ideally in well-known pattern roles.</li>
-            <li><strong>Generics vs. Strategy Confusion:</strong> Java generics parameterize <em>types</em> at compile time (and undergo type erasure), whereas <code>Strategy</code> composes interchangeable <em>algorithms</em> at run-time.</li>
-            <li><strong>Mistaking Patterns for Frameworks:</strong> Frameworks are executable code dictating an application's architecture and inversion of control; patterns are smaller, abstract, domain-agnostic building blocks inside frameworks.</li>
+            <li><strong>Harder to Read at Rest:</strong> GoF warns that heavy dynamic delegation is harder to trace in static code than simple inheritance. As GoF notes, human confusion costs more in the long run than tiny runtime hops, so use delegation inside clear, standard pattern roles.</li>
+            <li><strong>Confusing Generics with Strategy:</strong> Java generics parameterize <em>types</em> at compile time (and erase type info later), whereas <code>Strategy</code> swaps live <em>algorithms</em> at run-time.</li>
+            <li><strong>Confusing Patterns with Frameworks:</strong> A framework is runnable code that controls your app's main flow. A pattern is a smaller, domain-free design idea used inside frameworks.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the <strong>three ways</strong> GoF shows a sorting routine can parameterize its comparison operation, and list the <strong>three major differences</strong> between design patterns and frameworks.</p>
+          <p>Name the <strong>three ways</strong> GoF parameterizes sorting comparisons, and list the <strong>three key differences</strong> between design patterns and frameworks.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Three ways to parameterize comparison:</strong> (1) Subclassing / <code>Template Method</code>, (2) Passing a strategy object / <code>Strategy</code> (<code>Comparator</code>), (3) Parameterized types (C++ templates / Java generics).<br>
-              <strong>Patterns vs. Frameworks:</strong> (1) Patterns are more abstract (only examples are embodied in code, whereas frameworks are executable code); (2) Patterns are smaller architectural elements (a framework contains many patterns, never the reverse); (3) Patterns are less specialized (frameworks target a specific domain like CAD or web apps).
+              <strong>Three ways to vary comparison:</strong> (1) Subclassing / <code>Template Method</code>, (2) Passing a strategy object / <code>Strategy</code> (<code>Comparator</code>), (3) Parameterized types (C++ templates / Java generics).<br>
+              <strong>Patterns vs. Frameworks:</strong> (1) Patterns are more abstract (only examples appear as code, while frameworks are runnable code); (2) Patterns are smaller design pieces (a framework holds many patterns, never the reverse); (3) Patterns are less specialized (frameworks target a domain like CAD or web apps).
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An app breaks whenever you swap database vendors, hardcodes button click actions inside UI widgets, and relies on a vendor class whose source you cannot edit. Map each cause of redesign from GoF p. 44–45 to its patterns.</summary>
+            <summary>Scenario: Your app breaks when you switch databases, hardcodes button clicks inside UI classes, and uses a third-party class whose source you cannot change. Map each redesign trigger (GoF p. 44–45) to its patterns.</summary>
             <div class="qa-answer">
-              1. <strong>Platform/representation dependence:</strong> <code>Abstract Factory</code>, <code>Bridge</code> (plus <code>Memento</code>, <code>Proxy</code> for representation).<br>
+              1. <strong>Platform or internal-data dependence:</strong> <code>Abstract Factory</code>, <code>Bridge</code> (plus <code>Memento</code> and <code>Proxy</code> for hidden representation).<br>
               2. <strong>Dependence on specific operations:</strong> <code>Command</code>, <code>Chain of Responsibility</code>.<br>
-              3. <strong>Inability to alter classes conveniently (no source code):</strong> <code>Adapter</code>, <code>Decorator</code>, <code>Visitor</code>.
+              3. <strong>Cannot edit existing classes (no source):</strong> <code>Adapter</code>, <code>Decorator</code>, <code>Visitor</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A <code>Document</code> owns a list of <code>Page</code> objects (created and destroyed with it) and temporarily passes itself to a <code>SpellChecker</code> service. Which relationship is <em>aggregation</em> and which is <em>acquaintance</em>?</summary>
+            <summary>Scenario: A <code>Document</code> owns a list of <code>Page</code> objects (created and destroyed with it) and briefly passes itself to a <code>SpellChecker</code> service. Which link is <em>aggregation</em> and which is <em>acquaintance</em>?</summary>
             <div class="qa-answer">
-              <code>Document &rarr; Page</code> is <strong>aggregation</strong> (ownership and shared lifetime). <code>Document &rarr; SpellChecker</code> is <strong>acquaintance</strong> (association/using relationship with looser coupling and independent lifetimes), even though both appear as object references in Java.
+              <code>Document &rarr; Page</code> is <strong>aggregation</strong> (ownership and shared lifetime). <code>Document &rarr; SpellChecker</code> is <strong>acquaintance</strong> (a lighter "uses" link with separate lifetimes), even though both look like plain object references in Java.
             </div>
           </details>
         </section>

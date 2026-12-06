@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Rolling ad-hoc solutions for common problems (like bounded random integers or stream copying) introduces subtle edge-case bugs that experts already solved in standard libraries—such as modulo bias and <code>Math.abs(Integer.MIN_VALUE)</code> remaining negative.</p>
+          <p>Writing your own code for common tasks (like random integers in a range or copying streams) often hides tricky edge-case bugs. Standard library methods are built by experts who already solved issues like uneven random distribution (modulo bias) and <code>Math.abs(Integer.MIN_VALUE)</code> staying negative.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Why forge your own mechanical watch gears when Swiss-engineered movements sit in the toolbox? Standard library utilities were designed by specialists, peer-reviewed, and battle-tested by millions of programs, and every JDK upgrade makes them faster and richer for free—keeping your codebase in the mainstream any developer can read instantly.</p>
+          <p>Why build your own clock gears when Swiss watch parts are already in the toolbox? Library methods were written by specialists, checked by peers, and tested by millions of apps. Better yet, every new Java release makes those library methods faster and richer for free, and any teammate can read standard calls at a glance.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Check <code>java.lang</code>, <code>java.util</code> (Collections, Streams, <code>java.util.concurrent</code>), and <code>java.io</code> (e.g., Java 9's <code>InputStream.transferTo</code>) before writing utility plumbing.</li>
-            <li>For random numbers since Java 7, use <code>ThreadLocalRandom.current().nextInt(n)</code> instead of <code>Random</code> (and use <code>SplittableRandom</code> for fork-join pools and parallel streams).</li>
-            <li>Keep up with major JDK release notes so you spot new built-in methods (like <code>transferTo</code>) instead of writing manual loops.</li>
-            <li>If the JDK lacks a feature, check trusted third-party libraries like Google Guava before writing your own.</li>
+            <li>Check <code>java.lang</code>, <code>java.util</code> (Collections, Streams, <code>java.util.concurrent</code>), and <code>java.io</code> (such as Java 9's <code>InputStream.transferTo</code>) before writing your own helper code.</li>
+            <li>Since Java 7, use <code>ThreadLocalRandom.current().nextInt(n)</code> instead of <code>Random</code> for random numbers. Use <code>SplittableRandom</code> for fork-join pools and parallel streams.</li>
+            <li>Read major Java release notes so you spot new built-in methods (like <code>transferTo</code>) instead of writing manual loops.</li>
+            <li>If the standard JDK lacks a tool you need, check trusted libraries like Google Guava before writing your own.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// 3 flaws: short period, modulo bias, negative on MIN_VALUE!
+              <pre><code>// 3 flaws: short cycle, biased results, negative on MIN_VALUE!
 static Random rnd = new Random();
 static int random(int n) {
     return Math.abs(rnd.nextInt()) % n;
@@ -72,10 +72,10 @@ static int random(int n) {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Fast, thread-safe, uniform distribution
+              <pre><code>// Fast, thread-safe, even distribution
 int value = ThreadLocalRandom.current().nextInt(n);
 
-// Java 9 URL-to-stdout without manual byte[] buffer loop:
+// Java 9 URL-to-stdout without a manual byte[] buffer loop:
 try (InputStream in = new URL(args[0]).openStream()) {
     in.transferTo(System.out);
 }</code></pre>
@@ -85,34 +85,34 @@ try (InputStream in = new URL(args[0]).openStream()) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Relying on well-known standard libraries has zero runtime downside and improves maintainability, though adding heavy external dependencies for one tiny helper can bloat builds.</li>
-            <li><strong>When NOT to use:</strong> If you have specialized domain constraints that standard libraries genuinely do not satisfy (after checking JDK and Guava), write a focused custom implementation.</li>
-            <li><strong>How it breaks:</strong> Hand-rolled <code>Math.abs(rnd.nextInt()) % n</code> has three bugs: (1) short period if <code>n</code> is a small power of 2, (2) severe bias (~66.7% in lower half when <code>n = 2 * (Integer.MAX_VALUE / 3)</code>), and (3) returning a negative number when <code>nextInt()</code> yields <code>Integer.MIN_VALUE</code> (since <code>Math.abs(Integer.MIN_VALUE) == Integer.MIN_VALUE</code>).</li>
+            <li><strong>Cost / Trade-off:</strong> Standard library classes have no runtime downside and make code easier to maintain. Just avoid adding huge external libraries if you only need one tiny helper.</li>
+            <li><strong>When NOT to use:</strong> Write your own focused code only when you have special rules that neither the JDK nor trusted libraries like Guava can meet.</li>
+            <li><strong>How it breaks:</strong> Hand-written <code>Math.abs(rnd.nextInt()) % n</code> has three bugs: (1) a short repeating cycle when <code>n</code> is a small power of 2, (2) heavy bias (~66.7% in the lower half when <code>n = 2 * (Integer.MAX_VALUE / 3)</code>), and (3) negative results when <code>nextInt()</code> returns <code>Integer.MIN_VALUE</code> (because <code>Math.abs(Integer.MIN_VALUE) == Integer.MIN_VALUE</code>).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>State all three bugs in <code>Math.abs(rnd.nextInt()) % n</code>, and name the right JDK class to use for random numbers in (a) normal/concurrent threads and (b) parallel streams.</p>
+          <p>List all three bugs in <code>Math.abs(rnd.nextInt()) % n</code>. Then name the right JDK class for random numbers in (a) normal or multi-threaded code and (b) parallel streams.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>Three bugs: (1) short repeating period when <code>n</code> is a small power of two; (2) modulo bias toward lower numbers when <code>n</code> is not a power of two; (3) returns a negative number if <code>rnd.nextInt()</code> returns <code>Integer.MIN_VALUE</code> (and <code>n</code> is not a power of two).</p>
-              <p>Use <code>ThreadLocalRandom</code> for general/concurrent code (3.6&times; faster than <code>Random</code> in the book's benchmark) and <code>SplittableRandom</code> for fork-join pools and parallel streams.</p>
+              <p>Three bugs: (1) short repeating cycle when <code>n</code> is a small power of two; (2) modulo bias toward smaller numbers when <code>n</code> is not a power of two; (3) returns a negative number if <code>rnd.nextInt()</code> gives <code>Integer.MIN_VALUE</code> (and <code>n</code> is not a power of two).</p>
+              <p>Use <code>ThreadLocalRandom</code> for general and concurrent code (3.6&times; faster than <code>Random</code> in the book's test), and use <code>SplittableRandom</code> for fork-join pools and parallel streams.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>A service generates 1M random indices with <code>n = 2 * (Integer.MAX_VALUE / 3)</code> using <code>Math.abs(rnd.nextInt()) % n</code>. Roughly what fraction lands in <code>[0, n/2)</code>, and why?</summary>
+            <summary>Scenario: A service picks 1M random numbers with <code>n = 2 * (Integer.MAX_VALUE / 3)</code> using <code>Math.abs(rnd.nextInt()) % n</code>. Roughly how many land in <code>[0, n/2)</code>, and why?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Roughly two-thirds (~666,666 out of 1,000,000), because the remaining non-negative integers above <code>n</code> wrap modulo <code>n</code> into the lower half of the range. <code>ThreadLocalRandom.current().nextInt(n)</code> avoids this bias via rejection sampling.
+              <strong>Answer:</strong> About two-thirds (~666,666 out of 1,000,000), because the extra non-negative integers above <code>n</code> wrap around via <code>% n</code> into the lower half. <code>ThreadLocalRandom.current().nextInt(n)</code> avoids this bias by retrying out-of-range values.
             </div>
           </details>
           <details class="qa">
-            <summary>Why does <code>new Random()</code> shared across threads hurt throughput compared to <code>ThreadLocalRandom</code>, and what should parallel streams use instead?</summary>
+            <summary>Scenario: Why does sharing <code>new Random()</code> across threads hurt speed compared to <code>ThreadLocalRandom</code>, and what should parallel streams use instead?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> <code>java.util.Random</code> uses atomic compare-and-set synchronization on every call, causing thread contention. <code>ThreadLocalRandom</code> keeps per-thread state (zero contention), while parallel streams and fork-join tasks should use <code>SplittableRandom</code>.
+              <strong>Answer:</strong> <code>java.util.Random</code> uses atomic compare-and-set locks on every call, so threads wait on each other. <code>ThreadLocalRandom</code> keeps separate state per thread (no waiting), while parallel streams and fork-join tasks should use <code>SplittableRandom</code>.
             </div>
           </details>
         </section>

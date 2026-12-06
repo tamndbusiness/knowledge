@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Languages evolved from binary and assemblers to compilers, but the deeper revolution was <strong>programming paradigms</strong>—which structures to use and when. All three known paradigms were discovered within a single decade (1958–1968), and each one is <strong>restrictive (negative in intent)</strong>: none adds new machine capabilities; instead, each <em>removes</em> a dangerous freedom—unrestrained <code>goto</code>, unsafe function pointers, and unrestricted variable assignment—leaving little else to take away. Crucially, these three disciplines map directly onto the three pillars of software architecture: <strong>function</strong> (structured), <strong>separation of components</strong> (OO polymorphism), and <strong>data management</strong> (functional immutability).</p>
+          <p>Programming moved from raw machine code and assemblers to compilers, but the bigger shift came from <strong>programming paradigms</strong>—rules about which code structures to use and avoid. All three known paradigms appeared between 1958 and 1968. Each one works by <strong>taking away</strong> a risky freedom, not by adding new machine power. They remove wild <code>goto</code> jumps, unsafe function pointers, and free-for-all variable changes, leaving almost nothing else left to remove. These three rules match the three pillars of software architecture: <strong>function</strong> (structured), <strong>separating components</strong> (object-oriented), and <strong>data safety</strong> (functional).</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of programming paradigms like traffic laws for a city. Paving wider roads or building faster cars (new languages and frameworks) gives you more raw power, whereas traffic lights, lane dividers, and one-way streets (paradigms) <em>take away</em> your freedom to drive wherever you want—and by restricting chaos, they make high-speed city traffic possible. <strong>Structured programming</strong> puts guardrails on direct jumps (no <code>goto</code>), <strong>OO</strong> puts guardrails on indirect jumps (safe polymorphism instead of raw function pointers), and <strong>Functional programming</strong> puts guardrails on state changes (no unrestrained mutation).</p>
+          <p>Think of programming paradigms like traffic laws in a busy city. Building wider roads or faster cars (new languages and frameworks) gives you more raw power. Traffic lights, lane lines, and one-way streets (paradigms) <em>take away</em> your freedom to drive wherever you want—and that restraint keeps traffic flowing safely. <strong>Structured programming</strong> limits direct jumps (no wild <code>goto</code>). <strong>Object-Oriented (OO) programming</strong> limits indirect jumps (safe polymorphism, meaning one interface with many implementations, instead of raw function pointers). <strong>Functional programming</strong> limits state changes (variables stay unchangeable instead of mutating freely).</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Structured Programming</strong> (Dijkstra, 1968): Imposes discipline on <em>direct transfer of control</em> by replacing arbitrary <code>goto</code> jumps with sequence, selection (<code>if/else</code>), and iteration (<code>while/for</code>)—the algorithmic foundation of modules.</li>
-            <li><strong>Object-Oriented Programming</strong> (Dahl &amp; Nygaard, 1966): Imposes discipline on <em>indirect transfer of control</em> via safe polymorphism (moving stack frames to heap &rarr; classes/methods) so components can cross architectural boundaries safely.</li>
-            <li><strong>Functional Programming</strong> (Church's &lambda;-calculus, 1936; McCarthy's LISP, 1958): Imposes discipline on <em>assignment</em> via immutability so data access and concurrent state stay predictable.</li>
-            <li>Combine all three in Java systems: structured methods inside OO boundary interfaces manipulating immutable value objects.</li>
+            <li><strong>Structured Programming</strong> (Dijkstra, 1968): Controls <em>direct</em> jumps in code flow. It replaces wild <code>goto</code> jumps with sequence, <code>if/else</code>, and <code>while/for</code> loops to build clean functions.</li>
+            <li><strong>Object-Oriented Programming</strong> (Dahl &amp; Nygaard, 1966): Controls <em>indirect</em> jumps via safe polymorphism (classes and interfaces instead of raw pointers). This lets components cross boundaries safely.</li>
+            <li><strong>Functional Programming</strong> (Church's &lambda;-calculus, 1936; McCarthy's LISP, 1958): Controls <em>variable assignment</em> using immutability (values do not change in place), keeping shared data predictable.</li>
+            <li>Use all three together in Java: write structured methods inside OO boundary interfaces that pass immutable data records.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -101,21 +101,21 @@ public final class ReportUseCase {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Adopting all three disciplines requires more deliberate design (defining immutable records and interface boundaries) than writing quick imperative scripts with global mutable state.</li>
-            <li><strong>When NOT to use:</strong> Do not force pure functional abstractions onto hot, memory-constrained inner loops where disciplined local mutation (encapsulated inside a structured method) is needed, or invent OO interfaces where no architectural boundary exists.</li>
-            <li><strong>How it breaks:</strong> Treating the three paradigms as mutually exclusive camps ("we are an OO shop, so everything is mutable objects" or "functional means no component boundaries") sacrifices one of architecture's three pillars—function, component separation, or safe data management.</li>
+            <li><strong>Cost / Trade-off:</strong> Using all three rules takes more upfront care (creating immutable records and interface boundaries) than writing quick scripts with global changeable variables.</li>
+            <li><strong>When NOT to use:</strong> Do not force pure functional style inside tight, speed-critical loops where safe local mutation is faster. Also skip OO interfaces where no component boundary exists.</li>
+            <li><strong>How it breaks:</strong> Treating these three styles as rival teams ("we are an OO shop, so all objects mutate" or "functional means no module boundaries") drops one of architecture's three pillars: function, component separation, or safe data handling.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>From memory, write down the one-sentence discipline definition for each of the three paradigms, who discovered each (with approximate years), what capability each removes, and which architectural concern each governs.</p>
+          <p>Close your notes and write the one-sentence rule for each of the three paradigms. Include who discovered each (with approximate years), what freedom it removes, and which architectural pillar it guards.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              1. <strong>Structured (Dijkstra, 1968):</strong> Discipline on <em>direct</em> transfer of control (removes <code>goto</code>) &rarr; algorithmic foundation / function.<br>
-              2. <strong>Object-Oriented (Dahl &amp; Nygaard, 1966):</strong> Discipline on <em>indirect</em> transfer of control (removes raw function pointers) &rarr; crossing architectural boundaries / separation of components.<br>
-              3. <strong>Functional (Church 1936 / McCarthy LISP 1958):</strong> Discipline on <em>assignment</em> (removes unrestrained mutation) &rarr; location of and access to data / data management.
+              1. <strong>Structured (Dijkstra, 1968):</strong> Rules on <em>direct</em> jumps (removes <code>goto</code>) &rarr; function and algorithm structure.<br>
+              2. <strong>Object-Oriented (Dahl &amp; Nygaard, 1966):</strong> Rules on <em>indirect</em> jumps (removes raw function pointers) &rarr; separating components across boundaries.<br>
+              3. <strong>Functional (Church 1936 / McCarthy LISP 1958):</strong> Rules on <em>assignment</em> (removes free variable changes) &rarr; where data lives and how it is accessed.
             </div>
           </details>
         </section>
@@ -123,15 +123,15 @@ public final class ReportUseCase {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A colleague claims, "Newer paradigms like Reactive or Aspect-Oriented Programming prove Martin is wrong that only three paradigms exist." How does Chapter 3 frame what qualifies as a paradigm here?</summary>
+            <summary>Scenario: A coworker says, "Newer styles like Reactive or Aspect-Oriented Programming prove Martin is wrong that only three paradigms exist." How does Chapter 3 define a paradigm here?</summary>
             <div class="qa-answer">
-              Martin defines these three paradigms as <em>negative</em> disciplines that remove fundamental programming capabilities—leaving only direct jumps (<code>goto</code>), indirect jumps (function pointers), and assignment. Since 1968, no fourth fundamental capability has been taken away; newer styles build atop these three rather than introducing a new negative restriction.
+              Martin defines these three paradigms as <em>restrictive</em> rules that take away basic machine freedoms. Those freedoms are direct jumps (<code>goto</code>), indirect jumps (function pointers), and assignment. Since 1968, no fourth basic freedom has been removed; newer styles build on top of these three.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You are reviewing a Java microservice that uses clean structured methods and immutable DTOs, yet its domain classes import Spring Data JPA entities and HTTP clients directly. Which paradigm's architectural superpower is missing?</summary>
+            <summary>Scenario: You review a Java service with clean structured methods and immutable data objects, yet its business classes directly import Spring Data JPA entities and HTTP clients. Which paradigm's architectural tool is missing?</summary>
             <div class="qa-answer">
-              <strong>Object-Oriented Programming (discipline on indirect transfer of control / polymorphism):</strong> Without polymorphic boundaries (interfaces owned by the domain), the system has function and data discipline, but fails at <em>separation of components</em> across architectural boundaries.
+              <strong>Object-Oriented Programming (control over indirect jumps via polymorphism):</strong> Without interface boundaries owned by the business layer, the service has clean functions and safe data, but it fails at <em>separating components</em> across architectural boundaries.
             </div>
           </details>
         </section>

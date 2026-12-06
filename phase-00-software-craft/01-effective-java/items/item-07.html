@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Java's garbage collector reclaims only <em>unreachable</em> objects, so any class that manages its own memory pool (like a backing array) or holds unbounded caches/callbacks keeps "obsolete references" that will never be dereferenced again. Those dead references silently pin entire object graphs in memory until GC thrashing or <code>OutOfMemoryError</code> occurs.</p>
+          <p>Java's garbage collector (GC) only frees objects that nothing can reach anymore. If a class manages its own array of items, or keeps an unlimited cache or listener list, old links you no longer need ("obsolete references") keep those objects alive forever—slowly filling memory until the program crashes with <code>OutOfMemoryError</code>.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Picture a coat-check rack with 100 numbered hooks and a whiteboard showing "active coats: 0 to 4." When guest #5 picks up their coat, you erase "5" from the whiteboard—but if you leave a photograph of their luggage (a pointer) taped to hook #5, the warehouse cleanup crew (the GC) still sees hook #5 as claimed and never throws away the giant trunk connected to it. Nulling out <code>elements[size] = null</code> is tearing off that leftover claim ticket the moment the slot leaves the active zone.</p>
+          <p>Imagine a coat-check rack with 100 numbered hooks and a sign saying "active coats: 0 to 4." When guest #5 takes their coat, you change the sign to "0 to 3"—but if you leave a claim ticket (a pointer) hanging on hook #5, the cleanup crew (the GC) thinks hook #5 is still busy and never clears away the huge suitcase tied to it. Setting <code>elements[size] = null</code> is throwing away that old claim ticket the moment the slot is no longer active.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Identify the three primary leak sources: self-managed memory arrays/pools, unbounded caches, and registered listeners/callbacks.</li>
-            <li>For self-managed arrays (like <code>Stack.pop()</code>), null out the freed array slot immediately once it moves outside the active <code>size</code> boundary.</li>
-            <li>For caches whose entry lifetime is tied strictly to external references to the key, use <code>WeakHashMap</code>; for time/size-bounded caches, use <code>LinkedHashMap.removeEldestEntry</code> or periodic cleanup.</li>
-            <li>For listeners/callbacks, store weak references (e.g., as keys in a <code>WeakHashMap</code>) or enforce explicit deregistration.</li>
+            <li>Watch out for the three main memory-leak places: classes that manage their own memory arrays, caches, and registered listeners/callbacks.</li>
+            <li>In a class that manages its own array (like <code>Stack.pop()</code>), set the popped slot to <code>null</code> right away once it moves past <code>size</code>.</li>
+            <li>For a cache whose items should disappear when nobody outside holds the key, use <code>WeakHashMap</code>; for time- or size-limited caches, use <code>LinkedHashMap.removeEldestEntry</code> or a background cleanup job.</li>
+            <li>For listeners and callbacks, store weak references (such as keys in a <code>WeakHashMap</code>) or make sure callers unregister them.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Memory leak: popped slots &gt;= size retain object references!
+              <pre><code>// Memory leak: popped slots at &gt;= size still keep objects alive!
 public Object pop() {
   if (size == 0) throw new EmptyStackException();
   return elements[--size];
@@ -72,11 +72,11 @@ public Object pop() {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Null out obsolete reference once outside active portion
+              <pre><code>// Clear old reference once the slot leaves active range
 public Object pop() {
   if (size == 0) throw new EmptyStackException();
   Object result = elements[--size];
-  elements[size] = null; // Eliminate obsolete reference
+  elements[size] = null; // Clear old reference
   return result;
 }</code></pre>
             </div>
@@ -85,33 +85,33 @@ public Object pop() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> An extra assignment on element removal; nulling out ordinary local variables everywhere clutters code unnecessarily.</li>
-            <li><strong>When NOT to use:</strong> Do <strong>not</strong> manually null out normal local variables after use—let them fall out of scope naturally by declaring variables in the narrowest possible scope (Item 57).</li>
-            <li><strong>How it breaks:</strong> Using <code>WeakHashMap</code> when the cache lifetime depends on the <em>value</em> (or when keys are interned Strings/constants held strongly elsewhere) leaks anyway; forgetting to null out freed slots in custom buffers leaks slowly until discovered only via a heap profiler.</li>
+            <li><strong>Cost / Trade-off:</strong> Just one extra <code>= null</code> line when removing an item. However, writing <code>= null</code> for normal local variables everywhere makes code messy for no reason.</li>
+            <li><strong>When NOT to use:</strong> Do <strong>not</strong> set normal local variables to <code>null</code> after using them—instead, declare variables in the smallest block possible so they disappear naturally (Item 57).</li>
+            <li><strong>How it breaks:</strong> Using <code>WeakHashMap</code> when keys are string constants or when cleanup should depend on time/size will still leak memory; forgetting <code>= null</code> in a custom buffer causes a slow leak that only shows up after hours or days in production.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does <code>elements[size] = null;</code> in <code>Stack.pop()</code> provide a debugging benefit in addition to fixing the memory leak, and what are the other two classic sources of unintentional object retention?</p>
+          <p>Besides fixing the memory leak, what extra debugging benefit does <code>elements[size] = null;</code> in <code>Stack.pop()</code> give you, and what are the other two common sources of memory leaks in Java?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Debugging benefit: if a bug in <code>Stack</code> ever dereferences an inactive slot by mistake, it fails fast with a <code>NullPointerException</code> instead of silently operating on stale data. The other two classic sources are <strong>caches</strong> (forgotten entries) and <strong>listeners/callbacks</strong> that are registered without being deregistered.
+              Debugging benefit: if another bug in <code>Stack</code> tries to read an inactive slot by mistake, it fails immediately with a <code>NullPointerException</code> instead of quietly using old data. The other two common leak sources are <strong>caches</strong> and <strong>listeners/callbacks</strong> that are never removed.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You wrap a user-session cache in <code>new WeakHashMap&lt;String, Session&gt;()</code> keyed by user ID strings loaded from config/constants, expecting old sessions to vanish automatically. Why don't they get collected?</summary>
+            <summary>Scenario: You store user sessions in <code>new WeakHashMap&lt;String, Session&gt;()</code> using user ID strings loaded from config constants, expecting old sessions to disappear. Why do they stay in memory?</summary>
             <div class="qa-answer">
-              <code>WeakHashMap</code> removes an entry only when there are no strong references to its <strong>key</strong> outside the map. If keys are string literals/interned strings or referenced elsewhere—or if the caller really meant to bound by time/capacity rather than key reachability—entries stay pinned. Use <code>LinkedHashMap.removeEldestEntry</code> or a scheduled eviction policy instead.
+              <code>WeakHashMap</code> deletes an entry only when nothing outside the map points to its <strong>key</strong>. If keys are string literals or held elsewhere—or if you actually wanted eviction by time or max size—the entries never leave. Use <code>LinkedHashMap.removeEldestEntry</code> or a timed cache instead.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A junior developer adds <code>user = null; list = null;</code> at the end of every method "to help the GC." How should you coach them?</summary>
+            <summary>Scenario: A junior teammate writes <code>user = null; list = null;</code> at the end of every method "to help the garbage collector." What should you explain to them?</summary>
             <div class="qa-answer">
-              Nulling out local references should be the exception, not the norm—it clutters code with zero benefit once the method returns or the block exits. Only classes that manage their own memory (arrays/pools), caches, or listener registries need explicit clearing or weak references; otherwise, simply keep variable scopes as narrow as possible.
+              Manually setting local variables to <code>null</code> should be rare—it clutters code and does nothing useful once the method ends. Only classes that manage their own memory arrays, caches, or listener lists need manual clearing; for everything else, just keep local variables in the smallest scope possible.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Before Java 8, adding a method to a published interface broke compilation for every existing implementation; Java 8 introduced <code>default</code> methods to evolve interfaces, but injecting a default implementation into preexisting classes without their knowledge or consent can silently violate class invariants at runtime (e.g., locking or concurrency guarantees) while compiling with zero warnings.</p>
+          <p>Before Java 8, adding a method to a public interface broke builds for every class implementing it. Java 8 added <code>default</code> methods so interfaces can grow, but pushing a default method into old classes without their knowledge can silently break their rules (like locking or thread safety) at runtime—while compiling with zero warnings.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Adding a <code>default</code> method to a widely implemented interface is like pushing a mandatory over-the-air firmware update into thousands of third-party smart locks you didn't build. The update might compile cleanly and work on normal doors, yet silently skip the keypad check on a specialized bank-vault lock (like Apache's <code>SynchronizedCollection</code>) because the generic update doesn't even know the vault's private lock object exists. Because you can never safely patch every old interface after release, test every new interface against diverse real implementations <em>before</em> shipping it.</p>
+          <p>Adding a <code>default</code> method to a widely used interface is like sending a forced firmware update to thousands of smart locks you did not build. The update compiles cleanly and works on normal doors, but silently skips the vault lock on Apache's <code>SynchronizedCollection</code> because the default code does not know the vault's private lock exists. Because patching old interfaces safely is so hard, test every new interface with real implementations <em>before</em> you ship it.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Design new interfaces carefully up front: implement each interface in at least <strong>three diverse ways</strong> (by multiple programmers) and write multiple client programs before releasing it.</li>
-            <li>Use <code>default</code> methods freely at <em>interface creation time</em> to supply standard implementations atop primitives (Item 20), documented with <code>@implSpec</code>.</li>
-            <li>Avoid adding <code>default</code> methods to already-published interfaces unless the need is critical—and even then, audit whether any existing implementation's invariants (locking, immutability, atomicity) could break.</li>
-            <li>Never rely on default methods to remove methods or change existing method signatures (both remain breaking changes).</li>
+            <li>Design new interfaces carefully up front: write at least <strong>three different implementations</strong> (with help from other developers) and several client programs before releasing.</li>
+            <li>Use <code>default</code> methods freely when <em>first creating</em> an interface to supply shared helpers on top of core methods (Item 20), documented with <code>@implSpec</code>.</li>
+            <li>Avoid adding <code>default</code> methods to already-published interfaces unless truly urgent—and even then, check if existing classes' rules (locking, immutability, atomicity) could break.</li>
+            <li>Never expect default methods to remove old methods or change method signatures (both still break existing callers).</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -84,33 +84,33 @@ default boolean removeIf(Predicate&lt;? super E&gt; filter) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Building 3+ diverse test implementations and sample clients slows initial API release, yet prevents permanent design flaws you can never cleanly patch later.</li>
-            <li><strong>When NOT to use:</strong> Do not avoid <code>default</code> methods when creating a brand-new interface—they are ideal at creation time for easing implementation burden; avoid them when retrofitting an existing published interface with unknown third-party implementations.</li>
-            <li><strong>How it breaks:</strong> A third-party synchronized or guarded wrapper compiles cleanly under Java 8+, inherits <code>Collection.removeIf</code> without acquiring its lock, and suffers <code>ConcurrentModificationException</code> or corrupted state under concurrent access at runtime.</li>
+            <li><strong>Cost / Trade-off:</strong> Building 3+ different test implementations and sample clients slows your first release, but saves you from permanent API mistakes you cannot fix later.</li>
+            <li><strong>When NOT to use:</strong> Do not avoid <code>default</code> methods when creating a brand-new interface—they are great there for cutting boilerplate. Avoid adding them later to an old public interface with outside implementations.</li>
+            <li><strong>How it breaks:</strong> An existing synchronized wrapper compiles cleanly on Java 8+, inherits <code>Collection.removeIf</code> without taking its lock, and fails with <code>ConcurrentModificationException</code> or corrupt data under multi-threaded use.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain the real-world Java 8 failure with Apache Commons <code>SynchronizedCollection</code> and <code>Collection.removeIf</code>: why did it compile without errors yet fail at runtime, and how did the JDK's own <code>Collections.synchronizedCollection</code> avoid it?</p>
+          <p>Explain the real Java 8 bug with Apache Commons <code>SynchronizedCollection</code> and <code>Collection.removeIf</code>: why did it compile cleanly yet fail at runtime, and how did the JDK's own <code>Collections.synchronizedCollection</code> avoid it?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>Collection.removeIf</code> was injected as a <code>default</code> method iterating with <code>iterator()</code> and <code>it.remove()</code>. Apache's <code>SynchronizedCollection</code> (written before Java 8, locking on a client-supplied mutex) compiled cleanly by inheriting the default method, but the default method had no knowledge of or access to Apache's private lock object—causing unsynchronized concurrent mutations and <code>ConcurrentModificationException</code>. The JDK avoided this only because JDK maintainers could simultaneously override <code>removeIf</code> in <code>Collections.SynchronizedCollection</code> to acquire its lock first.
+              <code>Collection.removeIf</code> was added as a <code>default</code> method using <code>iterator()</code> and <code>it.remove()</code>. Apache's <code>SynchronizedCollection</code> (written before Java 8, locking on a user-provided mutex) compiled cleanly by inheriting it, but the default method did not know about Apache's private lock—causing unsynchronized edits and <code>ConcurrentModificationException</code>. The JDK avoided this only because JDK authors updated <code>Collections.SynchronizedCollection</code> at the same time to override <code>removeIf</code> and lock first.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Now that Java 8 has <code>default</code> methods, a teammate argues "we don't need to agonize over v1 of our public interface—we can always evolve it smoothly later." Give two concrete limits that disprove this.</summary>
+            <summary>Scenario: Since Java 8 has <code>default</code> methods, a teammate says, "We don't need to stress over v1 of our public interface—we can always update it cleanly later." Give two facts that prove this wrong.</summary>
             <div class="qa-answer">
-              1) Default methods cannot remove existing methods or change existing method signatures without breaking clients. 2) Newly added default methods can silently compile yet break invariants of preexisting third-party implementations (like synchronization wrappers) at runtime.
+              1) Default methods cannot delete old methods or change existing method signatures without breaking callers. 2) New default methods can compile cleanly yet break internal rules of existing third-party classes (such as thread-safe wrappers) at runtime.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Before publishing a new <code>Cache&lt;K, V&gt;</code> interface in a shared SDK, what concrete validation checklist does Item 21 prescribe?</summary>
+            <summary>Scenario: Before publishing a new <code>Cache&lt;K, V&gt;</code> interface in a shared SDK, what concrete check does Item 21 tell you to run?</summary>
             <div class="qa-answer">
-              Have multiple programmers implement the interface in at least <strong>three diverse ways</strong> (e.g., in-memory, disk-backed, read-through) and write multiple client programs exercising those implementations before release, while fixes are still cheap.
+              Have several programmers implement the interface in at least <strong>three different ways</strong> (for example, in-memory, disk-backed, and read-through) and write client code using them before release, while fixes are still cheap.
             </div>
           </details>
         </section>

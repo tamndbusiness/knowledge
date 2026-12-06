@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Integer bit fields (<code>STYLE_BOLD | STYLE_ITALIC</code>) suffer all the flaws of <code>int</code> constants, print as opaque numbers, cannot be iterated cleanly, and hard-cap your flag count at 32 (<code>int</code>) or 64 (<code>long</code>) bits in the public API.</p>
+          <p>Integer bit fields (like <code>STYLE_BOLD | STYLE_ITALIC</code>) have all the problems of <code>int</code> constants. They print as raw numbers, are hard to loop over, and limit you to 32 flags in an <code>int</code> or 64 flags in a <code>long</code> in your public API.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Bit fields are like flipping binary light switches on a wall panel without labels: it's fast, but looking at the number <code>5</code> tells nobody it means "Bold + Underline," and if you run out of switches past 32 you have to rip out the whole wall panel. <code>EnumSet</code> gives you a high-level Java <code>Set</code> with named constants and clean iteration, while secretly packing all the flags into a single <code>long</code> bit-vector under the hood (automatically expanding to a <code>long[]</code> if your enum grows past 64 constants).</p>
+          <p>Bit fields are like unlabeled light switches on a wall. They are fast, but seeing the number <code>5</code> tells nobody it means "Bold + Underline." Also, if you need more than 32 switches, you have to rebuild the wall. <code>EnumSet</code> gives you a safe Java <code>Set</code> with clear names and easy loops, while secretly packing all flags into one <code>long</code> bit-vector inside (and growing to a <code>long[]</code> if you pass 64 constants).</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Define a clean <code>enum</code> for the option flags (e.g., <code>public enum Style { BOLD, ITALIC, UNDERLINE, STRIKETHROUGH }</code>).</li>
-            <li>Accept the interface type <code>Set&lt;Style&gt;</code> (Item 64) in your API method signature rather than forcing <code>EnumSet&lt;Style&gt;</code>.</li>
-            <li>Construct flag sets at call sites with <code>EnumSet.of(Style.BOLD, Style.ITALIC)</code>, <code>EnumSet.allOf(...)</code>, or <code>EnumSet.noneOf(...)</code>.</li>
-            <li>Enjoy bitwise speed (<code>RegularEnumSet</code> uses one <code>long</code> for &le; 64 constants; <code>JumboEnumSet</code> uses a <code>long[]</code> for &gt; 64) with full type safety.</li>
+            <li>Create a clean <code>enum</code> for the flags (such as <code>public enum Style { BOLD, ITALIC, UNDERLINE, STRIKETHROUGH }</code>).</li>
+            <li>Take the interface type <code>Set&lt;Style&gt;</code> (Item 64) in your method parameter instead of forcing <code>EnumSet&lt;Style&gt;</code>.</li>
+            <li>Build flag sets when calling the method using <code>EnumSet.of(Style.BOLD, Style.ITALIC)</code>, <code>EnumSet.allOf(...)</code>, or <code>EnumSet.noneOf(...)</code>.</li>
+            <li>Get both type safety and fast bit math: <code>RegularEnumSet</code> uses one <code>long</code> for 64 or fewer constants, and <code>JumboEnumSet</code> uses a <code>long[]</code> for more than 64.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -88,15 +88,15 @@ text.applyStyles(EnumSet.of(Style.BOLD, Style.ITALIC));</code></pre>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> As of Java 9, there is no built-in immutable <code>EnumSet</code>; wrapping with <code>Collections.unmodifiableSet(EnumSet.of(...))</code> sacrifices a bit of conciseness and bitwise bulk-op speed (and <code>Set.of(...)</code> doesn't use bit-vectors).</li>
-            <li><strong>When NOT to use:</strong> Low-level wire protocols or JNI/hardware register layouts that explicitly require a 32-bit or 64-bit integer mask at the boundary (convert to/from <code>EnumSet</code> at the edge).</li>
-            <li><strong>How it breaks:</strong> With <code>int</code> bit fields, adding a 33rd flag forces changing method signatures from <code>int</code> to <code>long</code>—breaking binary compatibility for every compiled caller; <code>EnumSet</code> scales seamlessly beyond 64 constants without API changes.</li>
+            <li><strong>Cost / Trade-off:</strong> As of Java 9, there is no built-in unchangeable (immutable) <code>EnumSet</code>. Wrapping it with <code>Collections.unmodifiableSet(EnumSet.of(...))</code> adds a little code and loses some bit-vector speed (and <code>Set.of(...)</code> does not use bit-vectors).</li>
+            <li><strong>When NOT to use:</strong> Use raw bit masks only at low-level network or hardware boundaries that require a 32-bit or 64-bit integer, and convert to <code>EnumSet</code> right at the edge.</li>
+            <li><strong>How it breaks:</strong> With <code>int</code> bit fields, adding a 33rd flag forces you to change method parameters from <code>int</code> to <code>long</code>. That breaks already-compiled callers. <code>EnumSet</code> handles over 64 constants without changing your API.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Refactor a permission check <code>void grant(int perms)</code> using bitmasks <code>READ=1, WRITE=2, EXEC=4</code> into a typesafe enum API, and explain why the parameter should be <code>Set&lt;Permission&gt;</code> instead of <code>EnumSet&lt;Permission&gt;</code>.</p>
+          <p>Change a permission method <code>void grant(int perms)</code> (using <code>READ=1, WRITE=2, EXEC=4</code>) into a safe enum API. Explain why the parameter should be <code>Set&lt;Permission&gt;</code> instead of <code>EnumSet&lt;Permission&gt;</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -107,7 +107,7 @@ public void grant(Set&lt;Permission&gt; perms) {
 }
 // Caller:
 grant(EnumSet.of(Permission.READ, Permission.WRITE));</code></pre>
-              <p>Accepting the interface <code>Set&lt;Permission&gt;</code> (Item 64) lets callers pass an <code>EnumSet</code> for performance while still allowing unmodifiable or custom <code>Set</code> implementations if needed.</p>
+              <p>Taking the <code>Set&lt;Permission&gt;</code> interface (Item 64) lets callers pass a fast <code>EnumSet</code> while still allowing unmodifiable or custom <code>Set</code> objects when needed.</p>
             </div>
           </details>
         </section>
@@ -115,15 +115,15 @@ grant(EnumSet.of(Permission.READ, Permission.WRITE));</code></pre>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario 1: Your enum grows from 50 flags to 70 flags. Does <code>EnumSet</code> break or slow down catastrophically?</summary>
+            <summary>Scenario 1: Your enum grows from 50 flags to 70 flags. Does <code>EnumSet</code> break or become very slow?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Neither—<code>EnumSet</code>'s static factories transparently switch from <code>RegularEnumSet</code> (a single <code>long</code> for &le; 64 constants) to <code>JumboEnumSet</code> (backed by a <code>long[]</code>) with zero API or client changes.
+              <strong>Answer:</strong> No. <code>EnumSet</code>'s factory methods quietly switch from <code>RegularEnumSet</code> (one <code>long</code> for 64 or fewer constants) to <code>JumboEnumSet</code> (a <code>long[]</code>) with zero changes to your API or callers.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario 2: Why is <code>Collections.unmodifiableSet(EnumSet.of(...))</code> noted as a slight drawback in Effective Java (Java 9)?</summary>
+            <summary>Scenario 2: Why does Effective Java (for Java 9) mention <code>Collections.unmodifiableSet(EnumSet.of(...))</code> as a small drawback?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Java 9 lacked an immutable <code>EnumSet</code> factory, so wrapping it in <code>Collections.unmodifiableSet</code> adds wrapper overhead and loses the direct bit-vector bulk-operation path (<code>removeAll</code>/<code>retainAll</code>) on the outer wrapper.
+              <strong>Answer:</strong> Java 9 had no immutable <code>EnumSet</code> factory. Wrapping it in <code>Collections.unmodifiableSet</code> adds an extra wrapper object and skips the direct bit-vector path for bulk operations like <code>removeAll</code> and <code>retainAll</code>.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>Intent (Object Behavioral; a.k.a. Cursor):</strong> Provide a way to access the elements of an aggregate object sequentially without exposing its underlying representation. Putting traversal state inside the collection itself bloats its API, prevents multiple simultaneous traversals on the same collection, and couples clients to concrete storage details (array vs. linked list vs. skip list).</p>
+          <p><strong>Intent (Object Behavioral; a.k.a. Cursor):</strong> Give callers a way to step through a collection's items one by one without showing how it stores them inside. Putting loop position inside the collection itself clutters its API, stops two loops from running at the same time, and ties callers to storage details (like an array, linked list, or skip list).</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine a bookshelf (Aggregate) and a bookmark (<code>Iterator</code>). If the bookshelf itself tried to remember "what book am I currently reading?", two readers couldn't read from the same shelf at different paces, and every shelf design (rotating rack vs. flat stack) would require a different reading technique. Giving each reader their own bookmark—obtained via a standard "hand me a bookmark" slot (<code>iterator()</code>)—lets multiple readers traverse the shelf independently at their own pace without knowing how the shelf stores books internally.</p>
+          <p>Think of a bookshelf (Aggregate) and a bookmark (<code>Iterator</code>). If the bookshelf itself tried to remember "which book am I reading now?", two people could not read from the shelf at different speeds. Different shelf shapes would also force different reading rules. Instead, each reader gets their own bookmark from a standard slot (<code>iterator()</code>) and steps through books at their own pace without seeing how the shelf is built.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Iterator</code> (access/traversal interface), <code>ConcreteIterator</code> (tracks current position), <code>Aggregate</code> (declares factory method <code>createIterator()</code>), and <code>ConcreteAggregate</code> (returns its matching iterator).</li>
-            <li><strong>External vs. Internal iterators:</strong> An <em>external</em> (active) iterator lets the client drive stepping (<code>hasNext()</code> / <code>next()</code>), making parallel comparisons of two collections easy. An <em>internal</em> (passive) iterator lets the aggregate control the loop and apply a callback (<code>forEach</code> / <code>Stream</code>).</li>
-            <li><strong>Robust iteration under mutation:</strong> Modifying a collection mid-traversal risks skipping or duplicating elements. Options: snapshot-copy (expensive, e.g., <code>CopyOnWriteArrayList</code>), registered observer adjustment (robust iterator), or fail-fast detection (<code>modCount</code> throwing <code>ConcurrentModificationException</code>).</li>
-            <li><strong>JDK / Java ecosystem note:</strong> <code>java.lang.Iterable&lt;E&gt;</code> is GoF's <code>Aggregate</code> (<code>iterator()</code> is the <strong>Factory Method</strong>), <code>java.util.Iterator&lt;E&gt;</code> is the external iterator powering Java's <code>for (E item : collection)</code> loop, <code>ListIterator&lt;E&gt;</code> adds bidirectional stepping, and <code>Iterable.forEach</code> / <code>Stream</code> provide internal iteration.</li>
+            <li><strong>Participants:</strong> <code>Iterator</code> (defines stepping methods), <code>ConcreteIterator</code> (tracks the current spot), <code>Aggregate</code> (declares the factory method <code>createIterator()</code>), and <code>ConcreteAggregate</code> (returns the matching iterator).</li>
+            <li><strong>External vs. Internal iterators:</strong> With an <em>external</em> (active) iterator, your code drives the loop step by step (<code>hasNext()</code> and <code>next()</code>), which makes comparing two lists easy. With an <em>internal</em> (passive) iterator, the collection runs the loop itself and calls your lambda (<code>forEach</code> or <code>Stream</code>).</li>
+            <li><strong>Safe loops when items change:</strong> Changing a list during a loop can skip or repeat items. You can copy a snapshot first (costly, like <code>CopyOnWriteArrayList</code>), update active cursors (a robust iterator), or fail fast by checking a change counter (<code>modCount</code>) and throwing <code>ConcurrentModificationException</code>.</li>
+            <li><strong>JDK / Java ecosystem note:</strong> <code>java.lang.Iterable&lt;E&gt;</code> is GoF's <code>Aggregate</code> (<code>iterator()</code> is a <strong>Factory Method</strong>), and <code>java.util.Iterator&lt;E&gt;</code> powers Java's <code>for (E item : collection)</code> loop. <code>ListIterator&lt;E&gt;</code> steps both ways, while <code>Iterable.forEach</code> and <code>Stream</code> provide internal loops.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -102,34 +102,34 @@ void printAll(CustomArrayBag bag) {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Polymorphic allocation cost:</strong> Creating a heap-allocated iterator per loop adds a small allocation (mitigated by JVM escape analysis, though still noticeable in ultra-hot primitive loops).</li>
-            <li><strong>Structural modification bug:</strong> Removing an element directly from a <code>List</code> inside a <code>for-each</code> loop triggers <code>ConcurrentModificationException</code> (fail-fast) or silently skips elements in naive custom iterators—use <code>iterator.remove()</code> or <code>removeIf(...)</code>.</li>
-            <li><strong>Tree / Composite complexity:</strong> External iterators over deep recursive Composites must maintain an explicit stack of child iterators (or use a <code>NullIterator</code> whose <code>hasNext()</code> is always <code>false</code> for leaves); internal recursion is far simpler when parallel stepping isn't needed.</li>
-            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (<code>iterator()</code>), <strong>Composite</strong> (tree traversal), <strong>Memento</strong> (cursor storing opaque iteration state).</li>
+            <li><strong>Small object cost:</strong> Creating a new iterator object per loop adds a small heap allocation. The JVM often optimizes this away, though tight primitive loops can still notice it.</li>
+            <li><strong>Changing a list mid-loop:</strong> Removing an item directly from a <code>List</code> inside a <code>for-each</code> loop triggers a fail-fast <code>ConcurrentModificationException</code> (or skips items in a basic custom iterator). Use <code>iterator.remove()</code> or <code>removeIf(...)</code> instead.</li>
+            <li><strong>Tree / Composite loops:</strong> External iterators over deep trees must keep their own stack of child iterators (or use a <code>NullIterator</code> whose <code>hasNext()</code> is always <code>false</code> for leaves). Internal recursion is much simpler when you do not need side-by-side stepping.</li>
+            <li><strong>Related Patterns:</strong> <strong>Factory Method</strong> (<code>iterator()</code>), <strong>Composite</strong> (walking trees), <strong>Memento</strong> (a cursor saving a secret loop position).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why is comparing two arbitrary collections for element-by-element equality easy with an external <code>Iterator</code> but awkward with an internal <code>forEach(Consumer)</code> iterator?</p>
+          <p>Why is comparing two collections item-by-item easy with an external <code>Iterator</code>, yet awkward with an internal <code>forEach(Consumer)</code> loop?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              With external iterators, the client controls both loops simultaneously: fetch <code>itA = a.iterator()</code> and <code>itB = b.iterator()</code>, and inside a single <code>while (itA.hasNext() &amp;&amp; itB.hasNext())</code> compare <code>Objects.equals(itA.next(), itB.next())</code>, returning early on mismatch. Internal iterators invert control and trap each collection inside its own callback, making lockstep advancement impossible without threads or buffering.
+              With external iterators, your code controls both loops at once. You grab <code>itA = a.iterator()</code> and <code>itB = b.iterator()</code>, loop with <code>while (itA.hasNext() &amp;&amp; itB.hasNext())</code>, compare <code>Objects.equals(itA.next(), itB.next())</code>, and stop early on a mismatch. Internal iterators control the loop inside a callback, so you cannot step two collections side-by-side without extra threads or copying.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: What is a GoF <code>NullIterator</code>, and where does it simplify code?</summary>
+            <summary>Scenario: What is a GoF <code>NullIterator</code>, and where does it make code cleaner?</summary>
             <div class="qa-answer">
-              A degenerate iterator whose <code>hasNext()</code> / <code>isDone()</code> always indicates completion (empty). Returning <code>Collections.emptyIterator()</code> from leaf nodes in a <strong>Composite</strong> lets traversal algorithms ask every node for its child iterator uniformly without null checks or <code>instanceof</code> leaf branches.
+              It is a do-nothing iterator whose <code>hasNext()</code> / <code>isDone()</code> is always finished (empty). Returning <code>Collections.emptyIterator()</code> from leaf nodes in a <strong>Composite</strong> lets tree walkers ask every node for a child iterator the same way, with no <code>null</code> checks or <code>instanceof</code> tests.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Compare GoF's "robust iterator" with Java's standard <code>ArrayList</code> iterator when an item is removed mid-iteration.</summary>
+            <summary>Scenario: Compare GoF's "robust iterator" with Java's <code>ArrayList</code> iterator when an item is removed during a loop.</summary>
             <div class="qa-answer">
-              GoF's robust iterator registers with the aggregate so insertions/deletions adjust active cursors without copying. Java's <code>ArrayList</code> uses a cheaper <em>fail-fast</em> cursor (checking <code>modCount</code> and throwing <code>ConcurrentModificationException</code> on external mutation, while permitting mutation solely through <code>it.remove()</code>); for lock-free robust snapshots, Java offers <code>CopyOnWriteArrayList</code>.
+              GoF's robust iterator registers with the collection so inserts and deletes update active cursors without copying data. Java's <code>ArrayList</code> uses a cheaper <em>fail-fast</em> iterator—it tracks a <code>modCount</code> counter and throws <code>ConcurrentModificationException</code> on outside edits, allowing removals only via <code>it.remove()</code>. For safe lock-free snapshots, Java offers <code>CopyOnWriteArrayList</code>.
             </div>
           </details>
         </section>

@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Holding one coarse lock across an entire <code>HashMap</code> or <code>List</code> turns multi-core servers into single-file bottlenecks—especially when <code>get()</code> or <code>contains()</code> traverses long hash buckets calling expensive <code>equals()</code>. Java 5.0 and 6 introduced concurrent collections designed from the ground up for simultaneous multi-thread access, offering dramatic scalability gains with almost zero risk.</p>
+          <p>Putting one big lock around an entire <code>HashMap</code> or <code>List</code> forces multi-core threads to wait in single file—especially when <code>get()</code> or <code>contains()</code> walks long hash chains calling slow <code>equals()</code> methods. Java 5.0 and 6 added concurrent collections built from scratch for safe multi-thread use, giving huge speed gains with very little risk.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p><code>ConcurrentHashMap</code> replaces a single-door library with a multi-aisle warehouse guarded by <strong>lock striping</strong>: arbitrarily many readers browse concurrently, readers and writers don't block each other, and multiple writers can stock different aisles simultaneously. Meanwhile, <code>CopyOnWriteArrayList</code> is like publishing a printed directory: every rare edit prints a fresh immutable array snapshot, so any number of readers can iterate the old edition at full speed with zero locking or <code>ConcurrentModificationException</code>.</p>
+          <p><code>ConcurrentHashMap</code> replaces a single-door library with a multi-aisle store guarded by <strong>lock striping</strong> (separate locks for different parts of the table). Any number of readers can browse at once, readers and writers do not block each other, and writers can update different aisles at the same time. Meanwhile, <code>CopyOnWriteArrayList</code> works like a printed catalog: every rare edit prints a fresh, unchangeable copy of the array, so readers scan the old copy at top speed with zero locks and no <code>ConcurrentModificationException</code>.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong><code>ConcurrentHashMap</code> &amp; <code>ConcurrentMap</code>:</strong> Uses lock striping (Ch 11) for concurrent reads + concurrent writers, returns <em>weakly consistent</em> iterators (no CME; reflects state at construction and possibly later edits), weakens <code>size()</code>/<code>isEmpty()</code> to approximations, and adds atomic compound methods on <code>ConcurrentMap</code>: <code>putIfAbsent</code>, <code>remove(k, v)</code>, and <code>replace</code>.</li>
-            <li><strong><code>CopyOnWriteArrayList</code> / <code>CopyOnWriteArraySet</code>:</strong> Copies and republishes a new backing array on every mutation; iterators traverse the immutable snapshot array from iterator creation time with no CME.</li>
-            <li><strong>Sorted concurrent collections (Java 6):</strong> <code>ConcurrentSkipListMap</code> and <code>ConcurrentSkipListSet</code> replace synchronized <code>TreeMap</code>/<code>TreeSet</code>.</li>
-            <li><strong>Concurrent queues:</strong> <code>Queue</code> (non-blocking: <code>ConcurrentLinkedQueue</code> FIFO, non-concurrent <code>PriorityQueue</code>) and <code>BlockingQueue</code> (blocking producer-consumer queues).</li>
+            <li><strong><code>ConcurrentHashMap</code> and <code>ConcurrentMap</code>:</strong> Uses lock striping (Ch 11) so readers and writers run in parallel. Its iterators are <em>weakly consistent</em> (no CME; they show data from creation time and may show later edits). <code>size()</code> and <code>isEmpty()</code> give fast estimates. <code>ConcurrentMap</code> also adds atomic multi-step methods: <code>putIfAbsent</code>, <code>remove(k, v)</code>, and <code>replace</code>.</li>
+            <li><strong><code>CopyOnWriteArrayList</code> / <code>CopyOnWriteArraySet</code>:</strong> Copies the whole backing array on every write. Iterators walk the unchangeable snapshot from when the iterator was created, never throwing CME.</li>
+            <li><strong>Sorted concurrent collections (Java 6):</strong> <code>ConcurrentSkipListMap</code> and <code>ConcurrentSkipListSet</code> replace synchronized <code>TreeMap</code> and <code>TreeSet</code>.</li>
+            <li><strong>Concurrent queues:</strong> <code>Queue</code> adds non-blocking queues (like FIFO <code>ConcurrentLinkedQueue</code>, plus non-concurrent <code>PriorityQueue</code>), and <code>BlockingQueue</code> adds blocking producer-consumer queues.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -86,33 +86,33 @@ List&lt;EventListener&gt; listeners = new CopyOnWriteArrayList&lt;&gt;();</code>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>ConcurrentHashMap</code> trades exact <code>size()</code>/<code>isEmpty()</code> semantics and exclusive map-wide locking for massive throughput on <code>get</code>, <code>put</code>, <code>containsKey</code>, and <code>remove</code>. <code>CopyOnWriteArrayList</code> copies the entire backing array on every write.</li>
-            <li><strong>When NOT to use:</strong> Do <em>not</em> replace <code>synchronizedMap</code> with <code>ConcurrentHashMap</code> in the rare case you genuinely need exclusive access across the whole map (e.g., applying multiple mappings atomically or seeing identical elements across two iterations). Do <em>not</em> use <code>CopyOnWriteArrayList</code> for large or frequently mutated lists.</li>
-            <li><strong>How it breaks:</strong> Attempting client-side locking on a <code>ConcurrentHashMap</code> (<code>synchronized (map)</code>) has zero effect on internal map operations because <code>ConcurrentHashMap</code> does not use its intrinsic lock.</li>
+            <li><strong>Cost / Trade-off:</strong> <code>ConcurrentHashMap</code> gives up exact <code>size()</code>/<code>isEmpty()</code> results and whole-map locking in exchange for huge speed on <code>get</code>, <code>put</code>, <code>containsKey</code>, and <code>remove</code>. <code>CopyOnWriteArrayList</code> copies the entire array on every write.</li>
+            <li><strong>When NOT to use:</strong> Keep <code>synchronizedMap</code> in the rare case you truly need exclusive access to the whole map at once (like applying several entries atomically or seeing identical items across two loops). Never use <code>CopyOnWriteArrayList</code> for big lists or write-heavy lists.</li>
+            <li><strong>How it breaks:</strong> Writing <code>synchronized (map)</code> around a <code>ConcurrentHashMap</code> does nothing to block internal map operations, because <code>ConcurrentHashMap</code> does not use its own <code>this</code> lock.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, list the four atomic compound methods added by <code>ConcurrentMap&lt;K,V&gt;</code>, and contrast <em>weakly consistent</em> iterators (<code>ConcurrentHashMap</code>) with <em>snapshot</em> iterators (<code>CopyOnWriteArrayList</code>).</p>
+          <p>Without looking at your notes, list the four atomic multi-step methods added by <code>ConcurrentMap&lt;K,V&gt;</code>. Then compare <em>weakly consistent</em> iterators (<code>ConcurrentHashMap</code>) with <em>snapshot</em> iterators (<code>CopyOnWriteArrayList</code>).</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <code>ConcurrentMap</code> methods: <code>putIfAbsent(K, V)</code>, <code>remove(Object/K, Object/V)</code>, <code>replace(K, V oldValue, V newValue)</code>, and <code>replace(K, V newValue)</code>. A <strong>weakly consistent iterator</strong> tolerates concurrent edits and <em>may</em> (but is not guaranteed to) reflect modifications made after creation; a <strong>copy-on-write snapshot iterator</strong> retains a reference to the backing array current at creation time and reflects elements <em>exactly</em> as they were then, ignoring all subsequent mutations. Neither throws <code>ConcurrentModificationException</code>.
+              The four <code>ConcurrentMap</code> methods are: <code>putIfAbsent(K, V)</code>, <code>remove(Object/K, Object/V)</code>, <code>replace(K, V oldValue, V newValue)</code>, and <code>replace(K, V newValue)</code>. A <strong>weakly consistent iterator</strong> allows concurrent edits and <em>may</em> (or may not) show updates made after it started. A <strong>copy-on-write snapshot iterator</strong> holds the backing array from the moment it was created, so it sees elements <em>exactly</em> as they were then and ignores later writes. Neither throws <code>ConcurrentModificationException</code>.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why is <code>CopyOnWriteArrayList</code> ideal for an event-notification listener list, yet disastrous for an active job queue?</summary>
+            <summary>Scenario: Why does <code>CopyOnWriteArrayList</code> fit an event-listener list well, yet perform terribly as an active job queue?</summary>
             <div class="qa-answer">
-              In event-notification systems, iterating over listeners to fire events is vastly more frequent than adding/removing listeners, so snapshot iteration with zero locking shines. In a job queue, frequent writes/removals would copy the entire backing array on every operation, yielding O(n) write cost and heavy garbage pressure.
+              Event systems loop over listeners to fire events far more often than they add or remove listeners, so lock-free snapshot loops shine. In a job queue, constant adds and removes copy the whole backing array every time, causing O(n) write cost and heavy garbage collection.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: You replace <code>Collections.synchronizedMap</code> with <code>ConcurrentHashMap</code> and notice <code>map.size()</code> is occasionally slightly off during heavy concurrent inserts. Is this a JVM bug?</summary>
+            <summary>Scenario: You swap <code>Collections.synchronizedMap</code> for <code>ConcurrentHashMap</code> and see <code>map.size()</code> look slightly off during heavy parallel writes. Is that a JVM bug?</summary>
             <div class="qa-answer">
-              No. <code>ConcurrentHashMap</code> intentionally weakens <code>size()</code> and <code>isEmpty()</code> to return approximations in exchange for optimizing <code>get</code>, <code>put</code>, <code>containsKey</code>, and <code>remove</code>—because in concurrent programs, exact size is already a moving target the instant it returns.
+              No. <code>ConcurrentHashMap</code> lets <code>size()</code> and <code>isEmpty()</code> return fast estimates so <code>get</code>, <code>put</code>, <code>containsKey</code>, and <code>remove</code> stay fast. Under heavy parallel writes, an exact size can be outdated the moment the method returns anyway.
             </div>
           </details>
         </section>

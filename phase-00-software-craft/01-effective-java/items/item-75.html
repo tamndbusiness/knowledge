@@ -44,23 +44,23 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>When a rare production bug triggers an uncaught exception, the stack trace's <code>toString()</code> output—class name plus detail message—is often the only evidence engineers ever see. A generic message like <code>"Index out of bounds"</code> omits the exact values that failed, making fencepost errors and rare race conditions nearly impossible to diagnose.</p>
+          <p>When a rare production bug causes an uncaught exception, the stack trace's <code>toString()</code> output (class name plus detail message) is often the only clue engineers get. A vague message like <code>"Index out of bounds"</code> hides the exact values that failed, making off-by-one bugs and rare timing races very hard to fix.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>An exception's detail message is an aircraft black-box flight recorder, not a passenger announcement. When a plane runs into trouble, investigators don't want a polite sentence saying "Something went wrong with the altitude"—they want exact instrument numbers: target altitude, minimum floor, and actual sensor reading. Just remember not to print classified passwords onto a crash report that every mechanic will read.</p>
+          <p>An exception's detail message is like an airplane's black-box flight recorder, not an announcement to passengers. After a failure, engineers do not want a polite note saying "Something went wrong with the height." They want exact numbers: target height, lowest safe limit, and current sensor reading. Just be careful never to print secret passwords onto a crash report that everyone can read.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Include the exact values of every parameter and field that contributed to the failure (e.g., lower bound, upper bound, and actual index).</li>
-            <li>Skip lengthy prose; the stack trace already provides file names and line numbers, and SREs read the code alongside the message.</li>
-            <li>Enforce failure capture structurally by accepting the contributing values in the exception's constructor instead of an arbitrary <code>String</code>, generating the detail message internally and saving fields for accessors.</li>
+            <li>Include the exact values of every input and field that caused the error (for example, lower bound, upper bound, and actual index).</li>
+            <li>Keep the message short—no long essays. The stack trace already shows the file name and line number, and engineers read the code alongside the log.</li>
+            <li>Build failure capture right into the exception's constructor. Accept the bad values directly instead of a free-form <code>String</code>, format the message inside, and save those values as fields with getter methods.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Loses offending values; or worse, leaks secrets
+              <pre><code>// Loses failing numbers; or worse, leaks secrets
 if (index &lt; 0 || index &gt;= size)
     throw new IndexOutOfBoundsException("Bad index");
 // NEVER: "Invalid password: " + rawPassword</code></pre>
@@ -83,14 +83,14 @@ if (index &lt; 0 || index &gt;= size)
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Typed exception constructors centralize formatting and guarantee useful logs, but require designing dedicated constructors rather than ad-hoc strings.</li>
-            <li><strong>When NOT to use:</strong> Never include sensitive credentials, tokens, PII, or encryption keys in exception detail messages, and never confuse internal programmer detail messages with localized end-user UI messages.</li>
-            <li><strong>How it breaks:</strong> Logging only the offending index without bounds hides whether the bug was an off-by-one fencepost error (<code>index == upperBound</code>), a negative index, or a corrupted bound invariant (<code>lowerBound &gt; upperBound</code>).</li>
+            <li><strong>Cost / Trade-off:</strong> Typed exception constructors keep message formats consistent and guarantee useful logs, but take more code to design than passing a quick string.</li>
+            <li><strong>When NOT to use:</strong> Never put passwords, API keys, personal user data, or secret keys inside exception messages. Also, never mix up internal debug messages for programmers with friendly translated messages shown to end users.</li>
+            <li><strong>How it breaks:</strong> Logging only the bad index without its bounds hides what actually broke. You cannot tell if it was an off-by-one bug (<code>index == upperBound</code>), a negative index, or broken limits (<code>lowerBound &gt; upperBound</code>).</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a constructor for <code>PortOutOfRangeException extends IllegalArgumentException</code> that enforces failure-capture data for <code>minPort</code>, <code>maxPort</code>, and <code>actualPort</code>, and exposes accessors.</p>
+          <p>Without looking at your notes, write a constructor for <code>PortOutOfRangeException extends IllegalArgumentException</code> that captures <code>minPort</code>, <code>maxPort</code>, and <code>actualPort</code>, and adds getter methods for them.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -109,22 +109,22 @@ if (index &lt; 0 || index &gt;= size)
     public int getMaxPort() { return maxPort; }
     public int getActualPort() { return actualPort; }
 }</code></pre>
-              <strong>Check:</strong> Forces every throw site to capture all three boundary values without repeating formatting logic.
+              <strong>Check:</strong> Every caller must pass all three port numbers, and no caller has to format the error text by hand.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: An API throws <code>AuthenticationException("Login failed for token=" + apiKey)</code> to help engineers debug. Why is this a severe production bug?</summary>
+            <summary>Scenario: An API throws <code>AuthenticationException("Login failed for token=" + apiKey)</code> to help engineers debug. Why is this a serious production bug?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Stack traces and logs are widely readable by developers, SREs, and log aggregators. Including passwords, API keys, or encryption keys in detail messages leaks secrets across monitoring systems.
+              <strong>Answer:</strong> Many developers, support staff, and log tools can read stack traces and logs. Putting passwords, API keys, or secret keys into detail messages leaks secrets across your log system.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your teammate asks whether exception detail messages should be translated to the user's locale like UI banners. How do you respond?</summary>
+            <summary>Scenario: A teammate asks if exception detail messages should be translated into the user's language like UI banners. How do you answer?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> No. Exception detail messages are diagnostic payloads for programmers and SREs (prioritizing concise failure-capture values), whereas user-facing UI messages are separate, localized, and safe for end users.
+              <strong>Answer:</strong> No. Exception detail messages are short technical notes for programmers and operators to debug failures. User-facing UI messages should be separate, translated, and safe for users to see.
             </div>
           </details>
         </section>

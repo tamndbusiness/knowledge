@@ -44,19 +44,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Unlike statically compiled C/C++, the HotSpot JVM interprets bytecode at startup, dynamically compiles hot methods at unpredictable times, deoptimizes/recompiles when new classes load, triggers GC unpredictably, and aggressively eliminates dead code or predictable computations. Any Java benchmark that ignores these runtime behaviors measures compiler/GC artifacts instead of your concurrent algorithm.</p>
+          <p>Unlike C or C++, the HotSpot JVM interprets code at startup, compiles hot methods on the fly later, re-optimizes when new classes load, pauses for garbage collection (GC), and deletes dead or predictable code. Any Java speed test that ignores these runtime habits measures the compiler or GC instead of your concurrent code.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Benchmarking Java without warming up the JIT and consuming outputs is like clocking a chef's speed while they are still unpacking boxes (bytecode interpretation + JIT compilation), pausing mid-test when the janitor sweeps (GC), or letting the chef notice nobody is actually eating the soup so they secretly pour water into an empty pot and skip cooking altogether (dead-code elimination).</p>
+          <p>Timing Java without warming up the JIT compiler and using the outputs is like clocking a chef while they are still unpacking boxes (startup + JIT compiling), stopping mid-dish when the cleaner sweeps (GC), or letting the chef notice nobody tastes the soup so they skip cooking and serve hot water (dead-code elimination).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Garbage Collection (12.3.1):</strong> Either verify zero GC during the test via <code>-verbose:gc</code>, or (better for real-world accuracy) run long enough that multiple GCs occur and amortize allocation/GC cost fairly.</li>
-            <li><strong>Dynamic Compilation &amp; Warmup (12.3.2):</strong> Run an unmeasured warm-up (or discard the first batch of repeated trials in the same JVM) so all hot paths are JIT-compiled before timing starts. Verify with <code>-XX:+PrintCompilation</code> that compilation finishes before measured runs; insert pauses between <em>unrelated</em> trials so JVM housekeeping threads settle.</li>
-            <li><strong>Unrealistic Code Paths &amp; Contention (12.3.3–12.3.4):</strong> Mix single-threaded and multithreaded runs in the same JVM so the JIT cannot apply single-thread-only assumptions (like monomorphic call optimization), and include realistic thread-local computation alongside shared data-structure calls so contention matches production.</li>
-            <li><strong>Dead-Code Elimination (12.3.5):</strong> Prefer <code>-server</code> (which reflects production), ensure every computed result is consumed without adding sync/I/O inside the loop, and use unguessable inputs (like <code>xorShift</code>) so the JIT cannot precompute constant answers.</li>
+            <li><strong>Garbage Collection (12.3.1):</strong> Either make sure zero GC happens during the timed run using <code>-verbose:gc</code>, or run long enough that several GC cycles run and average out fairly.</li>
+            <li><strong>JIT Compilation &amp; Warmup (12.3.2):</strong> Run an untimed warmup (or throw away the first runs in the same JVM) so hot methods are compiled before timing starts. Check with <code>-XX:+PrintCompilation</code> that compiling finishes before timing. Put short pauses between <em>unrelated</em> tests so background JVM tasks settle.</li>
+            <li><strong>Realistic Paths &amp; Traffic (12.3.3–12.3.4):</strong> Mix single-thread and multi-thread runs in the same JVM so the JIT cannot apply single-thread-only shortcuts. Also include realistic local work between shared map or queue calls so lock traffic matches live apps.</li>
+            <li><strong>Dead-Code Elimination (12.3.5):</strong> Run with <code>-server</code> (like production), make sure every result gets used without slow I/O or locks in the loop, and feed hard-to-guess inputs (like <code>xorShift</code>) so the JIT cannot precompute answers.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -81,33 +81,33 @@ if (result.x.hashCode() == System.nanoTime())
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Long multi-minute runs with warmup discards and explicit pauses take longer in CI, and inserting pauses between <em>related</em> runs of the same test can artificially hide background-thread interference, yielding overly optimistic numbers.</li>
-            <li><strong>When NOT to use:</strong> Do not switch from <code>-server</code> to <code>-client</code> just to dodge dead-code elimination; fix the benchmark to consume results instead, because production multiprocessor servers run <code>-server</code>.</li>
-            <li><strong>How it breaks:</strong> Doing <code>System.out.println</code> inside the timed loop distorts timing via I/O and stream locks; conversely, doing zero I/O or validation on computed results lets <code>-server</code> delete the benchmark body or speed it up mysteriously.</li>
+            <li><strong>Cost / Trade-off:</strong> Long runs with warmup discards and pauses slow down CI builds. Also, adding pauses between <em>related</em> runs of the same test can hide real background JVM work and make numbers look too good.</li>
+            <li><strong>When NOT to use:</strong> Do not switch from <code>-server</code> to <code>-client</code> to dodge dead-code deletion. Fix the test to use its outputs instead, because multi-core servers run <code>-server</code>.</li>
+            <li><strong>How it breaks:</strong> Calling <code>System.out.println</code> inside the timed loop slows the test with disk/console I/O and stream locks. Doing zero checks on results lets <code>-server</code> delete the whole loop body.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does JCIP Section 12.3.3 advise running single-threaded performance tests in the <em>same</em> JVM alongside multithreaded tests, even if you only care about single-threaded speed?</p>
+          <p>Why does JCIP Section 12.3.3 say to run single-thread speed tests in the <em>same</em> JVM as multi-thread tests, even if you only want single-thread numbers?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p><strong>Check:</strong> Because the JIT uses runtime profiling (e.g., monomorphic call transformation) to apply aggressive optimizations when only one thread/class path is observed—optimizations that would be invalidated or impossible in a real application with occasional parallelism or multiple loaded subclasses.</p>
+              <p><strong>Check:</strong> Because the JIT watches loaded classes and threads at runtime. If it sees only one class or one thread path, it applies aggressive shortcuts (like monomorphic call optimization) that vanish in a real app with extra classes or occasional parallel threads.</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your microbenchmark runs 10&times; faster under HotSpot <code>-server</code> than <code>-client</code>, and you suspect dead-code elimination. Name two JVM flags and one code trick from JCIP 12.3 to diagnose and prevent it.</summary>
+            <summary>Scenario: Your speed test runs 10&times; faster under HotSpot <code>-server</code> than <code>-client</code>, and you suspect dead-code elimination. Name two JVM flags and one code trick from JCIP 12.3 to check and stop it.</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Use <code>-XX:+PrintCompilation</code> (verify compilation finishes during warmup) and <code>-verbose:gc</code> (check GC interference); prevent DCE by feeding unguessable <code>xorShift</code> inputs and consuming derived results with <code>if (foo.x.hashCode() == System.nanoTime()) System.out.print(" ");</code>.
+              <strong>Answer:</strong> Check <code>-XX:+PrintCompilation</code> (make sure compiling ends during warmup) and <code>-verbose:gc</code> (watch for GC pauses). Stop dead-code elimination by passing fresh <code>xorShift</code> inputs and checking <code>if (foo.x.hashCode() == System.nanoTime()) System.out.print(" ");</code>.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A 1,000,000-iteration test shows 12 ns/op, while a 1,001,000-iteration run suddenly jumps to 45 ns/op. What likely happened on iteration 1,000,001?</summary>
+            <summary>Scenario: A 1,000,000-step test shows 12 ns/op, while a 1,001,000-step run jumps to 45 ns/op. What likely happened near step 1,000,001?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> A garbage collection cycle triggered right before the end of the longer run, skewing the per-iteration average. Either size the run so GC never fires (verified via <code>-verbose:gc</code>) or run long enough to amortize multiple GC cycles.
+              <strong>Answer:</strong> A garbage collection (GC) pause fired right before the longer run ended, raising the average time per step. Either size the run so zero GCs happen (checked with <code>-verbose:gc</code>) or run long enough to average out many GCs.
             </div>
           </details>
         </section>

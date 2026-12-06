@@ -44,24 +44,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>If a method mutates fields partway through and then throws an exception, the object is left in a half-baked, corrupted state. Even when a caller catches a recoverable checked exception, any subsequent method call on that corrupted object will silently misbehave or crash elsewhere.</p>
+          <p>If a method changes some fields and then throws an exception halfway through, the object is left half-finished and broken. Even when a caller catches the error and tries to recover, later calls on that broken object can give wrong results or crash elsewhere.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine editing a tax spreadsheet directly in your only saved copy, then hitting a missing receipt halfway through and closing the program. Your file now has half of last year's numbers and half of this year's—completely ruined. Instead, either work on immutable documents, verify all receipts before touching a cell, or compute everything on a scratch sheet and swap it in only once every check passes.</p>
+          <p>Imagine editing a tax spreadsheet right inside your only saved file, hitting a missing receipt halfway, and closing the app. Now your file has half of last year's numbers and half of this year's—completely ruined. Instead, work with files that cannot change (immutable), check every receipt before touching any cell, or edit a scratch copy and save it only after every check passes.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Design immutable objects:</strong> Failures may prevent creating a new object, but existing objects can never become corrupted.</li>
-            <li><strong>Check parameters before mutating:</strong> Validate preconditions upfront (e.g., checking <code>size == 0</code> before decrementing <code>size</code> in <code>Stack.pop()</code>).</li>
-            <li><strong>Order failure-prone steps before mutation:</strong> Perform type/comparison checks (like <code>TreeMap</code> searching for an insertion point) before altering internal links.</li>
-            <li><strong>Operate on a temporary copy:</strong> Copy inputs, mutate the copy (e.g., sorting an array copy), and replace the original only on success; or write rollback code for disk-backed state.</li>
+            <li><strong>Build unchangeable (immutable) objects:</strong> An error may stop you from creating a new object, but existing objects can never get corrupted.</li>
+            <li><strong>Check inputs before changing anything:</strong> Check all rules upfront (for example, check <code>size == 0</code> before lowering <code>size</code> in <code>Stack.pop()</code>).</li>
+            <li><strong>Put risky steps before changes:</strong> Run type or ordering checks first (like <code>TreeMap</code> finding the insert spot) before changing internal links.</li>
+            <li><strong>Work on a temporary copy:</strong> Copy the data, update the copy (like sorting a copied array), and swap it in only on success—or add undo code for disk changes.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Leaves size == -1 and throws wrong exception if empty
+              <pre><code>// Leaves size == -1 and throws wrong error if empty
 public Object pop() {
     Object result = elements[--size];
     elements[size] = null;
@@ -70,7 +70,7 @@ public Object pop() {
             </div>
             <div class="code-pane prefer">
               <span class="code-label">Prefer</span>
-              <pre><code>// Validate precondition before any mutation
+              <pre><code>// Check rule before changing any field
 public Object pop() {
     if (size == 0)
         throw new EmptyStackException();
@@ -84,14 +84,14 @@ public Object pop() {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Copying large structures or maintaining rollback logs costs memory and CPU; however, checking parameters and ordering operations is usually free.</li>
-            <li><strong>When NOT to use:</strong> Failure atomicity is impossible after unsynchronized concurrent modification (<code>ConcurrentModificationException</code>) and unnecessary for unrecoverable <code>Error</code>s (like <code>AssertionError</code>), or where cost is prohibitive (in which case document the post-failure state clearly).</li>
-            <li><strong>How it breaks:</strong> Catching a <code>ConcurrentModificationException</code> and continuing to use the mutated collection assumes failure atomicity where none exists—the internal data structure may already be torn.</li>
+            <li><strong>Cost / Trade-off:</strong> Copying big data structures or keeping undo logs uses extra memory and CPU. Checking inputs and ordering steps carefully, however, is usually free.</li>
+            <li><strong>When NOT to use:</strong> Failure atomicity is impossible after an unsynchronized race error (<code>ConcurrentModificationException</code>) and not needed for fatal <code>Error</code>s (like <code>AssertionError</code>). If copying is too costly, document clearly what state the object is left in after a failure.</li>
+            <li><strong>How it breaks:</strong> Catching <code>ConcurrentModificationException</code> and keeping the collection in use assumes the object is still clean, when its internal structure may already be torn.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a failure-atomic <code>bulkAdd(Collection&lt;T&gt; items, Predicate&lt;T&gt; validator)</code> method on a mutable list wrapper so that if any element fails <code>validator</code> (throwing <code>IllegalArgumentException</code>), zero elements are added to <code>this.store</code>.</p>
+          <p>Without looking at your notes, write a failure-atomic <code>bulkAdd(Collection&lt;T&gt; items, Predicate&lt;T&gt; validator)</code> method on a list wrapper. If any item fails <code>validator</code> (throwing <code>IllegalArgumentException</code>), zero items may be added to <code>this.store</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
@@ -103,24 +103,24 @@ public Object pop() {
         }
         staged.add(item);
     }
-    this.store.addAll(staged); // Mutates store only after all checks pass
+    this.store.addAll(staged); // Only changes store after all checks pass
 }</code></pre>
-              <strong>Check:</strong> Validates and stages into a temporary list before mutating <code>this.store</code>, preserving failure atomicity.
+              <strong>Check:</strong> Validates and collects items into a temporary list first, so <code>this.store</code> stays untouched if any check fails.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: How does <code>TreeMap.put</code> achieve failure atomicity when inserting an uncomparable key without copying the whole tree?</summary>
+            <summary>Scenario: How does <code>TreeMap.put</code> keep the tree safe when given a key that cannot be compared, without copying the whole tree?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> It orders failure-prone computation before mutation: searching the tree to find where the new key belongs invokes <code>compareTo</code>/<code>compare</code> and throws <code>ClassCastException</code> before any tree nodes or links are modified.
+              <strong>Answer:</strong> It runs the risky step before changing the tree. Searching for where the key goes calls <code>compareTo</code> or <code>compare</code> and throws <code>ClassCastException</code> before any tree links are changed.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: A thread catches <code>ConcurrentModificationException</code> on an unsynchronized <code>HashMap</code> and retries reading it. Why is this unsafe?</summary>
+            <summary>Scenario: A thread catches <code>ConcurrentModificationException</code> on an unsynchronized <code>HashMap</code> and keeps reading it. Why is this unsafe?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Unsynchronized concurrent modification can corrupt internal state partway through, so failure atomicity does not hold after <code>ConcurrentModificationException</code>; the map cannot be assumed usable.
+              <strong>Answer:</strong> Unsynchronized edits from another thread can break the map's internal links partway through. Failure atomicity does not hold after <code>ConcurrentModificationException</code>, so the map may be corrupted.
             </div>
           </details>
         </section>

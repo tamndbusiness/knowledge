@@ -47,29 +47,29 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>At runtime, crossing an architectural boundary is simply a function on one side calling a function on the other side and passing data. What makes it an architectural boundary is <strong>source-code dependency management</strong>: building a firewall so changing source code on one side does not force recompilation or redeployment on the other. Boundaries exist along a spectrum of physical strength—from invisible boundaries inside a <strong>monolith</strong>, to <strong>deployment components</strong> (JARs/DLLs), to <strong>local processes</strong>, to network <strong>services</strong>—and each step up trades cheap, chatty calls for stronger isolation and higher latency.</p>
+          <p>At runtime, crossing an architectural boundary is just one function calling another and passing data. What makes a boundary real is <strong>source-code dependency control</strong>: changing code on one side must not force the other side to recompile or redeploy. Boundaries range from soft to hard—<strong>monoliths</strong>, <strong>deployment components</strong> (JARs/DLLs), <strong>local processes</strong>, and network <strong>services</strong>. Each step up trades fast, chatty calls for stronger isolation and higher delay.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of boundary strength like doors in a building. Inside a <em>monolith</em> (source-level decoupling) or <em>deployment components</em> (<code>.jar</code>/<code>.dll</code> files in one JVM), components share one room (address space) and talk in fast, chatty whispers (plain method calls)—the "door" is a Java interface enforced by dynamic polymorphism. Across <em>local processes</em>, components sit in locked offices on the same floor (separate address spaces) passing memos via sockets or queues (OS calls + marshaling), so you stop chatting every millisecond. Across <em>services</em>, offices are in different buildings connected by postal mail (network RPCs taking tens of milliseconds to seconds)—chattiness kills performance, yet the golden rule stays identical: higher-level services must never hard-code the names, addresses, or URIs of lower-level plugins.</p>
+          <p>Think of boundary strength like doors in a building. Inside a <em>monolith</em> or <em>deployment components</em> (<code>.jar</code> or <code>.dll</code> files in one JVM), parts share one room (memory space) and talk in fast whispers (normal method calls). Here, the "door" is a Java interface powered by dynamic dispatch. Across <em>local processes</em>, parts sit in locked offices on the same floor and pass memos through OS pipes or sockets, so you stop chatting every millisecond. Across <em>services</em>, offices sit in different buildings connected by mail (network calls taking tens of milliseconds or more). Chattiness ruins speed there, yet the main rule stays the same: higher-level services must never hard-code the names, addresses, or URIs of lower-level plugins.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Two Directions of Boundary Crossing:</strong>
+            <li><strong>Two Ways to Cross a Boundary:</strong>
               <ul>
-                <li><em>Low-level Client &rarr; High-level Service:</em> Flow of control and compile-time dependency point in the same direction (inward). The data structure <code>&lt;DS&gt;</code> is defined on the <strong>called</strong> (high-level) side.</li>
-                <li><em>High-level Client &rarr; Low-level Service:</em> Use <strong>dynamic polymorphism</strong> (an interface owned by the client) so compile-time dependencies oppose the flow of control. The data structure <code>&lt;DS&gt;</code> is defined on the <strong>calling</strong> (high-level) side.</li>
+                <li><em>Low-level Client &rarr; High-level Service:</em> Runtime control and compile-time imports point the same way (inward). The data structure <code>&lt;DS&gt;</code> lives on the <strong>called</strong> (high-level) side.</li>
+                <li><em>High-level Client &rarr; Low-level Service:</em> Use <strong>dynamic polymorphism</strong> (an interface owned by the client) so compile-time imports point opposite to runtime control. The data structure <code>&lt;DS&gt;</code> lives on the <strong>calling</strong> (high-level) side.</li>
               </ul>
             </li>
-            <li><strong>Monoliths &amp; Deployment Components:</strong> Both run in a single address space with inexpensive, chatty function calls; deployment components (<code>.jar</code>, <code>.dll</code>, <code>.so</code>) simply ship as binaries without recompiling the whole app. (Static polymorphism/generics do <em>not</em> protect against recompilation or cross binary boundaries.)</li>
-            <li><strong>Threads Are Not Boundaries:</strong> Threads only organize execution scheduling/ordering within or across components—they are neither architectural boundaries nor units of deployment.</li>
-            <li><strong>Local Processes &amp; Services:</strong> Local processes add OS memory-protection isolation (IPC/sockets/queues; moderately expensive). Services are the strongest, location-independent network boundary (high latency; minimize chattiness). In both, higher-level processes/services must never embed lower-level process names, registry keys, or URIs.</li>
+            <li><strong>Monoliths &amp; Deployment Components:</strong> Both share one memory space and allow fast, chatty calls. Deployment components (<code>.jar</code>, <code>.dll</code>, <code>.so</code>) ship as binaries without rebuilding the whole app. (Static polymorphism like templates or generics does <em>not</em> block recompilation or cross binary lines.)</li>
+            <li><strong>Threads Are Not Boundaries:</strong> Threads only schedule when code runs inside or across components. They are not architectural boundaries or units of deployment.</li>
+            <li><strong>Local Processes &amp; Services:</strong> Local processes isolate memory using the OS (via sockets or queues, with medium cost). Services are the strongest network boundary (high delay, so send fewer, larger messages). In both, high-level services must never hard-code low-level process names, registry keys, or URIs.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// High-level policy owns concrete RPC client &amp; hard-coded URI,
+              <pre><code>// High-level policy owns concrete HTTP client &amp; hard-coded URI,
 // and makes chatty per-item calls across a slow service boundary
 package com.app.billing;
 
@@ -96,40 +96,40 @@ public interface TaxCalculatorPort {
 }
 
 // Low-level service adapter lives outside and implements TaxCalculatorPort,
-// encapsulating URI discovery and coarse-grained network batching</code></pre>
+// hiding URI lookup and coarse-grained network batching</code></pre>
             </div>
           </div>
         </section>
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Stronger physical boundaries (local processes and network services) eliminate shared-memory coupling and allow independent process scaling, but impose OS context switches, serialization/marshaling, network latency (tens of ms to seconds), and deployment complexity.</li>
-            <li><strong>Static vs. Dynamic Polymorphism:</strong> Relying on C++ templates or Java generics alone in a monolith does not stop source-level recompilation/redeployment cascades the way dynamic polymorphism (interfaces + runtime dispatch) does, and isn't available across binary deployment boundaries.</li>
-            <li><strong>How it breaks:</strong> Designing a remote service boundary with the chatty, fine-grained call pattern of an in-process monolith destroys latency; conversely, hard-coding a lower-level service's URI inside a higher-level service's source code breaks the plugin direction of the Dependency Rule.</li>
+            <li><strong>Cost / Trade-off:</strong> Harder boundaries (local processes and network services) prevent shared-memory bugs and let you scale processes alone. However, they add OS switches, data packing (serialization), network delay (tens of ms to seconds), and deployment work.</li>
+            <li><strong>Static vs. Dynamic Polymorphism:</strong> Using C++ templates or Java generics inside a monolith does not stop rebuild cascades the way interfaces and runtime dispatch do, and it does not work across binary JAR boundaries.</li>
+            <li><strong>How it breaks:</strong> Using chatty, fine-grained monolith calls over a remote service boundary destroys performance. Hard-coding a lower-level service's URI inside a higher-level service also breaks the one-way plugin rule.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>When a high-level component calls a lower-level component across a boundary (Figure 18.2), which side owns the interface and the passed data structure <code>&lt;DS&gt;</code>, and which way do compile-time dependencies point relative to control flow?</p>
+          <p>When a high-level component calls a low-level component across a boundary (Figure 18.2), which side owns the interface and the passed data structure <code>&lt;DS&gt;</code>, and how do compile-time imports compare to runtime control flow?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              The <strong>calling (high-level) side</strong> owns both the interface (e.g., <code>Service</code>) and the data structure definition (<code>&lt;DS&gt;</code>). At runtime, control flows from the high-level client into the low-level <code>ServiceImpl</code>; at compile time, all source-code dependencies cross the boundary in the <strong>opposite direction</strong>—from <code>ServiceImpl</code> inward toward the high-level component.
+              The <strong>calling (high-level) side</strong> owns both the interface (like <code>Service</code>) and the data structure (<code>&lt;DS&gt;</code>). At runtime, control flows out from the high-level client into the low-level <code>ServiceImpl</code>. At compile time, all source imports cross the boundary the <strong>other way</strong>—from <code>ServiceImpl</code> inward toward the high-level component.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: A teammate proposes moving core domain calculations onto a dedicated worker thread pool and claims "threads will give us a clean architectural boundary between UI and domain." What is wrong with that claim?</summary>
+            <summary>Scenario: A teammate wants to run core business calculations on a separate worker thread pool and claims "threads will create a clean boundary between UI and domain." What is wrong with that claim?</summary>
             <div class="qa-answer">
-              In Ch 18, <strong>threads are neither architectural boundaries nor units of deployment</strong>. They simply schedule and order execution inside a monolith or deployment components, and can span across many components without providing any source-code dependency firewall.
+              In Ch 18, <strong>threads are neither architectural boundaries nor units of deployment</strong>. They only order and schedule work inside a monolith or component, and one thread can cross many components without blocking source-code coupling.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Most real-world non-monolithic systems use more than one boundary strategy at once. Give an example from Ch 18 of how those boundary levels compose.</summary>
+            <summary>Scenario: Real non-monolith systems often mix more than one boundary type at once. Give an example from Ch 18 showing how boundary levels fit together.</summary>
             <div class="qa-answer">
-              A network <strong>service</strong> often acts as a facade for interacting <strong>local processes</strong>, and each local process (or service) is internally built as either a <strong>monolith</strong> of source-level components or a set of dynamically linked <strong>deployment components</strong> (<code>.jar</code>/<code>.dll</code>)—combining fast, chatty in-process boundaries with coarse-grained, latency-aware IPC/network boundaries.
+              A network <strong>service</strong> often sits in front of several communicating <strong>local processes</strong>. Inside each local process or service, code is built as a <strong>monolith</strong> of source modules or a set of dynamically loaded <strong>deployment components</strong> (<code>.jar</code> or <code>.dll</code>), mixing fast in-process calls with slower, batched network boundaries.
             </div>
           </details>
         </section>

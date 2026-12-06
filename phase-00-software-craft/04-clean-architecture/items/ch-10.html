@@ -47,21 +47,21 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Suppose three callers—<code>User1</code>, <code>User2</code>, and <code>User3</code>—depend on a single fat Java class <code>OPS</code>, even though <code>User1</code> calls only <code>op1()</code>, <code>User2</code> calls only <code>op2()</code>, and <code>User3</code> calls only <code>op3()</code>. In a statically typed language like Java, <code>User1</code>'s source code references <code>OPS</code>, so it inadvertently depends on <code>op2()</code> and <code>op3()</code>: any change to <code>op2()</code> forces <code>User1</code> to be <strong>recompiled and redeployed</strong>. Even beyond statically typed languages (where dynamically typed Ruby/Python avoid compile-time import coupling), ISP exposes a deeper architectural truth: <strong>it is harmful to depend on modules that carry baggage you don't need</strong>. If system <code>S</code> depends on framework <code>F</code>, which binds to database <code>D</code>, unused features in <code>D</code> can force redeployments or failures in <code>S</code>.</p>
+          <p>Suppose three callers—<code>User1</code>, <code>User2</code>, and <code>User3</code>—all depend on one fat Java class <code>OPS</code>. Even though <code>User1</code> only calls <code>op1()</code>, <code>User2</code> only calls <code>op2()</code>, and <code>User3</code> only calls <code>op3()</code>, Java's static types link <code>User1</code> to all three methods. Changing <code>op2()</code> forces <code>User1</code> to <strong>recompile and redeploy</strong>. Dynamic languages like Ruby or Python avoid compile-time imports, yet <strong>ISP</strong> (Interface Segregation Principle) still teaches a deeper architecture rule: <strong>it is harmful to depend on modules carrying extra baggage you do not use</strong>. If system <code>S</code> depends on framework <code>F</code>, which binds to database <code>D</code>, bugs in unused features of <code>D</code> can break or force updates in <code>S</code>.</p>
         </section>
 
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine needing only a Phillips screwdriver, but the hardware store welds every screwdriver, circular saw, and air compressor onto a single 80-pound toolbox frame. Every time someone upgrades the air compressor's hose, you have to recall and re-inspect your screwdriver! By splitting the contract into narrow role interfaces—<code>U1Ops</code>, <code>U2Ops</code>, <code>U3Ops</code>—each user holds only the exact tool handle it touches, even if one underlying <code>OPS</code> workshop implements all three interfaces behind the scenes. At the architectural scale, the same rule warns against importing a heavyweight framework that drags an entire database driver or message bus into services that never asked for it.</p>
+          <p>Imagine needing only a small screwdriver, but the hardware store welds every screwdriver, saw, and air compressor onto one 80-pound frame. Every time someone upgrades the air compressor hose, you have to recall and re-check your screwdriver! By splitting the contract into small role interfaces—<code>U1Ops</code>, <code>U2Ops</code>, and <code>U3Ops</code>—each caller holds only the tool it actually uses, even if one <code>OPS</code> class implements all three underneath. At the system scale, the same rule warns against pulling in a giant framework that drags an entire database driver into services that never asked for it.</p>
         </section>
 
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Audit clients of any shared class or fat interface to see which subset of operations each client actually invokes.</li>
-            <li>Split the fat contract into small, client-specific interfaces (e.g., <code>U1Ops</code> with <code>op1()</code>, <code>U2Ops</code> with <code>op2()</code>, <code>U3Ops</code> with <code>op3()</code>).</li>
-            <li>Have the concrete service class (<code>OPS</code>) implement all segregated interfaces while each client imports and depends <em>only</em> on its own narrow interface.</li>
-            <li>Apply the same rule to component and framework dependencies: isolate or avoid pulling in monolithic libraries/frameworks (<code>F &rarr; D</code>) that expose transitive features your system does not use.</li>
+            <li>Check every caller of a shared class or large interface to see which methods each caller actually uses.</li>
+            <li>Split the large contract into small, caller-focused interfaces (such as <code>U1Ops</code> with <code>op1()</code>, <code>U2Ops</code> with <code>op2()</code>, and <code>U3Ops</code> with <code>op3()</code>).</li>
+            <li>Have the concrete class (<code>OPS</code>) implement all the small interfaces while each caller imports <em>only</em> its own interface.</li>
+            <li>Apply the same rule to libraries and frameworks: avoid pulling in heavy frameworks (<code>F &rarr; D</code>) that bring extra features your app does not need.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -103,20 +103,20 @@ public final class User1 {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Creating separate interfaces per client role increases interface count and requires wiring/casting at the composition root.</li>
-            <li><strong>When NOT to use:</strong> Do not split a cohesive interface into 10 single-method interfaces when the same single client (or tightly unified group of clients) always uses all methods together; segregate along distinct <em>client roles</em>.</li>
-            <li><strong>How it breaks:</strong> In Java, leaving a monolithic "shared service interface" in a <code>common-api.jar</code> module forces every microservice or consumer JAR to recompile, retest, and redeploy whenever an unrelated method changes—and at the architectural level, adopting a "batteries-included" framework bound to a specific database <code>D</code> causes failures in unused features of <code>D</code> to crash or force redeployment of <code>S</code>.</li>
+            <li><strong>Cost / Trade-off:</strong> Creating small interfaces per caller role adds more interface files and extra wiring at startup.</li>
+            <li><strong>When NOT to use:</strong> Do not split a cohesive interface into 10 single-method interfaces if one caller (or tightly linked group) always uses all those methods together. Split by distinct <em>caller roles</em>.</li>
+            <li><strong>How it breaks:</strong> Keeping one giant "shared service interface" in a <code>common-api.jar</code> forces every service to rebuild, retest, and redeploy whenever an unrelated method changes. At the system level, using a "batteries-included" framework tied to database <code>D</code> means bugs in unused features of <code>D</code> can crash or force redeploys of <code>S</code>.</li>
           </ul>
         </section>
 
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Explain why ISP matters differently in Java (statically typed) versus Python/Ruby (dynamically typed), and then give Martin's architectural example (<code>S &rarr; F &rarr; D</code>) showing why ISP is still a universal architectural principle—and what component principle it connects to in Chapter 13.</p>
+          <p>Explain why ISP works differently in Java (statically typed) than in Python or Ruby (dynamically typed). Then give Martin's architecture example (<code>S &rarr; F &rarr; D</code>) showing why ISP still matters at the system level, and name the component rule it previews in Chapter 13.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <strong>Language difference:</strong> Statically typed languages like Java force explicit source-code declarations (<code>import</code>), creating compile-time dependencies on unused methods in <code>OPS</code> that force recompilation/redeployment. Dynamically typed languages infer calls at runtime without those source declarations.<br>
-              <strong>Architectural ISP (<code>S &rarr; F &rarr; D</code>):</strong> Depending on anything carrying unneeded baggage causes unexpected failures and redeployments—e.g., system <code>S</code> depends on framework <code>F</code>, which binds to database <code>D</code>; changes or bugs in unused features of <code>D</code> break or force redeployment of <code>F</code> and <code>S</code>. This previews the <strong>Common Reuse Principle (CRP)</strong> in Chapter 13.
+              <strong>Language difference:</strong> Statically typed languages like Java use explicit source imports, creating compile-time links to unused methods in <code>OPS</code> that force rebuilds and redeploys. Dynamically typed languages resolve calls at runtime without those source links.<br>
+              <strong>Architectural ISP (<code>S &rarr; F &rarr; D</code>):</strong> Depending on modules with unneeded baggage causes surprise crashes and redeploys. If system <code>S</code> depends on framework <code>F</code>, which binds to database <code>D</code>, bugs or changes in unused features of <code>D</code> break or force updates in <code>F</code> and <code>S</code>. This previews the <strong>Common Reuse Principle (CRP)</strong> in Chapter 13.
             </div>
           </details>
         </section>
@@ -124,15 +124,15 @@ public final class User1 {
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Your Java project has an <code>AdminPortal</code> and a <code>MobileClient</code> both importing a single <code>UserGateway</code> interface with 18 methods (15 admin-only, 3 mobile). When an admin adds a field to <code>auditUsers()</code>, <code>MobileClient</code>'s build breaks. What principle fixes this?</summary>
+            <summary>Scenario: In your Java app, <code>AdminPortal</code> and <code>MobileClient</code> both import one <code>UserGateway</code> interface with 18 methods (15 admin-only, 3 mobile). When an admin adds a field to <code>auditUsers()</code>, <code>MobileClient</code>'s build breaks. What rule fixes this?</summary>
             <div class="qa-answer">
-              <strong>ISP:</strong> Split <code>UserGateway</code> into segregated role interfaces (e.g., <code>MobileUserProfilePort</code> with only the 3 mobile methods and <code>AdminUserManagementPort</code> with the 15 admin methods). The concrete implementation can implement both, while <code>MobileClient</code> depends solely on its 3-method interface and stays immune to admin changes.
+              <strong>ISP:</strong> Split <code>UserGateway</code> into narrow role interfaces—such as <code>MobileUserProfilePort</code> (3 mobile methods) and <code>AdminUserManagementPort</code> (15 admin methods). One concrete class can implement both, while <code>MobileClient</code> depends only on its 3-method interface and stays safe from admin edits.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Your core calculation engine <code>S</code> pulls in a massive web/persistence framework <code>F</code> solely to use one utility class, and <code>F</code> transitively pulls in database driver <code>D</code>. A CVE or breaking patch in an unused feature of <code>D</code> forces an emergency redeployment of <code>S</code>. How does Chapter 10 diagnose this?</summary>
+            <summary>Scenario: Your calculation engine <code>S</code> imports a huge web/database framework <code>F</code> just to use one helper class, and <code>F</code> pulls in database driver <code>D</code>. A security bug in an unused part of <code>D</code> forces an emergency redeploy of <code>S</code>. How does Chapter 10 explain this?</summary>
             <div class="qa-answer">
-              It is an architectural violation of <strong>ISP</strong>: <code>S</code> depends on modules (<code>F &rarr; D</code>) containing far more than <code>S</code> needs. Carrying that unneeded baggage exposes <code>S</code> to forced redeployments and failures originating in features of <code>D</code> that <code>S</code> never even uses.
+              It is an architectural <strong>ISP</strong> failure: <code>S</code> depends on modules (<code>F &rarr; D</code>) carrying far more features than <code>S</code> needs. Carrying that unused baggage exposes <code>S</code> to forced updates and crashes coming from parts of <code>D</code> that <code>S</code> never uses.
             </div>
           </details>
         </section>

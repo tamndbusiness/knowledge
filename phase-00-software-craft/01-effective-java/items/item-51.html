@@ -47,24 +47,24 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Poorly named methods, bloated convenience surfaces, long lists of identically typed parameters, concrete parameter types, and opaque <code>boolean</code> flags cause silent argument-transposition bugs and trap callers in rigid APIs.</p>
+          <p>Bad method names, too many shortcut methods, long lists of parameters with the same type, concrete class parameters, and mystery <code>boolean</code> flags cause silent mix-ups and lock callers into rigid APIs.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of ordering at a counter with a 12-blank paper form full of unlabeled checkboxes like "Yes/No" and six consecutive integer boxes. Customers will inevitably swap two numbers without noticing and get the wrong meal. A great API breaks complex requests into small orthogonal steps, uses labeled options like <code>CELSIUS</code> instead of mystery <code>true</code>/<code>false</code> switches, and accepts any standard container ("bring any cup") rather than demanding one specific brand.</p>
+          <p>Imagine ordering food with a 12-line paper form full of unlabeled Yes/No boxes and six number blanks in a row. Customers will swap two numbers by accident and get the wrong meal. A clean API splits big jobs into small independent steps, uses clear names like <code>CELSIUS</code> instead of mystery <code>true</code>/<code>false</code> flags, and accepts any standard container ("bring any cup") instead of one specific brand.</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li>Choose clear, consistent names following standard conventions, and skip marginal "shorthand" convenience methods ("when in doubt, leave it out").</li>
-            <li>Keep parameter lists to <strong>four parameters or fewer</strong>; shorten long lists by splitting into orthogonal methods (e.g., <code>List.subList</code> + <code>indexOf</code>), grouping related parameters into a static member helper class, or adapting the Builder pattern for method invocation.</li>
-            <li>Favor interfaces over implementation classes for parameter types (<code>Map</code> instead of <code>HashMap</code>) so callers are never forced into needless copies.</li>
-            <li>Prefer two-element <code>enum</code> types over <code>boolean</code> parameters unless the boolean's meaning is unmistakable from the method name.</li>
+            <li>Pick clear names that match Java style. Skip extra shortcut methods that add little value ("when in doubt, leave it out").</li>
+            <li>Keep parameter lists to <strong>four parameters or fewer</strong>. Shorten long lists by splitting into smaller methods (like <code>List.subList</code> + <code>indexOf</code>), grouping related fields into a helper class, or using the Builder pattern.</li>
+            <li>Use interface types instead of concrete classes for parameters (<code>Map</code> instead of <code>HashMap</code>) so callers do not have to copy data just to call your method.</li>
+            <li>Prefer two-value <code>enum</code> types over <code>boolean</code> parameters unless the boolean's meaning is obvious from the method name.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
               <span class="code-label">Avoid</span>
-              <pre><code>// Concrete type + opaque boolean + too many args
+              <pre><code>// Concrete type + unclear boolean + too many args
 public static Thermometer create(
     HashMap&lt;String, Double&gt; calib, boolean celsius,
     int min, int max, int step, int precision) { ... }</code></pre>
@@ -83,33 +83,33 @@ public static Thermometer newInstance(
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Introducing a parameter helper class or two-element enum adds a small type declaration, but prevents silent parameter-order errors and allows future expansion (like adding <code>KELVIN</code> to <code>TemperatureScale</code>) without adding new methods.</li>
-            <li><strong>When NOT to use:</strong> Keep a <code>boolean</code> parameter if its meaning is completely obvious from the method name (e.g., <code>setVisible(true)</code>), and do not split a method so aggressively that you bloat an interface for implementors.</li>
-            <li><strong>How it breaks:</strong> Long runs of identical types like <code>(int fromIndex, int toIndex, int min, int max)</code> compile cleanly when transposed at call sites and silently compute garbage at runtime.</li>
+            <li><strong>Cost / Trade-off:</strong> Adding a small helper class or two-value enum takes a few extra lines, but stops silent argument mix-ups and makes it easy to add options later (like adding <code>KELVIN</code> to <code>TemperatureScale</code>) without adding new methods.</li>
+            <li><strong>When NOT to use:</strong> Keep a <code>boolean</code> parameter when the method name makes it crystal clear (like <code>setVisible(true)</code>). Also, do not split methods so much that interfaces become annoying to implement.</li>
+            <li><strong>How it breaks:</strong> Long rows of the same type like <code>(int fromIndex, int toIndex, int min, int max)</code> compile fine even if you swap two numbers at the call site, silently producing wrong results.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the three techniques from Item 51 for shortening a 7-parameter method signature, and explain how <code>java.util.List</code> avoids 3-parameter sublist search methods.</p>
+          <p>Name the three ways Item 51 shortens a 7-parameter method, and explain how <code>java.util.List</code> avoids 3-parameter sublist search methods.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              <p>1) <strong>Break into orthogonal methods</strong>: <code>List</code> provides <code>subList(from, to)</code> which composes with single-arg <code>indexOf(e)</code> or <code>lastIndexOf(e)</code> instead of dedicated 3-arg methods. 2) <strong>Helper parameter object</strong> (typically a static member class, e.g., combining rank + suit into <code>Card</code>). 3) <strong>Method-invocation Builder</strong> (an object with setters and an <code>execute()</code> method).</p>
+              <p>1) <strong>Split into smaller independent methods</strong>: <code>List</code> gives <code>subList(from, to)</code>, which pairs with single-input <code>indexOf(e)</code> or <code>lastIndexOf(e)</code> instead of 3-argument search methods. 2) <strong>Helper parameter object</strong> (usually a static nested class, like grouping rank and suit into <code>Card</code>). 3) <strong>Method-call Builder</strong> (an object with setter methods and an <code>execute()</code> method).</p>
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>A library declares <code>void export(HashMap&lt;String, Data&gt; rows)</code>. Why does this hurt callers using <code>TreeMap</code> or <code>ConcurrentHashMap</code>?</summary>
+            <summary>A library defines <code>void export(HashMap&lt;String, Data&gt; rows)</code>. Why does this hurt callers who use <code>TreeMap</code> or <code>ConcurrentHashMap</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Requiring a concrete class forces callers holding any other <code>Map</code> implementation (or a <code>TreeMap</code> submap) to allocate and copy all entries into a new <code>HashMap</code> just to call the method. Using <code>Map&lt;String, Data&gt;</code> avoids the copy.
+              Requiring a concrete class forces callers holding any other <code>Map</code> (or a <code>TreeMap</code> submap) to create and copy all entries into a brand-new <code>HashMap</code> just to call the method. Taking <code>Map&lt;String, Data&gt;</code> avoids that waste.
             </div>
           </details>
           <details class="qa">
-            <summary>Why does <code>Thermometer.newInstance(TemperatureScale.CELSIUS)</code> scale better across releases than <code>Thermometer.newInstance(boolean isCelsius)</code>?</summary>
+            <summary>Why does <code>Thermometer.newInstance(TemperatureScale.CELSIUS)</code> grow better over time than <code>Thermometer.newInstance(boolean isCelsius)</code>?</summary>
             <div class="qa-answer">
-              <strong>Answer:</strong> Aside from making call sites self-documenting, you can later add <code>KELVIN</code> to <code>TemperatureScale</code> and refactor scale-specific behavior onto the enum constants without adding new factory methods or breaking existing callers.
+              Besides making every call easy to read, you can later add <code>KELVIN</code> to <code>TemperatureScale</code> and put scale logic on the enum constants without adding new factory methods or breaking old callers.
             </div>
           </details>
         </section>

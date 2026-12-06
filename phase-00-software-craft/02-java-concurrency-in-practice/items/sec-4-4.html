@@ -47,19 +47,19 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p>Existing thread-safe classes often support almost every operation you need, minus one compound action like <code>putIfAbsent</code>. Naively wrapping calls in a helper method that synchronizes on the <em>helper</em> (<code>ListHelper</code>) synchronizes on the wrong lock and silently races against direct callers. We need strategies that respect—or cleanly encapsulate—the underlying locking policy.</p>
+          <p>An existing thread-safe class often does almost everything you need, except one multi-step action like <code>putIfAbsent</code>. If you put that action in a helper method that locks on the <em>helper</em> (like <code>ListHelper</code>), it uses the wrong lock and races with direct callers. You need a design that either uses the target's real lock or hides the target behind your own lock.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine trying to add an atomic "check-and-put" rule to someone else's bank vault. Synchronizing on your own helper object (<code>ListHelper</code>) is like putting a padlock on your <em>clipboard</em> outside the bank: other customers still walk straight into the bank vault with the bank's own key! You must either (1) ask the bank to build the feature inside (modify source), (2) build an annex using the bank's exact documented key (subclassing or client-side locking), or (3) lock the whole original vault inside your own private outer vault (<strong>composition</strong> in <code>ImprovedList</code>).</p>
+          <p>Imagine adding an atomic "check-and-put" rule to someone else's bank vault. Locking on your own helper (<code>ListHelper</code>) is like putting a padlock on your <em>clipboard</em> outside the bank. Other customers still walk straight into the vault using the bank's key! You must either (1) ask the bank to add it inside (edit the original class), (2) use the bank's documented key (subclassing or <em>client-side locking</em>, where callers lock on the collection itself), or (3) lock the whole vault inside your own private outer vault (<strong>composition</strong> in <code>ImprovedList</code>).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Modify the original class (best if you own it):</strong> Keeps the entire synchronization policy in one source file.</li>
-            <li><strong>Extend the class (<code>BetterVector</code>):</strong> Subclass and add a <code>synchronized</code> method using the same intrinsic lock—works only if the base class commits to its locking strategy and exposes enough state.</li>
-            <li><strong>Client-side locking (<code>ListHelper</code> fixed):</strong> Synchronize explicitly on the wrapped collection object itself (<code>synchronized (list)</code>), <em>never</em> on the helper's <code>this</code>—requires the target class (like <code>Vector</code> or <code>Collections.synchronizedList</code>) to document and commit to its lock.</li>
-            <li><strong>Composition (<code>ImprovedList</code>, least fragile):</strong> Wrap the underlying <code>List</code> privately, synchronize all <code>List</code> methods and <code>putIfAbsent</code> on <code>ImprovedList</code>'s own intrinsic lock, and ensure clients never access the wrapped list directly after passing it in.</li>
+            <li><strong>Edit the original class (best if you own it):</strong> Keeps all locking rules inside one source file.</li>
+            <li><strong>Subclass it (<code>BetterVector</code>):</strong> Extend the class and add a <code>synchronized</code> method on the same built-in lock. This works only if the parent class promises to keep using that lock and exposes enough state.</li>
+            <li><strong>Client-side locking (fixed <code>ListHelper</code>):</strong> Lock directly on the wrapped list (<code>synchronized (list)</code>), <em>never</em> on the helper's <code>this</code>. This only works when the class (like <code>Vector</code> or <code>Collections.synchronizedList</code>) documents and commits to its lock.</li>
+            <li><strong>Composition (<code>ImprovedList</code>, safest choice):</strong> Hold the <code>List</code> privately inside your wrapper class and mark every <code>List</code> method and <code>putIfAbsent</code> <code>synchronized</code> on <code>ImprovedList</code>'s own lock. Make sure callers drop any direct link to the inner list.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -101,33 +101,33 @@ public class ImprovedList&lt;T&gt; implements List&lt;T&gt; {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Cost / Trade-off:</strong> Composition (<code>ImprovedList</code>) adds a thin uncontended synchronization layer when wrapping an already-synchronized list (negligible cost, Chapter 11), and completely insulates you if the wrapped list changes its locking strategy.</li>
-            <li><strong>When NOT to use:</strong> Do not use subclassing or client-side locking on classes whose specification does not commit to a public locking protocol (e.g., <code>ConcurrentHashMap</code> cannot be client-side locked).</li>
-            <li><strong>How it breaks:</strong> Extension distributes locking across separate files (silently breaking if the superclass switches locks); client-side locking violates encapsulation even worse by spreading locking into unrelated classes; composition breaks only if callers keep and use a reference to the unwrapped inner list.</li>
+            <li><strong>Cost / Trade-off:</strong> Composition (<code>ImprovedList</code>) adds one extra uncontended lock layer if the inner list is already synchronized (a tiny cost, covered in Chapter 11). In return, your code will not break if the inner list changes its locking later.</li>
+            <li><strong>When NOT to use:</strong> Never use subclassing or client-side locking on classes that do not promise a public locking rule (for instance, you cannot client-side lock <code>ConcurrentHashMap</code>).</li>
+            <li><strong>How it breaks:</strong> Subclassing splits locking across two files and breaks quietly if the parent changes locks. Client-side locking spreads locks across unrelated caller classes. Composition breaks only if callers keep and use the unwrapped inner list.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking at notes, rank the four approaches for adding an atomic compound operation to an existing thread-safe class, and explain the exact bug in the broken <code>ListHelper</code>.</p>
+          <p>Without looking at your notes, rank the four ways to add an atomic multi-step operation to an existing thread-safe class. Then explain the exact bug in the broken <code>ListHelper</code>.</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              Four approaches: (1) modify the original class directly (safest when source is owned); (2) composition (<code>ImprovedList</code>—least fragile when you can't modify the original); (3) subclassing/extension (<code>BetterVector</code>—fragile if base locking changes); (4) client-side locking (<code>synchronized (list)</code>—most fragile, violates encapsulation of synchronization policy). Broken <code>ListHelper</code> makes <code>putIfAbsent</code> <code>synchronized</code> on the <code>ListHelper</code> instance instead of on <code>list</code>, giving only the illusion of synchronization while other threads call <code>list</code> methods using <code>list</code>'s lock.
+              From safest to most fragile: (1) edit the original class if you own the code; (2) composition (<code>ImprovedList</code>—safest when you cannot edit the original); (3) subclassing (<code>BetterVector</code>—breaks if parent locking changes); (4) client-side locking (<code>synchronized (list)</code>—most fragile because it leaks locking rules to callers). The broken <code>ListHelper</code> locks on the <code>ListHelper</code> object instead of on <code>list</code>. That only looks safe, while other threads still call <code>list</code> methods under <code>list</code>'s own lock.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: Why does <code>ImprovedList</code> remain thread-safe even if you pass a plain, non-thread-safe <code>new ArrayList&lt;&gt;()</code> into its constructor (assuming the caller drops its reference to the <code>ArrayList</code>)?</summary>
+            <summary>Scenario: Why is <code>ImprovedList</code> still thread-safe if you pass a plain, non-thread-safe <code>new ArrayList&lt;&gt;()</code> to its constructor (as long as the caller drops its link to that <code>ArrayList</code>)?</summary>
             <div class="qa-answer">
-              Because <code>ImprovedList</code> applies the Java monitor pattern: it confines the underlying <code>List</code> and guards <em>all</em> delegated methods as well as <code>putIfAbsent</code> with <code>ImprovedList</code>'s own intrinsic lock.
+              <code>ImprovedList</code> follows the Java monitor pattern: it hides the inner <code>List</code> and protects <em>every</em> forwarded method plus <code>putIfAbsent</code> with <code>ImprovedList</code>'s own built-in lock.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Suppose a third-party class documents that its intrinsic lock guards all state, so you subclass it like <code>BetterVector</code>. In version 2.0, the vendor switches internally to a private lock object. What happens to your subclass?</summary>
+            <summary>Scenario: A library class documents that its built-in lock guards all state, so you subclass it like <code>BetterVector</code>. In version 2.0, the vendor switches to a private lock object. What happens to your subclass?</summary>
             <div class="qa-answer">
-              Your subclass compiles and runs without warnings, yet <strong>silently loses thread safety</strong> because your subclass methods lock <code>this</code> while the base class now locks its private object.
+              Your subclass still compiles and runs with no errors, yet it <strong>quietly stops being thread-safe</strong>. Your subclass methods lock on <code>this</code>, while the parent class now locks on its private object.
             </div>
           </details>
         </section>

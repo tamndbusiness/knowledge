@@ -47,18 +47,18 @@
       <div class="deep-steps">
         <section class="step-block step-fp">
           <h4>1. First Principles — Why It Exists</h4>
-          <p><strong>GoF Intent:</strong> Use sharing to support large numbers of fine-grained objects efficiently. Representing every character in a 200,000-character document (or every particle/tree in a game) as an independent object carrying its own font, color, coordinates, and parent pointer wastes megabytes of heap and GC overhead—making fine-grained object modeling prohibitively expensive unless sharable intrinsic state is separated from context-dependent extrinsic state.</p>
+          <p><strong>GoF Intent:</strong> Share objects so your app can hold huge numbers of tiny objects without running out of memory. Storing every letter in a 200,000-character document (or every tree in a game) as a full object with its own font, color, position, and parent link wastes megabytes of RAM and slows down garbage collection. To save space, you must split shared data from per-use context data.</p>
         </section>
         <section class="step-block step-feynman">
           <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of a physical Gutenberg printing press. A 500-page book contains a million letters, yet the typesetter does not carve a million metal letter blocks—they share one small rack of reusable metal molds ('a', 'b', 'c'...). Each metal mold stores only the <em>shape of the letter</em> (<strong>intrinsic state</strong>). Where that letter lands on page 42, line 7, in 12pt bold ink (<strong>extrinsic state</strong>) is supplied by the printing frame during the press run.</p>
+          <p>Think of an old metal printing press. A 500-page book has a million letters, yet the printer does not cast a million metal blocks. They keep one small tray of reusable metal molds ('a', 'b', 'c'...). Each mold holds only the <em>letter shape</em>—its <strong>intrinsic state</strong> (data inside the shared object that stays the same everywhere). Where that letter appears on page 42, line 7, in 12pt bold is its <strong>extrinsic state</strong> (outside context data passed in when printing).</p>
         </section>
         <section class="step-block step-mech">
           <h4>3. Core Mechanism</h4>
           <ol>
-            <li><strong>Participants:</strong> <code>Flyweight</code> (<code>Glyph</code>) declares operations accepting extrinsic state; <code>ConcreteFlyweight</code> (<code>Character</code>) stores only immutable, context-independent <strong>intrinsic state</strong> (e.g., <code>char code</code>); <code>UnsharedConcreteFlyweight</code> (<code>Row</code>, <code>Column</code>) composes flyweights without needing to be shared itself; <code>FlyweightFactory</code> (<code>GlyphFactory</code>) pools and returns shared instances; <code>Client</code> stores or computes <strong>extrinsic state</strong> (e.g., <code>GlyphContext</code> tracking font runs in a compact map/B-tree) and passes it into every flyweight call.</li>
-            <li><strong>Applicability Checklist (GoF p. 197):</strong> All five should hold: (1) huge number of objects, (2) high storage cost, (3) most state can be made extrinsic, (4) many objects collapse into few shared instances, and (5) the app does <em>not</em> rely on object identity (<code>==</code>).</li>
-            <li><strong>JDK Examples:</strong> <code>Integer.valueOf(int)</code> cache (caches <code>-128..127</code>), <code>Boolean.TRUE</code>/<code>FALSE</code>, <code>String.intern()</code>, Java <code>enum</code> constants, and <code>Charset.forName()</code>.</li>
+            <li><strong>Participants:</strong> <code>Flyweight</code> (<code>Glyph</code>) declares methods that take extrinsic state as arguments. <code>ConcreteFlyweight</code> (<code>Character</code>) stores only immutable <strong>intrinsic state</strong> (like <code>char code</code>). <code>UnsharedConcreteFlyweight</code> (<code>Row</code>, <code>Column</code>) groups flyweights when sharing is not needed. <code>FlyweightFactory</code> (<code>GlyphFactory</code>) caches and hands out shared objects. <code>Client</code> stores or computes <strong>extrinsic state</strong> (such as <code>GlyphContext</code> tracking font runs) and passes it into each call.</li>
+            <li><strong>Applicability Checklist (GoF p. 197):</strong> Use Flyweight when all five apply: (1) your app uses huge numbers of objects, (2) memory cost is high, (3) most fields can move outside the object, (4) many objects collapse into a few shared instances, and (5) your app does <em>not</em> depend on object identity (<code>==</code>).</li>
+            <li><strong>JDK Examples:</strong> Look at <code>Integer.valueOf(int)</code> (which caches <code>-128..127</code>), <code>Boolean.TRUE</code>/<code>FALSE</code>, <code>String.intern()</code>, Java <code>enum</code> constants, and <code>Charset.forName()</code>.</li>
           </ol>
           <div class="code-grid">
             <div class="code-pane avoid">
@@ -96,33 +96,33 @@ public final class GlyphFactory {
         <section class="step-block step-tradeoff">
           <h4>4. Trade-offs &amp; Failure Modes</h4>
           <ul>
-            <li><strong>Space-for-Time Trade-off:</strong> Saves massive heap memory when many instances share intrinsic state and extrinsic state is computed or stored compactly (e.g., font runs in <code>GlyphContext</code>), at the cost of extra lookup/computation time to pass extrinsic state.</li>
-            <li><strong>Identity &amp; Parent-Pointer Trap:</strong> Logical occurrences share the same physical instance, so <code>==</code> checks return <code>true</code> for distinct occurrences in a document; similarly, shared Composite leaves <em>cannot</em> store a parent reference.</li>
-            <li><strong>Memory Leak &amp; Thread-Safety Failure:</strong> An unbounded <code>FlyweightFactory</code> map holding strong references to dynamically created flyweights leaks memory forever unless bounded or backed by weak references (e.g., <code>WeakHashMap</code>/cache eviction). Also, if a ConcreteFlyweight accidentally holds mutable state, concurrent contexts corrupt each other.</li>
+            <li><strong>Space-for-Time Trade-off:</strong> Sharing intrinsic data cuts memory sharply when extrinsic data is small or computed on the fly (like font runs in <code>GlyphContext</code>). In return, you spend extra CPU time looking up or passing context on every call.</li>
+            <li><strong>Identity &amp; Parent-Pointer Trap:</strong> Different spots in a document share the exact same Java object, so <code>==</code> returns <code>true</code> for two separate letters. For the same reason, shared Composite leaves <em>cannot</em> hold a single parent pointer.</li>
+            <li><strong>Memory Leak &amp; Thread-Safety Failure:</strong> A factory map that grows forever without clearing old keys leaks memory unless you cap it or use weak references (like <code>WeakHashMap</code>). Also, if a shared flyweight holds any mutable field, concurrent callers will overwrite each other's data.</li>
           </ul>
         </section>
         <section class="step-block step-recall">
           <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Why does GoF state that <strong>State</strong> and <strong>Strategy</strong> objects are often best implemented as Flyweights (p. 226), and what condition must they satisfy?</p>
+          <p>Why does GoF say <strong>State</strong> and <strong>Strategy</strong> objects often work best as Flyweights (p. 226), and what rule must they follow?</p>
           <details class="qa">
             <summary>Reveal Reference Solution / Check</summary>
             <div class="qa-answer">
-              If a <code>State</code> or <code>Strategy</code> object holds <strong>no per-context instance variables</strong> (all context data is passed as method parameters—i.e., extrinsic state), then it is pure stateless behavior. Sharing one singleton/flyweight instance per state or strategy across thousands of contexts eliminates repeated allocations.
+              If a <code>State</code> or <code>Strategy</code> object keeps <strong>no per-object fields</strong> and takes all context data as method arguments (extrinsic state), it is pure stateless logic. You can share one flyweight instance per state or strategy across thousands of objects and skip repeated allocations.
             </div>
           </details>
         </section>
         <section class="step-block step-sr">
           <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
           <details class="qa">
-            <summary>Scenario: You apply Flyweight to a tree-rendering system by sharing <code>TreeMesh</code> objects, but every single tree in the forest has a unique generated bark texture stored inside <code>TreeMesh</code>. Did Flyweight actually save memory?</summary>
+            <summary>Scenario: You use Flyweight in a forest game to share <code>TreeMesh</code> objects, but every single tree keeps its own unique bark texture inside <code>TreeMesh</code>. Did Flyweight save memory?</summary>
             <div class="qa-answer">
-              No! GoF warns (p. 200): removing extrinsic state does not reduce storage if there are as many distinct intrinsic configurations as objects before sharing. Flyweight works only when removing extrinsic state collapses millions of objects into a small pool of shared intrinsic variants.
+              No! GoF warns (p. 200) that pulling out extrinsic data saves nothing if you still end up with just as many unique intrinsic objects. Flyweight only works when many objects shrink down into a small pool of shared variants.
             </div>
           </details>
           <details class="qa">
-            <summary>Scenario: Why does <code>Integer.valueOf(100) == Integer.valueOf(100)</code> evaluate to <code>true</code> in Java while <code>Integer.valueOf(1000) == Integer.valueOf(1000)</code> evaluates to <code>false</code>?</summary>
+            <summary>Scenario: Why is <code>Integer.valueOf(100) == Integer.valueOf(100)</code> <code>true</code> in Java, while <code>Integer.valueOf(1000) == Integer.valueOf(1000)</code> is <code>false</code>?</summary>
             <div class="qa-answer">
-              <code>Integer.valueOf</code> implements the Flyweight pattern via <code>IntegerCache</code> for values in <code>-128..127</code> (returning the same pooled instance), whereas <code>1000</code> allocates distinct instances outside the default cache—a classic demonstration of GoF's rule that applications using Flyweights must never depend on object identity (<code>==</code>).
+              <code>Integer.valueOf</code> uses the Flyweight pattern through <code>IntegerCache</code> for numbers in <code>-128..127</code>, returning the same cached object. Values like <code>1000</code> create separate objects each time—showing why code using Flyweights must never rely on <code>==</code> identity.
             </div>
           </details>
         </section>
