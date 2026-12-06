@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 82: Document thread safety — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../10-concurrency.html">Ch 11</a>
+        <span>/</span>
+        <strong>Item 82</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=351" target="_blank" rel="noopener">Open PDF (p. 351)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-82">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Concurrency &middot; Item 82 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-82" class="item-card">
+      <div class="item-header"><h3>Item 82: Document thread safety</h3><a class="page-link" href="../01-effective-java.pdf#page=351" target="_blank" rel="noopener">PDF p. 351</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>The <code>synchronized</code> keyword in a method declaration is an implementation detail (Javadoc even omits it by default) and tells callers nothing reliable about thread safety. If a class fails to document its concurrency contract, callers guess—resulting in either missing locks (data races) or redundant locks (contention and deadlock).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Thread-safety documentation is the occupancy and safety sign on a bridge. You don't just look under the hood for bolts; you need a clear sign telling drivers which category it is: "Pedestrian-only / No changes allowed" (Immutable), "Self-managed multi-lane highway" (Unconditionally thread-safe), "Safe if you follow the escort vehicle when turning" (Conditionally thread-safe), "One car at a time—bring your own traffic cop" (Not thread-safe), or "Condemned—collapses even with one car" (Thread-hostile).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Explicitly document every class (and special static factory/method) under one of the five levels: <strong>Immutable</strong>, <strong>Unconditionally thread-safe</strong>, <strong>Conditionally thread-safe</strong>, <strong>Not thread-safe</strong>, or <strong>Thread-hostile</strong>.</li>
+            <li>For conditionally thread-safe classes (like <code>Collections.synchronizedMap</code>), document <em>which invocation sequences</em> require external synchronization and <em>which lock</em> callers must acquire (e.g., <code>synchronized (map)</code> when iterating <code>map.keySet()</code>).</li>
+            <li>For unconditionally thread-safe classes (especially those designed for inheritance), prefer a <code>private final Object lock = new Object();</code> instead of <code>synchronized</code> methods to prevent denial-of-service or subclass lock interference.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Publicly lockable 'this' invites client DoS &amp; subclass deadlocks
+public class SafeCounter {
+    private int count;
+    public synchronized void increment() { count++; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>/** Unconditionally thread-safe counter using a private lock. */
+public class SafeCounter {
+    private final Object lock = new Object();
+    private int count;
+    public void increment() {
+        synchronized (lock) { count++; }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Using a private <code>final Object lock</code> protects against external interference and lets you upgrade to finer-grained locking later, but makes atomic multi-method client sequences impossible.</li>
+            <li><strong>When NOT to use:</strong> Never use the private lock object idiom on a <em>conditionally</em> thread-safe class—callers must know and acquire the documented public lock to guard compound sequences like iteration.</li>
+            <li><strong>How it breaks:</strong> Failing to mark the private lock field <code>final</code> risks accidentally reassigning the lock reference, causing threads to synchronize on two different objects and lose all mutual exclusion.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the safe iteration snippet required by <code>Collections.synchronizedMap</code> (a conditionally thread-safe class) when iterating over <code>m.keySet()</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>Map&lt;K, V&gt; m = Collections.synchronizedMap(new HashMap&lt;&gt;());
+Set&lt;K&gt; s = m.keySet(); // Needn't be in synchronized block
+synchronized (m) {     // Synchronize on m, NOT s!
+    for (K key : s) {
+        key.f();
+    }
+}</code></pre>
+              <strong>Check:</strong> Synchronizes on the backing map <code>m</code> (the documented lock), not on the collection view <code>s</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A malicious or buggy caller runs <code>synchronized (yourService) { Thread.sleep(Long.MAX_VALUE); }</code>. Which thread-safety pattern makes your unconditionally thread-safe service immune to this DoS?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The private lock object idiom (<code>private final Object lock = new Object();</code>), because external callers cannot access or acquire your private lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A class wraps every method in external synchronization at every call site, yet two threads still corrupt its shared counter. Which thread-safety category is this class?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <em>Thread-hostile</em>—typically caused by modifying unsynchronized <code>static</code> data across instances, making it unsafe even when callers externally synchronize every method call.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-81.html">&larr; Item 81</a>
+      <a class="btn" href="../10-concurrency.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="item-83.html">Next: Item 83 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

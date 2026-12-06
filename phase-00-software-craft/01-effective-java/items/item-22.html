@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 22: Use interfaces only to define types — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../03-classes-and-interfaces.html">Ch 4</a>
+        <span>/</span>
+        <strong>Item 22</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=128" target="_blank" rel="noopener">Open PDF (p. 128)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-22">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Classes and Interfaces &middot; Item 22 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-22" class="item-card">
+      <div class="item-header">
+        <h3>Item 22: Use interfaces only to define types</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=128" target="_blank" rel="noopener">PDF p. 128</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Using an interface solely to hold <code>static final</code> constants ("the constant interface antipattern") so classes can <code>implements</code> it to skip class-name prefixes leaks a private implementation detail into the class's public API, pollutes all subclasses' namespaces, and traps the class into implementing that interface forever for binary compatibility.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An interface is supposed to be a public job title saying what an object can <em>do</em> ("Driver," "Serializable," "Comparable"). Implementing a constant interface like <code>PhysicalConstants</code> just to avoid typing <code>PhysicalConstants.</code> inside your calculations is like wearing a nametag that says "I use Avogadro's Number in my back room!" to every customer—nobody outside cares which scratchpad constants you used, yet now you're stuck wearing that nametag forever (and passing it down to all your kids/subclasses). Put constants in a utility class and use <code>import static</code> instead.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Reserve interfaces strictly for defining types that tell clients what operations an object supports.</li>
+            <li>If constants are tightly bound to an existing class or interface (like <code>Integer.MAX_VALUE</code>), place them directly on that class/interface; if they form a fixed set of values, use an <code>enum</code> (Item 34).</li>
+            <li>Otherwise, export standalone constants from a noninstantiable utility class (Item 4) with a private constructor (and readable <code>_</code> digit separators on 5+ digit literals).</li>
+            <li>When a class uses those constants heavily, use <code>import static com.example.PhysicalConstants.*;</code> to avoid repeating the class prefix without polluting any API.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Constant interface antipattern - leaks into public API!
+public interface PhysicalConstants {
+  static final double AVOGADROS_NUMBER = 6.022_140_857e23;
+  static final double BOLTZMANN_CONST  = 1.380_648_52e-23;
+}
+public class PhysicsSim implements PhysicalConstants { ... }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Noninstantiable utility class + import static
+public class PhysicalConstants {
+  private PhysicalConstants() {} // Prevents instantiation
+  public static final double AVOGADROS_NUMBER = 6.022_140_857e23;
+  public static final double BOLTZMANN_CONST  = 1.380_648_52e-23;
+}
+// In client:
+import static com.effectivejava.science.PhysicalConstants.*;</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Referencing constants from a utility class requires either qualifying with the class name or adding a <code>static import</code> statement.</li>
+            <li><strong>When NOT to use:</strong> Do not move constants out of a real behavioral interface if those constants genuinely belong to that interface's abstraction (e.g., interface-specific sentinel values); only avoid interfaces whose <em>sole</em> purpose is exporting constants.</li>
+            <li><strong>How it breaks:</strong> Once a public non-<code>final</code> class implements a constant interface (like legacy <code>java.io.ObjectStreamConstants</code>), removing <code>implements</code> later breaks binary compatibility, and every subclass inherits those constant names in its namespace forever.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the three valid places to export constants instead of a constant interface, and show how a heavy consumer class avoids typing <code>PhysicalConstants.</code> cleanly.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              1) Directly on the existing class or interface they belong to (e.g., <code>Integer.MIN_VALUE</code>). 2) As an <code>enum</code> type if they represent enumerated members. 3) Inside a noninstantiable utility class with a <code>private</code> constructor. Heavy consumers use <code>import static com.effectivejava.science.PhysicalConstants.*;</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A colleague removes <code>implements AppConstants</code> from a published library class because the class stopped needing those constants internally. Why does this break downstream compiled JARs?</summary>
+            <div class="qa-answer">
+              Implementing a constant interface made <code>AppConstants</code> part of the class's exported type signature! Downstream code that referenced <code>MyClass.TIMEOUT_MS</code> or assigned <code>AppConstants c = new MyClass();</code> breaks binary/source compatibility as soon as <code>implements AppConstants</code> is removed.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You see <code>public class HttpStatusCodes</code> with <code>public static final int OK = 200;</code> and no methods. Which two Effective Java items improve this?</summary>
+            <div class="qa-answer">
+              First, Item 4 (add a <code>private</code> constructor throwing <code>AssertionError</code> so nobody can instantiate or subclass it), or Item 34 (use an <code>enum</code> if the constants represent a closed set of related values with behavior/names).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-21.html">&larr; Item 21</a>
+      <a class="btn" href="../03-classes-and-interfaces.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="item-23.html">Next: Item 23 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

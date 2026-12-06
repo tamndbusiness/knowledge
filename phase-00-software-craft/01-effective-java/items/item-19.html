@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 19: Design and document for inheritance or else prohibit it — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../03-classes-and-interfaces.html">Ch 4</a>
+        <span>/</span>
+        <strong>Item 19</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=114" target="_blank" rel="noopener">Open PDF (p. 114)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-19">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Classes and Interfaces &middot; Item 19 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-19" class="item-card">
+      <div class="item-header">
+        <h3>Item 19: Design and document for inheritance or else prohibit it</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=114" target="_blank" rel="noopener">PDF p. 114</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>If an ordinary concrete class is left non-<code>final</code> without documenting its internal self-use of overridable methods, subclasses break whenever the superclass changes—and if a constructor, <code>clone()</code>, or <code>readObject()</code> calls an overridable method, the subclass override executes before subclass fields are even initialized, observing uninitialized <code>null</code>/<code>0</code> values (even on <code>final</code> fields!).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Allowing people to build upper floors (subclasses) on top of your ground floor (superclass) requires publishing exact architectural blueprints: which internal load-bearing beams call which hooks (<code>@implSpec</code>), and a strict rule that the ground-floor crew never calls up to the second-floor doorbell during construction before the second floor has even been framed! If you aren't willing to publish and maintain those blueprints forever, lock the roof by marking the class <code>final</code> (or keeping constructors private).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>If designing for inheritance: document every self-use of overridable (non-<code>final</code> <code>public</code>/<code>protected</code>) methods using <code>@implSpec</code> ("Implementation Requirements"), and expose only the minimal <code>protected</code> hooks needed for efficient subclasses (like <code>AbstractList.removeRange</code>).</li>
+            <li>Test any class designed for inheritance before release by writing at least three subclasses (at least one by a different author) because every documented self-use pattern and <code>protected</code> member is a permanent commitment.</li>
+            <li><strong>Never</strong> invoke an overridable method directly or indirectly from a constructor, <code>clone()</code>, or <code>readObject()</code> (private, <code>final</code>, and <code>static</code> methods are safe).</li>
+            <li>For ordinary concrete classes not designed for subclassing: prohibit inheritance via <code>final</code> or private constructors + static factories (or eliminate self-use completely via private helper methods).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Broken: constructor invokes overridable method!
+public class Super {
+  public Super() { overrideMe(); } // runs before Sub()!
+  public void overrideMe() {}
+}
+// Sub prints "null" first, then Instant.now()!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Option A: Prohibit inheritance on ordinary classes
+public final class Service { ... }
+
+// Option B: If extendable, invoke only private/final helpers
+public class SafeSuper {
+  public SafeSuper() { initHelper(); }
+  private void initHelper() { /* non-overridable */ }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Documenting self-use with <code>@implSpec</code> exposes internal mechanics in Javadoc and permanently freezes those self-use paths across future releases; prohibiting inheritance inconveniences callers only if the class lacks an interface (wrapper pattern, Item 18).</li>
+            <li><strong>When NOT to use:</strong> Do not design immutable classes (Item 17) or ordinary concrete utility/service classes for inheritance; reserve designed-for-inheritance for abstract classes and skeletal interface implementations (Item 20).</li>
+            <li><strong>How it breaks:</strong> Making <code>readResolve</code> or <code>writeReplace</code> <code>private</code> on a <code>Serializable</code> class designed for inheritance causes subclasses to silently ignore them (they must be <code>protected</code>); invoking an overridable method in <code>Sub</code> before <code>instant = Instant.now()</code> throws <code>NullPointerException</code> if the override dereferences the blank <code>final</code> field.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Trace what <code>new Sub().overrideMe()</code> prints when <code>Super()</code> calls <code>overrideMe()</code> and <code>Sub</code> has <code>private final Instant instant; Sub() { instant = Instant.now(); } @Override public void overrideMe() { System.out.println(instant); }</code>. What happens if it calls <code>instant.toString()</code> instead?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              First, <code>Super()</code> runs before <code>Sub()</code>, calling <code>Sub.overrideMe()</code> while <code>instant</code> is still uninitialized—printing <code>null</code> (observing a <code>final</code> field in two states!). Then <code>Sub()</code> assigns <code>instant</code>, and <code>sub.overrideMe()</code> prints the timestamp. Calling <code>instant.toString()</code> inside <code>overrideMe()</code> would throw a <code>NullPointerException</code> during construction.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You have an existing concrete class that does not implement an interface, so making it <code>final</code> would break legacy subclasses. How can you mechanically make it safe for subclassing without changing its public behavior?</summary>
+            <div class="qa-answer">
+              Eliminate all self-use of overridable methods and document that guarantee: move the body of every overridable method into a <code>private</code> helper method, have each overridable method delegate to its private helper, and replace every internal self-call with a call to the private helper. Now overriding one method can never break another.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You design an abstract base class with <code>protected void removeRange(int from, int to)</code> for subclasses to optimize bulk clears. Before releasing, none of the three test subclasses uses a second <code>protected</code> hook <code>protected void preCheck()</code>. What should you do with <code>preCheck()</code>?</summary>
+            <div class="qa-answer">
+              Make <code>preCheck()</code> <code>private</code> before release! Every <code>protected</code> member is a permanent commitment to an implementation detail; testing with ~3 subclasses (at least one by another programmer) reveals both missing hooks and unnecessary <code>protected</code> hooks you can lock down.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-18.html">&larr; Item 18</a>
+      <a class="btn" href="../03-classes-and-interfaces.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="item-20.html">Next: Item 20 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

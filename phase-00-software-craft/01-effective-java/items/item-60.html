@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 60: Avoid float and double if exact answers are required — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 60</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=291" target="_blank" rel="noopener">Open PDF (p. 291)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-60">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 60 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-60" class="item-card">
+      <div class="item-header">
+        <h3>Item 60: Avoid float and double if exact answers are required</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=291" target="_blank" rel="noopener">PDF p. 291</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>float</code> and <code>double</code> perform binary floating-point arithmetic designed for fast scientific approximations; they cannot represent <code>0.1</code> (or any negative power of ten) exactly, causing silent rounding drift and wrong loop/comparison outcomes in monetary math.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of trying to measure out 10 cents using a ruler marked only in halves, quarters, and eighths of a dollar—no matter how finely you slice powers of two, 1/10 is an endless repeating binary fraction like 1/3 in decimal. Every time you add or subtract <code>0.10</code>, tiny invisible dust piles up until <code>$1.00</code> buys only 3 candies (10&cent; + 20&cent; + 30&cent;) instead of 4, leaving <code>$0.3999999999999999</code>! Use integer pennies (<code>int</code>/<code>long</code>) or a decimal-native ledger (<code>BigDecimal</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Never use <code>float</code> or <code>double</code> for monetary or exact decimal calculations (e.g., <code>1.03 - 0.42 == 0.6100000000000001</code>).</li>
+            <li>Use <code>BigDecimal</code> when you want automatic decimal tracking and legally mandated rounding control (eight rounding modes), always constructing it from a <code>String</code> (<code>new BigDecimal(".10")</code>), never a <code>double</code>.</li>
+            <li>For maximum speed when you can track the decimal point yourself, compute in the smallest unit (cents) using <code>int</code> (up to 9 decimal digits) or <code>long</code> (up to 18 decimal digits).</li>
+            <li>Use <code>BigDecimal</code> whenever quantities can exceed 18 digits.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>double funds = 1.00;
+int itemsBought = 0;
+for (double price = 0.10; funds &gt;= price; price += 0.10) {
+    funds -= price;
+    itemsBought++;
+} // Wrong: 3 items bought, $0.3999999999999999 left!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>final BigDecimal TEN_CENTS = new BigDecimal(".10");
+int itemsBought = 0;
+BigDecimal funds = new BigDecimal("1.00");
+for (BigDecimal price = TEN_CENTS;
+     funds.compareTo(price) &gt;= 0;
+     price = price.add(TEN_CENTS)) {
+    funds = funds.subtract(price);
+    itemsBought++;
+} // Correct: 4 items bought, $0.00 left!</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>BigDecimal</code> is much slower and less ergonomic than primitive arithmetic, whereas <code>int</code>/<code>long</code> cents are fast but require manual scaling and overflow awareness (9 digits for <code>int</code>, 18 for <code>long</code>).</li>
+            <li><strong>When NOT to use:</strong> Scientific, engineering, graphics, and statistical approximations where binary floating-point speed and dynamic range are actually intended.</li>
+            <li><strong>How it breaks:</strong> Writing <code>new BigDecimal(0.1)</code> passes an already-inaccurate <code>double</code> (<code>0.10000000000000000555...</code>) into <code>BigDecimal</code>; also, formatting/rounding <code>double</code> only at print time fails when intermediate comparisons (<code>funds &gt;= price</code>) drift across the boundary.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Rewrite the 10&cent;, 20&cent;, 30&cent;, ... candy-buying loop using integer cents so it runs at primitive speed and prints the exact count and remaining cents.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>int itemsBought = 0;
+int funds = 100;
+for (int price = 10; funds &gt;= price; price += 10) {
+    funds -= price;
+    itemsBought++;
+}
+System.out.println(itemsBought + " items bought.");
+System.out.println("Cash left over: " + funds + " cents");</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A billing developer switches from <code>double</code> to <code>new BigDecimal(0.10)</code>, yet still gets fractional rounding errors. Why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Calling the <code>BigDecimal(double)</code> constructor converts the exact binary value of the <code>double</code> literal <code>0.10</code> (which is slightly greater than 1/10). Always use <code>new BigDecimal(".10")</code> or <code>BigDecimal.valueOf(0.10)</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>When choosing between <code>int</code>, <code>long</code>, and <code>BigDecimal</code> for exact currency math, what are the digit thresholds?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Use <code>int</code> for quantities up to 9 decimal digits, <code>long</code> for up to 18 decimal digits (when performance is critical and you track the decimal point), and <code>BigDecimal</code> when quantities exceed 18 digits or when decimal tracking/rounding modes are required.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-59.html">&larr; Item 59</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-61.html">Next: Item 61 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

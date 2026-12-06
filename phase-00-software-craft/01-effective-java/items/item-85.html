@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 85: Prefer alternatives to Java serialization — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../11-serialization.html">Ch 12</a>
+        <span>/</span>
+        <strong>Item 85</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=360" target="_blank" rel="noopener">Open PDF (p. 360)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-85">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Serialization &middot; Item 85 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-85" class="item-card">
+      <div class="item-header"><h3>Item 85: Prefer alternatives to Java serialization</h3><a class="page-link" href="../01-effective-java.pdf#page=360" target="_blank" rel="noopener">PDF p. 360</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>ObjectInputStream.readObject</code> acts as a magic constructor able to instantiate and execute code across virtually every <code>Serializable</code> class on the entire classpath—including JDK internals and third-party libraries. Deserializing untrusted streams exposes applications to remote code execution (via gadget chains) and trivial denial-of-service deserialization bombs even when your own classes contain zero bugs.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Java serialization is like letting anyone mail you a flat-pack box containing arbitrary power tools that automatically plug themselves in and start running the moment you open the lid. Even if your own living room furniture is safe, an attacker can chain together tools already sitting in your garage (libraries on the classpath) to take over the house—or mail a tiny Russian-doll puzzle that takes until the heat death of the sun to unpack. Instead, exchange plain shipping manifests like JSON or Protocol Buffers that only carry inert data.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>In any new system, avoid Java serialization completely; use a cross-platform structured-data representation such as <strong>JSON</strong> (text, human-readable) or <strong>Protocol Buffers / protobuf</strong> (compact binary with strict schemas, or <code>pbtxt</code> for text).</li>
+            <li>Never deserialize untrusted byte streams (including untrusted RMI, JMX, or JMS traffic).</li>
+            <li>If legacy systems force Java serialization, configure Java 9+ <code>java.io.ObjectInputFilter</code> using a strict <strong>whitelist</strong> (accepting only known-safe classes, never a blacklist).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Deserializing raw untrusted bytes invites RCE &amp; DoS bombs
+try (ObjectInputStream in = new ObjectInputStream(socketStream)) {
+    Order order = (Order) in.readObject();
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Structured data representation (e.g., Protobuf / JSON)
+OrderProto.Order order = OrderProto.Order.parseFrom(socketStream);
+// Or legacy-only fallback: whitelist filter via ObjectInputFilter
+in.setObjectInputFilter(info -&gt;
+    info.serialClass() != null &amp;&amp; allowed.contains(info.serialClass())
+        ? Status.ALLOWED : Status.REJECTED);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> JSON and protobuf do not automatically serialize arbitrary cyclic object graphs; you map explicit attribute-value schemas, which adds minor DTO boilerplate in exchange for massive safety, speed, and cross-language portability.</li>
+            <li><strong>When NOT to use:</strong> Only retain Java serialization when constrained by legacy subsystems (RMI, legacy caches, or Java frameworks requiring <code>Serializable</code>), and gradually migrate away from it.</li>
+            <li><strong>How it breaks:</strong> Even a strict <code>ObjectInputFilter</code> class whitelist cannot stop a <em>deserialization bomb</em> built strictly from whitelisted JDK classes—such as 201 nested <code>HashSet</code> instances (5,744 bytes) that trigger over 2<sup>100</sup> <code>hashCode()</code> calls.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does deserializing a 5,744-byte nested <code>HashSet</code> "deserialization bomb" hang a JVM indefinitely without triggering a <code>StackOverflowError</code> or exceeding memory limits?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Check:</strong> Two <code>HashSet</code>s at each of 100 levels each hold two child <code>HashSet</code>s; the graph has only 201 objects and bounded depth (100), so memory and stack depth stay small. However, deserializing each <code>HashSet</code> recomputes element <code>hashCode()</code> recursively across both branches, causing more than 2<sup>100</sup> <code>hashCode()</code> invocations.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your team audits every <code>Serializable</code> class you wrote and proves none have bugs. Why is your app still vulnerable if it calls <code>readObject()</code> on untrusted network bytes?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because <code>readObject()</code> can instantiate <em>any</em> <code>Serializable</code> class on the classpath—including JDK and third-party library classes (like Apache Commons Collections)—allowing attackers to assemble a <em>gadget chain</em> for remote code execution.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You configure <code>ObjectInputFilter</code> to reject known dangerous gadget classes (blacklisting). Why does Effective Java strongly warn against this?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Blacklisting only blocks previously discovered threats; newly discovered gadgets remain allowed. Always prefer whitelisting (rejecting everything by default except explicitly approved classes)—and remember even whitelisting cannot stop deserialization bombs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-84.html">&larr; Item 84</a>
+      <a class="btn" href="../11-serialization.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="item-86.html">Next: Item 86 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

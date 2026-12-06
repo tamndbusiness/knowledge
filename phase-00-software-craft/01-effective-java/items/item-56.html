@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 56: Write doc comments for all exposed API elements — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 56</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=275" target="_blank" rel="noopener">Open PDF (p. 275)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-56">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 56 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-56" class="item-card">
+      <div class="item-header">
+        <h3>Item 56: Write doc comments for all exposed API elements</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=275" target="_blank" rel="noopener">PDF p. 275</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Without disciplined Javadoc comments specifying preconditions, postconditions, side effects, and thread safety, callers must read implementation source code—which leaks internal details, breaks encapsulation, and causes subtle misuse bugs.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of Javadoc as the printed specification plate bolted onto an electrical appliance. A buyer needs to know the exact input voltage (preconditions / <code>@param</code> / <code>@throws</code>), what output it produces (postconditions / <code>@return</code>), and whether it emits heat or runs a fan in the background (side effects)—not the factory schematic of how the circuit board was soldered. And just like warning labels, the first line (summary description) must be unique and crisp so users scanning a catalog do not confuse two overloaded buttons.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Precede every exported class, interface, constructor, method, and field (and never rely on an undocumented public default constructor) with a doc comment describing <em>what</em> it does, not <em>how</em>.</li>
+            <li>Include <code>@param</code> for every parameter (and type parameter <code>&lt;K&gt;</code>), <code>@return</code> for non-void methods, and <code>@throws</code> for every checked and unchecked exception ("if ..."), without trailing periods on tag phrases.</li>
+            <li>Use <code>{@code ...}</code> (or <code>&lt;pre&gt;{@code ...}&lt;/pre&gt;</code>) for code fragments, <code>{@literal ...}</code> for prose containing <code>&lt;</code>, <code>&gt;</code>, <code>&amp;</code>, or abbreviations with periods like <code>{@literal M.S.}</code> in the summary sentence, <code>@implSpec</code> for subclass self-use contracts, and Java 9's <code>{@index term}</code> for search terms.</li>
+            <li>Document thread-safety and serialized form; write package/module docs in <code>package-info.java</code> / <code>module-info.java</code>; verify output by inspecting the generated HTML (with <code>-Xdoclint</code> enabled).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>/**
+ * Gets item at i. Loops over array. Throws if i &lt; 0.
+ * A degree e.g. M.S. or Ph.D. is checked.
+ */
+E get(int index);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>/**
+ * Returns the element at the specified position in this list.
+ *
+ * @param index index of element to return; must be non-negative
+ *        and less than the size of this list
+ * @return the element at the specified position in this list
+ * @throws IndexOutOfBoundsException if the index is out of range
+ *         ({@code index &lt; 0 || index &gt;= this.size()})
+ */
+E get(int index);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Writing thorough contracts takes discipline upfront, and <code>@implSpec</code> requires passing <code>-tag "implSpec:a:Implementation Requirements:"</code> to Javadoc in Java 9 so the tag is not ignored.</li>
+            <li><strong>When NOT to use:</strong> Unexported internal helpers still benefit from concise doc comments for maintainability, but do not require exhaustive public-API ceremony; avoid documenting internal "how" details unless designing specifically for inheritance (<code>@implSpec</code>).</li>
+            <li><strong>How it breaks:</strong> Raw <code>&lt;</code> or <code>&amp;</code> breaks generated HTML; an abbreviation like <code>M.S. </code> (period followed by whitespace) prematurely cuts off Javadoc's first-sentence summary description; giving two overloaded methods identical first sentences confuses the class summary table.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a compliant Javadoc block for <code>public boolean isEmpty()</code> on a class designed for inheritance that self-uses <code>this.size()</code>, plus a safe summary sentence containing "B.S., M.S. or Ph.D." and an inequality <code>|r| &lt; 1</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>/**
+ * Returns true if this collection is empty.
+ *
+ * @implSpec
+ * This implementation returns {@code this.size() == 0}.
+ *
+ * @return true if this collection is empty
+ */
+public boolean isEmpty() { ... }
+
+/**
+ * A college degree, such as B.S., {@literal M.S.} or Ph.D.
+ * Converges if {@literal |r| &lt; 1}.
+ */</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why does Javadoc truncate the summary of <code>/** Represents a degree, e.g. M.S. or Ph.D. */</code> right after <code>M.S.</code>, and how do you fix it?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Javadoc ends the summary description at the first period followed by a space, tab, or line terminator. Wrap it as <code>{@literal M.S.}</code> so the period is not followed by whitespace in the raw comment text.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>How do annotation type doc comments differ grammatically from method doc comments, and what must be documented on an enum?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Method summaries use third-person declarative verb phrases ("Returns the element..."); annotation type summaries use a verb phrase stating what it means when an element carries the annotation ("Indicates that the annotated method is..."), while annotation members use noun phrases. Enum types must document every enum constant in addition to the type and public methods.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-55.html">&larr; Item 55</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-57.html">Next: Item 57 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 6: Avoid creating unnecessary objects — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../01-creating-and-destroying-objects.html">Ch 2</a>
+        <span>/</span>
+        <strong>Item 6</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=43" target="_blank" rel="noopener">Open PDF (p. 43)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-06">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Creating and Destroying Objects &middot; Item 6 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-6" class="item-card">
+      <div class="item-header">
+        <h3>Item 6: Avoid creating unnecessary objects</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=43" target="_blank" rel="noopener">PDF p. 43</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Repeatedly constructing functionally identical immutable objects—especially hidden expensive ones like compiled regex <code>Pattern</code>s or autoboxed primitives inside tight loops—wastes CPU cycles and floods garbage collection. Reusing a single immutable or stateless view instance eliminates both allocation overhead and redundant computation.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine checking 10,000 passports using a checklist rulebook: calling <code>String.matches(regex)</code> inside a loop is like hiring a print shop to typeset and bind a brand-new rulebook for every single traveler, reading it once, and throwing it in the shredder. Compiling the <code>Pattern</code> once into a <code>static final</code> field prints the rulebook once at startup and reuses it forever. Likewise, mixing <code>Long sum</code> with primitive <code>long i</code> in a loop quietly unboxes and re-wraps billions of gift boxes for every single addition.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Use string literals (<code>"bikini"</code>) and static factories (<code>Boolean.valueOf(s)</code>) instead of redundant constructors (<code>new String("bikini")</code>, deprecated <code>new Boolean(s)</code>).</li>
+            <li>Lift expensive immutable helper objects (such as <code>Pattern.compile(...)</code>) out of hot methods into <code>private static final</code> fields.</li>
+            <li>Avoid unnecessary adapter/view allocations (e.g., <code>Map.keySet()</code> can return the same backing view instance).</li>
+            <li>Prefer primitives (<code>long</code>) over boxed primitives (<code>Long</code>) in arithmetic and loops to prevent hidden autoboxing allocations.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Recompiles Pattern on every call!
+static boolean isRomanNumeral(String s) {
+  return s.matches("^(?=.)M*(C[MD]|D?C{0,3})...");
+}
+
+// Autoboxes ~2^31 Long objects!
+Long sum = 0L;
+for (long i = 0; i &lt;= Integer.MAX_VALUE; i++) sum += i;</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class RomanNumerals {
+  private static final Pattern ROMAN = Pattern.compile(
+      "^(?=.)M*(C[MD]|D?C{0,3})...");
+  static boolean isRomanNumeral(String s) {
+    return ROMAN.matcher(s).matches();
+  }
+}
+long sum = 0L; // Primitive avoids all heap allocation</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Eagerly initializing a <code>static final</code> field allocates it when the class loads even if the method is never called, though lazy initialization usually adds complexity with no measurable benefit.</li>
+            <li><strong>When NOT to use:</strong> Do <strong>not</strong> build custom object pools for lightweight objects (modern JVM GCs beat manual pooling), and do <strong>not</strong> reuse mutable objects when defensive copying is required (Item 50)—reusing where a copy is needed causes security holes and insidious bugs, far worse than extra objects.</li>
+            <li><strong>How it breaks:</strong> Over-optimizing by sharing mutable objects leaks state across callers; declaring a single boxed accumulator like <code>Long</code> or <code>Integer</code> inside a hot loop turns a 0.6 s loop into a 6+ s GC storm.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Spot three hidden object-creation mistakes in: <code>String tag = new String("prod"); Boolean ok = new Boolean(flag); return input.split(",");</code> inside a 1M-req/sec handler, and rewrite each cleanly.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              1) Replace <code>new String("prod")</code> with literal <code>"prod"</code>. 2) Replace deprecated <code>new Boolean(flag)</code> with <code>Boolean.valueOf(flag)</code> (or primitive <code>boolean</code>). 3) Replace <code>input.split(",")</code> (if multi-char regex or repeated hot call) with a precompiled <code>private static final Pattern COMMA = Pattern.compile(",");</code> using <code>COMMA.split(input)</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate builds a custom <code>ObjectPool&lt;OrderDto&gt;</code> to avoid calling <code>new OrderDto()</code> for incoming HTTP requests, citing Item 6. Why is this an anti-pattern?</summary>
+            <div class="qa-answer">
+              Item 6 explicitly warns against custom object pools unless the object is genuinely heavyweight (like a database connection). For lightweight objects, modern JVM garbage collectors outperform manual object pools, while pooling clutters code, risks stale state bugs, and increases live memory footprint.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can <code>Map.keySet()</code> return the exact same <code>Set</code> instance on repeated calls even though <code>Set</code> is mutable?</summary>
+            <div class="qa-answer">
+              <code>keySet()</code> returns an adapter (view) backed by the underlying <code>Map</code> with no independent mutable state of its own. All views returned for that map are functionally identical—mutating one mutates the backing map and is visible through all of them—so creating extra view objects has zero benefit.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-05.html">&larr; Item 5</a>
+      <a class="btn" href="../01-creating-and-destroying-objects.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="item-07.html">Next: Item 7 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

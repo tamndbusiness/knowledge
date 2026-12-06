@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 40: Consistently use the Override annotation — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../05-enums-and-annotations.html">Ch 6</a>
+        <span>/</span>
+        <strong>Item 40</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=209" target="_blank" rel="noopener">Open PDF (p. 209)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-40">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 6: Enums and Annotations &middot; Item 40 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-40" class="item-card">
+      <div class="item-header">
+        <h3>Item 40: Consistently use the Override annotation</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=209" target="_blank" rel="noopener">PDF p. 209</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Mistyping a supertype method's parameter type (such as <code>public boolean equals(Bigram b)</code> instead of <code>equals(Object o)</code>) silently <em>overloads</em> the method instead of overriding it—leaving <code>Object.equals</code> active and causing collections like <code>HashSet</code> to fail silently.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Writing an override without <code>@Override</code> is like trying to replace a wall switch without checking the socket shape: if you accidentally install a slightly different switch right next to the old one (an overload), the original switch stays wired to the ceiling light and your new switch does nothing. Putting <code>@Override</code> on the method tells the compiler "double-check that I actually replaced a real supertype socket," turning a silent runtime bug into an instant compile error.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Annotate every method declaration intended to override a superclass or interface method with <code>@Override</code>.</li>
+            <li>On <code>equals</code>, <code>hashCode</code>, <code>toString</code>, and interface implementations (especially when interfaces may have <code>default</code> methods), let the compiler verify exact parameter and return signatures.</li>
+            <li>In abstract classes and interfaces (like <code>Set</code> overriding <code>Collection</code>), annotate even abstract overrides to catch accidental new method signatures.</li>
+            <li>Enable your IDE's "missing <code>@Override</code>" warning so unintentional overrides are flagged alongside accidental overloads.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Overloads equals(Bigram) instead of overriding equals(Object)!
+// HashSet&lt;Bigram&gt; stores 260 duplicates instead of 26!
+public boolean equals(Bigram b) {
+  return b.first == first &amp;&amp; b.second == second;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@Override public boolean equals(Object o) {
+  if (!(o instanceof Bigram))
+    return false;
+  Bigram b = (Bigram) o;
+  return b.first == first &amp;&amp; b.second == second;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Minimal extra token per overriding method, easily inserted automatically by any IDE.</li>
+            <li><strong>When NOT to use:</strong> The sole optional exception is in a concrete (non-abstract) class when implementing an <code>abstract</code> superclass method (the compiler already errors if you fail to implement it)—though annotating it anyway is harmless and aids readability.</li>
+            <li><strong>How it breaks:</strong> Omitting <code>@Override</code> on concrete implementations of interfaces with <code>default</code> methods means a signature typo silently leaves the interface's <code>default</code> implementation active instead of your custom method.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In the <code>Bigram</code> bug, <code>for (int i = 0; i &lt; 10; i++) for (char ch = 'a'; ch &lt;= 'z'; ch++) s.add(new Bigram(ch, ch));</code> prints <code>260</code> instead of <code>26</code>. Explain the exact mechanism causing 260 elements in the <code>HashSet</code> and what compiler error appears the moment you add <code>@Override</code> to <code>equals(Bigram b)</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Because <code>equals(Bigram)</code> overloads rather than overrides <code>Object.equals(Object)</code>, <code>HashSet</code> calls <code>Object.equals(Object)</code> (reference identity <code>==</code>). Each of the 10 loops creates 26 distinct objects that all hash to the same bucket yet compare unequal, yielding 260 entries. Adding <code>@Override</code> immediately fails compilation with: <code>method does not override or implement a method from a supertype</code>.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: Why does Joshua Bloch recommend putting <code>@Override</code> on concrete implementations of interface methods now, even though Java 6 originally focused it on superclasses?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Since Java 8 introduced <code>default</code> methods on interfaces, a signature typo without <code>@Override</code> no longer fails with "must implement abstract method"—it silently inherits the interface's <code>default</code> implementation.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why should an interface like <code>Set</code> put <code>@Override</code> on methods redeclared from <code>Collection</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> It guarantees the subinterface did not accidentally mistype a signature and introduce a brand-new abstract method instead of refining the superinterface's contract.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-39.html">&larr; Item 39</a>
+      <a class="btn" href="../05-enums-and-annotations.html">Ch 6 Hub</a>
+      <a class="btn btn-primary" href="item-41.html">Next: Item 41 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

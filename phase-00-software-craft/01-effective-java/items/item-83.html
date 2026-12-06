@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 83: Use lazy initialization judiciously — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../10-concurrency.html">Ch 11</a>
+        <span>/</span>
+        <strong>Item 83</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=354" target="_blank" rel="noopener">Open PDF (p. 354)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-83">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Concurrency &middot; Item 83 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-83" class="item-card">
+      <div class="item-header"><h3>Item 83: Use lazy initialization judiciously</h3><a class="page-link" href="../01-effective-java.pdf#page=354" target="_blank" rel="noopener">PDF p. 354</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Developers often add lazy initialization expecting a speedup, only to make every subsequent read slower and introduce subtle multithreaded race conditions (such as broken double-checked locking without <code>volatile</code>). Unless a field is costly to compute and rarely accessed, eager <code>final</code> initialization is both faster and safer.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Lazy initialization is like waiting to buy a winter coat until the first blizzard hits: you save closet space in July, but pay a rush hassle every morning checking whether you own a coat yet. For a shared company coat (static field), let the building manager put it in a locked side room that unlocks automatically on first entry (the <em>holder class idiom</em>). For a personal instance field, check once without locking, then lock and check a second time before buying (<em>double-check idiom</em>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Default to normal eager initialization: <code>private final FieldType field = computeFieldValue();</code>.</li>
+            <li>To break an initialization circularity cleanly, use a simple <code>synchronized</code> accessor.</li>
+            <li>For high-performance lazy initialization of a <code>static</code> field, use the <strong>lazy initialization holder class idiom</strong> (JVM guarantees thread-safe class initialization with zero ongoing lock cost).</li>
+            <li>For high-performance lazy initialization of an <strong>instance</strong> field, use the <strong>double-check idiom</strong> with a <code>volatile</code> field and a local <code>result</code> variable.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Broken DCL: missing volatile exposes half-constructed object!
+private FieldType field;
+private FieldType getField() {
+    if (field == null) {
+        synchronized (this) {
+            if (field == null) field = computeFieldValue();
+        }
+    }
+    return field;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Static: Holder class idiom (zero sync overhead)
+private static class FieldHolder {
+    static final FieldType field = computeFieldValue();
+}
+private static FieldType getField() { return FieldHolder.field; }</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Lazy initialization lowers startup/construction cost while increasing field access cost and code complexity—always benchmark before and after (Item 67).</li>
+            <li><strong>When NOT to use:</strong> Never apply the double-check idiom to a <code>static</code> field (the holder class idiom is cleaner and faster), and don't use the single-check or racy single-check idioms unless repeated initialization is completely harmless (and never racy single-check on <code>long</code>/<code>double</code>).</li>
+            <li><strong>How it breaks:</strong> Omitting <code>volatile</code> on the field in double-checked locking allows another thread to see a non-null reference to a partially initialized object before its constructor writes complete.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the complete, fast double-check idiom for an instance field <code>private volatile FieldType field;</code>, including the local <code>result</code> optimization.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>private volatile FieldType field;
+
+private FieldType getField() {
+    FieldType result = field;
+    if (result == null) { // First check (no locking)
+        synchronized (this) {
+            if (field == null) { // Second check (with locking)
+                field = result = computeFieldValue();
+            }
+        }
+    }
+    return result;
+}</code></pre>
+              <strong>Check:</strong> Local <code>result</code> ensures the <code>volatile</code> field is read only once in the common already-initialized case (roughly 1.4x faster than reading <code>field</code> twice).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In the double-check idiom, why is the seemingly redundant local variable <code>FieldType result = field;</code> worth keeping?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because <code>field</code> is <code>volatile</code>, reading it directly in both the <code>if (field == null)</code> check and <code>return field;</code> performs two volatile memory reads. Caching it in <code>result</code> ensures only one volatile read on the fast path.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You want to lazily initialize an <code>int</code> field on an instance where computing it twice across threads is harmless. Can you drop <code>volatile</code> in a racy single-check? What if the field is a <code>long</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> For an <code>int</code> (any primitive except <code>long</code>/<code>double</code>) whose repeated computation is benign, the exotic racy single-check drops <code>volatile</code>. For a <code>long</code> or <code>double</code>, dropping <code>volatile</code> is illegal because 64-bit writes without <code>volatile</code> are not guaranteed atomic (word tearing).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-82.html">&larr; Item 82</a>
+      <a class="btn" href="../10-concurrency.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="item-84.html">Next: Item 84 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

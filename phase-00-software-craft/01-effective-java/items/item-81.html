@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 81: Prefer concurrency utilities to wait and notify — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../10-concurrency.html">Ch 11</a>
+        <span>/</span>
+        <strong>Item 81</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=346" target="_blank" rel="noopener">Open PDF (p. 346)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-81">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Concurrency &middot; Item 81 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-81" class="item-card">
+      <div class="item-header"><h3>Item 81: Prefer concurrency utilities to wait and notify</h3><a class="page-link" href="../01-effective-java.pdf#page=346" target="_blank" rel="noopener">PDF p. 346</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Raw <code>wait()</code> and <code>notify()</code> are "concurrency assembly language"—notoriously prone to missed signals, spurious wakeups, stolen conditions, and accidental deadlocks. Synchronizing externally around legacy wrappers like <code>Collections.synchronizedMap</code> also serializes every call and ruins scalability.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Using <code>wait</code> and <code>notify</code> directly is like coordinating an intersection by hand-waving with flashlights in fog—you have to double-check every car when you wake up in case someone else jumped the light. Using <code>java.util.concurrent</code> (<code>ConcurrentHashMap</code>, <code>BlockingQueue</code>, <code>CountDownLatch</code>) is installing traffic lights, conveyor belts, and starting gates built by traffic engineers.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Replace <code>Collections.synchronizedMap</code> with <code>ConcurrentHashMap</code>, optimizing read-heavy canonicalization with <code>map.get(s)</code> before <code>map.putIfAbsent(s, s)</code>.</li>
+            <li>Use <code>BlockingQueue</code> (<code>put</code>/<code>take</code>) for producer-consumer queues and synchronizers like <code>CountDownLatch</code>, <code>Semaphore</code>, <code>CyclicBarrier</code>, or <code>Phaser</code> for thread coordination.</li>
+            <li>Always measure elapsed durations with <code>System.nanoTime()</code> (monotonic), never <code>System.currentTimeMillis()</code> (wall-clock).</li>
+            <li>If maintaining legacy <code>wait()</code> code, always wrap <code>obj.wait()</code> inside <code>synchronized (obj) { while (!cond) obj.wait(); }</code> and prefer <code>notifyAll()</code> over <code>notify()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Unsafe wait in 'if' (spurious/stolen wakeup) + wall-clock timing
+synchronized (lock) {
+    if (!ready) lock.wait();
+}
+long elapsed = System.currentTimeMillis() - startMillis;</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// CountDownLatch + monotonic System.nanoTime()
+ready.await();
+long startNanos = System.nanoTime();
+start.countDown();
+done.await();
+long elapsedNanos = System.nanoTime() - startNanos;</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Because concurrent collections manage synchronization internally, you cannot lock them externally to make multiple calls atomic—you must use their atomic state-dependent methods (like <code>putIfAbsent</code> or <code>computeIfAbsent</code>).</li>
+            <li><strong>When NOT to use:</strong> <code>CountDownLatch</code> is single-use; if threads must synchronize repeatedly across phases or rounds, use <code>CyclicBarrier</code> or <code>Phaser</code> instead.</li>
+            <li><strong>How it breaks:</strong> Passing a single-thread executor into a <code>CountDownLatch</code> barrier expecting <code>concurrency &gt; 1</code> workers causes a permanent <em>thread starvation deadlock</em> because waiting workers occupy the pool before later workers can run.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a high-speed thread-safe <code>intern(String s)</code> method backed by a <code>ConcurrentMap&lt;String, String&gt;</code> that avoids calling <code>putIfAbsent</code> on cache hits.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>private static final ConcurrentMap&lt;String, String&gt; map = new ConcurrentHashMap&lt;&gt;();
+
+public static String intern(String s) {
+    String result = map.get(s);
+    if (result == null) {
+        result = map.putIfAbsent(s, s);
+        if (result == null) {
+            result = s;
+        }
+    }
+    return result;
+}</code></pre>
+              <strong>Check:</strong> Calls <code>map.get(s)</code> first because <code>ConcurrentHashMap</code> is heavily optimized for lock-free reads, invoking <code>putIfAbsent</code> only on misses.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why must legacy <code>obj.wait()</code> always sit inside a <code>while (!condition)</code> loop rather than an <code>if (!condition)</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Testing before waiting ensures liveness (not missing an already-fired notification), while re-testing after wakeup ensures safety against four hazards: another thread stealing the condition, accidental/malicious <code>notify</code> on a public lock, overly generous <code>notifyAll</code>, and spurious wakeups.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When maintaining legacy code, why is <code>notifyAll()</code> safer than <code>notify()</code> even when threads wait for the same condition?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> If an unrelated thread accidentally or maliciously waits on the same object, <code>notify()</code> could wake only that unrelated thread and swallow the signal—leaving the real waiting thread stuck forever. <code>notifyAll()</code> guarantees all eligible threads re-check their condition.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-80.html">&larr; Item 80</a>
+      <a class="btn" href="../10-concurrency.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="item-82.html">Next: Item 82 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

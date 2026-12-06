@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 10: Obey the general contract when overriding equals — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../02-methods-common-to-all-objects.html">Ch 3</a>
+        <span>/</span>
+        <strong>Item 10</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=58" target="_blank" rel="noopener">Open PDF (p. 58)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-10">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Methods Common to All Objects &middot; Item 10 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-10" class="item-card">
+      <div class="item-header">
+        <h3>Item 10: Obey the general contract when overriding equals</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=58" target="_blank" rel="noopener">PDF p. 58</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Collections like <code>List</code>, <code>Set</code>, and <code>Map</code> rely on <code>equals</code> forming a mathematical equivalence relation across objects. If your <code>equals</code> violates symmetry, transitivity, consistency, or non-nullity—or accidentally overloads instead of overriding—<code>contains()</code>, deduplication, and map lookups break unpredictably.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine sorting socks into matching pairs where "matches" means <code>equals()</code>. If a striped sock claims it matches a plain white sock, but the plain white sock insists it doesn't match the striped sock (broken symmetry), or red-at-(1,2) matches plain-(1,2) and plain-(1,2) matches blue-(1,2) yet red doesn't match blue (broken transitivity), nobody can tell which drawer holds which pair. The safest move for unique active entities like <code>Thread</code> is not to override <code>equals</code> at all; for value classes, follow the 4-step recipe so every pair obeys the rules of an equivalence class.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>First check whether you even need to override <code>equals</code> (skip if instances are inherently unique like <code>Thread</code>, logical equality isn't needed like <code>Pattern</code>, superclass already handles it, or the class is instance-controlled like an <code>enum</code>).</li>
+            <li>Start with <code>if (o == this) return true;</code> as a fast-path reference check, then check type with <code>if (!(o instanceof MyType)) return false;</code> (which also returns <code>false</code> for <code>null</code>, eliminating explicit <code>o == null</code> checks).</li>
+            <li>Cast <code>MyType other = (MyType) o;</code> and compare every <strong>significant</strong> field: <code>==</code> for primitives (except <code>Float.compare</code> / <code>Double.compare</code> for <code>NaN</code> and <code>-0.0</code>), <code>Objects.equals</code> for nullable references, and <code>Arrays.equals</code> for arrays.</li>
+            <li>Always annotate with <code>@Override</code> so the signature is <code>equals(Object o)</code> rather than an accidental overload <code>equals(MyType o)</code>, and verify symmetry, transitivity, and consistency with unit tests (or generate via <code>AutoValue</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 1) Overloads instead of overriding!
+public boolean equals(PhoneNumber pn) { ... }
+
+// 2) Breaks Liskov substitution (rejects subclasses like CounterPoint)
+@Override public boolean equals(Object o) {
+  if (o == null || o.getClass() != getClass()) return false;
+  ...
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@Override public boolean equals(Object o) {
+  if (o == this) return true;
+  if (!(o instanceof PhoneNumber)) return false;
+  PhoneNumber pn = (PhoneNumber) o;
+  return pn.lineNum == lineNum
+      &amp;&amp; pn.prefix == prefix
+      &amp;&amp; pn.areaCode == areaCode;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Writing and testing <code>equals</code> manually is boilerplate-heavy; prefer <code>AutoValue</code> or IDE generation (with unit tests for IDE-generated code), and compare cheap/likely-to-differ fields first.</li>
+            <li><strong>When NOT to use:</strong> Do not override <code>equals</code> for active entities (<code>Thread</code>), instance-controlled flyweights/enums, or private classes whose <code>equals</code> is never called (optionally throw <code>AssertionError</code>).</li>
+            <li><strong>How it breaks:</strong> Extending an instantiable class and adding a value field (like <code>ColorPoint extends Point</code> or <code>java.sql.Timestamp extends java.util.Date</code>) makes it impossible to preserve both symmetry and transitivity—use composition (e.g., <code>ColorPoint</code> holding a private <code>Point</code> + <code>asPoint()</code> view) instead; likewise, never depend on unreliable network resources like <code>java.net.URL</code>'s DNS lookup in <code>equals</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why is it impossible to extend a concrete <code>Point(int x, int y)</code> class with <code>ColorPoint(int x, int y, Color color)</code> and satisfy the <code>equals</code> contract? Write the clean composition-based alternative with a view method.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              If <code>ColorPoint.equals</code> rejects plain <code>Point</code>, it breaks symmetry (<code>p.equals(cp)</code> is true, <code>cp.equals(p)</code> is false). If it does color-blind comparisons against <code>Point</code>, it breaks transitivity (<code>RED(1,2) == Point(1,2) == BLUE(1,2)</code> yet <code>RED != BLUE</code>) and risks <code>StackOverflowError</code> against a sibling <code>SmellPoint</code>. Replacing <code>extends</code> with <code>getClass()</code> breaks Liskov substitution for non-value subclasses like <code>CounterPoint</code>. Fix via composition:
+              <pre><code>public class ColorPoint {
+  private final Point point;
+  private final Color color;
+  public ColorPoint(int x, int y, Color color) {
+    point = new Point(x, y);
+    this.color = Objects.requireNonNull(color);
+  }
+  public Point asPoint() { return point; }
+  @Override public boolean equals(Object o) {
+    if (!(o instanceof ColorPoint)) return false;
+    ColorPoint cp = (ColorPoint) o;
+    return cp.point.equals(point) &amp;&amp; cp.color.equals(color);
+  }
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You add an <code>equals</code> method to <code>CaseInsensitiveString</code> that returns <code>true</code> when compared to an ordinary <code>String</code> matching case-insensitively, then put a <code>CaseInsensitiveString("Polish")</code> into a <code>List</code> and call <code>list.contains("polish")</code>. What goes wrong?</summary>
+            <div class="qa-answer">
+              Symmetry is violated: <code>cis.equals("polish")</code> returns <code>true</code>, but <code>"polish".equals(cis)</code> returns <code>false</code> because <code>String</code> knows nothing about <code>CaseInsensitiveString</code>. Once symmetry is broken, <code>list.contains("polish")</code> has undefined behavior across JDK implementations (returning <code>false</code> in OpenJDK). Never attempt one-way interoperability with foreign types in <code>equals</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer checks <code>if (o == null) return false;</code> before <code>if (!(o instanceof MyType)) return false;</code>, and compares a <code>double</code> field using <code>Double.equals(a, b)</code>. What are the two issues?</summary>
+            <div class="qa-answer">
+              1) The explicit <code>o == null</code> check is redundant because <code>null instanceof MyType</code> is specified by the JLS to evaluate to <code>false</code>. 2) Calling <code>Double.equals(a, b)</code> (or <code>Float.equals</code>) autoboxes both primitives on every comparison; use <code>Double.compare(a, b) == 0</code> and <code>Float.compare(a, b) == 0</code> instead.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-09.html">&larr; Item 9</a>
+      <a class="btn" href="../02-methods-common-to-all-objects.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="item-11.html">Next: Item 11 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

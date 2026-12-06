@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 77: Don’t ignore exceptions — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../09-exceptions.html">Ch 10</a>
+        <span>/</span>
+        <strong>Item 77</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=331" target="_blank" rel="noopener">Open PDF (p. 331)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-77">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 10: Exceptions &middot; Item 77 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-77" class="item-card">
+      <div class="item-header"><h3>Item 77: Don’t ignore exceptions</h3><a class="page-link" href="../01-effective-java.pdf#page=331" target="_blank" rel="noopener">PDF p. 331</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>An empty <code>catch</code> block defeats the entire purpose of Java's exception mechanism—forcing callers to handle exceptional conditions. Silently swallowing either checked or unchecked exceptions lets a broken program limp along until it fails much later in an unrelated module with no trace of the original cause.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Writing an empty <code>catch</code> block is like hearing a fire alarm in an office building, walking over with duct tape to silence the bell, and telling no one. You might get lucky if it was burnt toast, or the building could burn down twenty minutes later with everyone wondering why nobody evacuated. Letting an exception propagate at least fails fast and points directly to the fire.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Handle the exception with genuine recovery logic, translate and rethrow it, or let it propagate so the program fails fast with a clean stack trace.</li>
+            <li>Only ignore an exception in rare, provably safe cases (such as closing a read-only <code>FileInputStream</code> or falling back to a safe default on <code>Future.get</code> timeout).</li>
+            <li>Whenever ignoring is intentionally justified, name the catch parameter <code>ignored</code> and add a comment explaining <em>why</em> ignoring it is safe.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Empty catch block silently hides bugs &amp; failures
+try {
+    numColors = future.get(1L, TimeUnit.SECONDS);
+} catch (TimeoutException | ExecutionException e) {
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>int numColors = 4; // Default; guaranteed sufficient for any map
+try {
+    numColors = future.get(1L, TimeUnit.SECONDS);
+} catch (TimeoutException | ExecutionException ignored) {
+    // Use default: minimal coloring is desirable, not required
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Propagating or logging exceptions may require wrapping or adjusting method signatures, whereas empty catches seem like a quick shortcut.</li>
+            <li><strong>When NOT to use:</strong> Even in the valid <code>FileInputStream.close()</code> or fallback-default cases, ignoring is only acceptable if the state was unmodified or a sound invariant fallback already exists—otherwise log or propagate.</li>
+            <li><strong>How it breaks:</strong> Swallowing an unexpected <code>NullPointerException</code> or <code>IllegalStateException</code> inside a broad <code>catch (Exception e) {}</code> causes silent data corruption that surfaces hours later far from the real bug.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>You have a non-critical optimization cache lookup wrapped in a <code>Future&lt;Integer&gt;</code> with a 50ms timeout; if it times out or fails, falling back to a direct computation is completely safe. Write the clean <code>try-catch</code> block following Item 77's exact convention.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>int result = computeDirectly();
+try {
+    result = cacheFuture.get(50L, TimeUnit.MILLISECONDS);
+} catch (TimeoutException | ExecutionException ignored) {
+    // Safe to ignore: computeDirectly() already provides the exact fallback value
+}</code></pre>
+              <strong>Check:</strong> Catch variable is named <code>ignored</code> and accompanied by a clear comment explaining why ignoring is safe (and <code>InterruptedException</code> is handled/propagated separately rather than swallowed).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why is ignoring an exception while closing a read-only <code>FileInputStream</code> generally safe, whereas ignoring an exception while closing a <code>FileOutputStream</code> is dangerous?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> For a read-only input stream, you haven't modified the file and already read the data you needed. For an output stream, <code>close()</code> flushes buffered writes to disk—ignoring an exception there can silently lose written data.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer writes <code>catch (InterruptedException ignored) {}</code> inside a <code>Future.get()</code> fallback block. What is wrong with ignoring <code>InterruptedException</code> here?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Swallowing <code>InterruptedException</code> erases the thread's interrupt status and prevents graceful cancellation/shutdown. Either propagate it, or restore the interrupt flag via <code>Thread.currentThread().interrupt()</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-76.html">&larr; Item 76</a>
+      <a class="btn" href="../09-exceptions.html">Ch 10 Hub</a>
+      <a class="btn btn-primary" href="item-78.html">Next: Item 78 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 58: Prefer for-each loops to traditional for loops — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 58</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=285" target="_blank" rel="noopener">Open PDF (p. 285)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-58">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 58 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-58" class="item-card">
+      <div class="item-header">
+        <h3>Item 58: Prefer for-each loops to traditional for loops</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=285" target="_blank" rel="noopener">PDF p. 285</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Traditional <code>for</code> loops expose index and iterator variables multiple times per loop header, creating boilerplate clutter, tying code to array vs. collection syntax, and inviting subtle nested-iterator bugs that skip elements or throw <code>NoSuchElementException</code>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a conveyor belt that automatically hands you the next item one by one ("for each card in deck"), versus manually tracking two clipboards and advancing index pointers by hand. When you manage two nested manual clipboards, it is shockingly easy to advance the outer clipboard inside the inner loop—making a 6&times;6 dice table print only the 6 doubles (1-1 through 6-6) without even throwing an error!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Use <code>for (Element e : elements)</code> for collections, arrays, and any custom type implementing <code>Iterable&lt;E&gt;</code>; it generates code essentially identical in speed to a manual loop.</li>
+            <li>Read <code>:</code> as "in" ("for each element <code>e</code> in <code>elements</code>").</li>
+            <li>When designing a type representing a group of elements, consider implementing <code>Iterable&lt;E&gt;</code> even if it does not implement <code>Collection</code>.</li>
+            <li>Fall back to traditional loops/iterators only for the three cases <code>for-each</code> cannot express: destructive filtering, in-place element replacement, and parallel lockstep iteration.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// BUG: i.next() is called inside inner loop!
+for (Iterator&lt;Suit&gt; i = suits.iterator(); i.hasNext(); )
+    for (Iterator&lt;Rank&gt; j = ranks.iterator(); j.hasNext(); )
+        deck.add(new Card(i.next(), j.next()));</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Clean, zero-boilerplate nested iteration
+for (Suit suit : suits)
+    for (Rank rank : ranks)
+        deck.add(new Card(suit, rank));</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Zero performance penalty compared to hand-written index or iterator loops, even on arrays.</li>
+            <li><strong>When NOT to use:</strong> You cannot use <code>for-each</code> for (1) <strong>destructive filtering</strong> (removing items while iterating—use <code>Collection.removeIf</code> or explicit <code>Iterator.remove</code>), (2) <strong>transforming</strong> elements in a list or array in place (need <code>ListIterator</code> or index <code>a[i] = ...</code>), or (3) <strong>parallel iteration</strong> over multiple collections in lockstep.</li>
+            <li><strong>How it breaks:</strong> In nested manual iterator loops over two collections of the same size (like two 6-sided dice <code>faces</code>), calling <code>i.next()</code> inside the inner loop does <em>not</em> throw <code>NoSuchElementException</code>—it finishes silently and outputs only the 6 doubles instead of 36 pairs!</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the exact 3 situations where a <code>for-each</code> loop cannot be used, and show how Java 8 replaces explicit iterator removal for filtering a <code>Collection&lt;String&gt;</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>The 3 situations: (1) <strong>Destructive filtering</strong>, (2) <strong>Transforming/replacing</strong> list or array elements in place, (3) <strong>Parallel iteration</strong> across multiple collections in lockstep.</p>
+              <pre><code>// Java 8+ destructive filtering without explicit iterator:
+strings.removeIf(s -&gt; s.isEmpty());</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why does the buggy nested iterator loop over <code>suits</code> (4) and <code>ranks</code> (13) throw <code>NoSuchElementException</code>, whereas the same bug over two <code>faces</code> (6) collections does not?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> When <code>suits</code> is smaller than <code>ranks</code> (or not a multiple), <code>i.next()</code> runs out on the 5th rank of the first outer pass and throws. When both collections have size 6, <code>i.next()</code> and <code>j.next()</code> advance in lockstep and both exhaust after 6 steps, silently producing only 6 pairs instead of 36.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>You want to double every integer in an <code>int[] scores</code> array in place. Why does <code>for (int s : scores) s *= 2;</code> leave the array unchanged?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The <code>for-each</code> loop variable <code>s</code> holds a copy of each element value, not a reference to the array slot. Transforming elements in place requires a traditional index-based <code>for</code> loop (or <code>ListIterator.set</code> for a <code>List</code>).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-57.html">&larr; Item 57</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-59.html">Next: Item 59 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

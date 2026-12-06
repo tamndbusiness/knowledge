@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 28: Prefer lists to arrays — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 28</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=147" target="_blank" rel="noopener">Open PDF (p. 147)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-28">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 28 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-28" class="item-card">
+      <div class="item-header">
+        <h3>Item 28: Prefer lists to arrays</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=147" target="_blank" rel="noopener">PDF p. 147</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Arrays are <em>covariant</em> and <em>reified</em>, whereas generics are <em>invariant</em> and <em>erased</em>. Mixing them either triggers delayed runtime <code>ArrayStoreException</code> bugs or forces illegal generic array creation (<code>new E[]</code>) and unchecked casts that compromise type safety.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An array is like a shipping container that remembers at runtime "I only hold Longs" (reified), yet lets you hand it to someone asking for an "Object container" (covariant)—so they try to shove a String inside and the dock alarm goes off at runtime (<code>ArrayStoreException</code>). A <code>List&lt;Long&gt;</code> is stricter at the blueprint stage (invariant): the compiler won't let you pretend it's a <code>List&lt;Object&gt;</code>, catching the mistake before the ship ever leaves port. Because lists erase their type tag at runtime while arrays enforce theirs, Java refuses to let you build an array of generic boxes.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Understand the two mismatches: <code>Sub[]</code> is a subtype of <code>Super[]</code> (covariant, runtime-checked), while <code>List&lt;Sub&gt;</code> is unrelated to <code>List&lt;Super&gt;</code> (invariant, compile-time-checked).</li>
+            <li>Never attempt to instantiate non-reifiable arrays like <code>new List&lt;String&gt;[1]</code>, <code>new List&lt;E&gt;[]</code>, or <code>new E[]</code>—the compiler rejects them to protect type safety.</li>
+            <li>When designing generic classes (like <code>Chooser&lt;T&gt;</code>) or hitting unchecked array-cast warnings (<code>(T[]) choices.toArray()</code>), replace <code>T[]</code> with <code>List&lt;T&gt;</code>.</li>
+            <li>Copy inputs into a <code>new ArrayList&lt;&gt;(choices)</code> and read via <code>list.get(idx)</code> so the code compiles with zero warnings.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class Chooser&lt;T&gt; {
+  private final T[] choiceArray;
+  public Chooser(Collection&lt;T&gt; choices) {
+    // Unchecked cast warning: Object[] to T[]
+    choiceArray = (T[]) choices.toArray();
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class Chooser&lt;T&gt; {
+  private final List&lt;T&gt; choiceList;
+  public Chooser(Collection&lt;T&gt; choices) {
+    choiceList = new ArrayList&lt;&gt;(choices);
+  }
+  public T choose() {
+    return choiceList.get(
+      ThreadLocalRandom.current().nextInt(choiceList.size()));
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Using <code>List&lt;T&gt;</code> instead of <code>T[]</code> is slightly more verbose and adds minor indirection/boxing overhead compared to raw arrays.</li>
+            <li><strong>When NOT to use:</strong> Low-level foundational generic containers (like <code>ArrayList</code> or <code>HashMap</code>) and performance-critical primitive buffers (<code>int[]</code>, <code>double[]</code>) must still use arrays internally (Item 29).</li>
+            <li><strong>How it breaks:</strong> If <code>new List&lt;String&gt;[1]</code> were allowed, assigning it to <code>Object[] objects</code> and storing a <code>List&lt;Integer&gt;</code> at <code>objects[0]</code> would succeed due to erasure—then <code>stringLists[0].get(0)</code> would throw a <code>ClassCastException</code> with no explicit cast in sight.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Trace the 5-line thought experiment from Item 28 showing why Java bans <code>new List&lt;String&gt;[1]</code>, and name the only parameterized type that IS reifiable (and therefore legal in array creation).</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>List&lt;String&gt;[] stringLists = new List&lt;String&gt;[1]; // (1) Hypothetical
+List&lt;Integer&gt; intList = List.of(42);              // (2)
+Object[] objects = stringLists;                   // (3) Legal: arrays are covariant
+objects[0] = intList;                             // (4) Succeeds! Runtime type is List[], not List&lt;String&gt;[]
+String s = stringLists[0].get(0);                 // (5) ClassCastException!</code></pre>
+              <p>Because generics are erased, step (4) does not throw <code>ArrayStoreException</code>—both <code>List&lt;Integer&gt;</code> and <code>List&lt;String&gt;</code> erase to <code>List</code>. The only reifiable parameterized types are unbounded wildcard types like <code>List&lt;?&gt;</code> and <code>Map&lt;?, ?&gt;</code>.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: Why does <code>Object[] a = new Long[1]; a[0] = "hi";</code> compile and throw <code>ArrayStoreException</code>, while <code>List&lt;Object&gt; l = new ArrayList&lt;Long&gt;();</code> fails to compile?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Arrays are covariant (<code>Long[]</code> is a subtype of <code>Object[]</code>) and reified (<code>Long[]</code> checks element types at runtime). Generic lists are invariant (<code>ArrayList&lt;Long&gt;</code> is not a subtype of <code>List&lt;Object&gt;</code>), catching the bug at compile time.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why is <code>choiceArray = (T[]) choices.toArray();</code> risky even if it compiles with a warning, whereas <code>new ArrayList&lt;&gt;(choices)</code> has zero warnings?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>choices.toArray()</code> returns <code>Object[]</code> at runtime because <code>T</code> is erased—the cast to <code>T[]</code> is unchecked and causes harmless (or dangerous if leaked) heap pollution. <code>ArrayList&lt;T&gt;</code> avoids array creation in client code altogether.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-27.html">&larr; Item 27</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-29.html">Next: Item 29 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

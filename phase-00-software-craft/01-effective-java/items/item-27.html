@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 27: Eliminate unchecked warnings — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 27</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=144" target="_blank" rel="noopener">Open PDF (p. 144)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-27">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 27 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-27" class="item-card">
+      <div class="item-header">
+        <h3>Item 27: Eliminate unchecked warnings</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=144" target="_blank" rel="noopener">PDF p. 144</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Every unchecked warning signals a place where the compiler cannot verify type safety, meaning a hidden runtime <code>ClassCastException</code> is lurking. Ignoring harmless warnings trains developers to tune out compiler output, masking new warnings that indicate real bugs.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Treat compiler warnings like check-engine lights on a dashboard. If you ignore a loose gas-cap warning for months, you won't notice the day the oil-pressure light turns on right next to it. Fix every warning you can; for the rare cast you can mathematically prove is safe, put a tiny piece of tape over just that specific gauge (<code>@SuppressWarnings("unchecked")</code> on a local variable) and write a sticky note explaining why the engine won't blow up.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Eliminate trivial warnings immediately (e.g., use the diamond operator <code>new HashSet&lt;&gt;()</code> instead of raw <code>new HashSet()</code>).</li>
+            <li>When an unchecked cast is unavoidable (such as array-backed collections), prove to yourself that runtime type invariants cannot be violated.</li>
+            <li>Because <code>@SuppressWarnings</code> cannot go on a <code>return</code> statement, declare a local variable for the cast and annotate only that variable declaration—never an entire class or long method.</li>
+            <li>Write a concise comment directly above the annotation explaining the exact proof of type safety.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@SuppressWarnings("unchecked") // Too broad!
+public &lt;T&gt; T[] toArray(T[] a) {
+  if (a.length &lt; size)
+    return (T[]) Arrays.copyOf(elements, size, a.getClass());
+  ...
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public &lt;T&gt; T[] toArray(T[] a) {
+  if (a.length &lt; size) {
+    // Safe: copied array has the exact runtime type T[] of 'a'
+    @SuppressWarnings("unchecked") T[] result =
+      (T[]) Arrays.copyOf(elements, size, a.getClass());
+    return result;
+  }
+  ...
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Extracting a single-use local variable adds 2–3 lines of boilerplate in methods like <code>toArray</code>, in exchange for isolating the suppression.</li>
+            <li><strong>When NOT to use:</strong> Never apply <code>@SuppressWarnings("unchecked")</code> if you cannot write a clear, airtight comment proving why the cast cannot fail—if the proof feels shaky, the cast probably isn't safe.</li>
+            <li><strong>How it breaks:</strong> Putting <code>@SuppressWarnings("unchecked")</code> at the class or large-method level silently hides future unrelated unchecked casts added during maintenance, letting <code>ClassCastException</code> slip into production.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>ArrayList.toArray(T[] a)</code>, why won't <code>@SuppressWarnings("unchecked") return (T[]) Arrays.copyOf(...);</code> compile, and how do you fix both the warning and the scope without suppressing the rest of the method?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Java forbids placing <code>@SuppressWarnings</code> on statements like <code>return</code> because it is only legal on declarations. Fix it by assigning the cast to a local variable inside the <code>if</code> block:</p>
+              <pre><code>// Safe: a.getClass() ensures the new array has runtime type T[]
+@SuppressWarnings("unchecked") T[] result =
+  (T[]) Arrays.copyOf(elements, size, a.getClass());
+return result;</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: A legacy class has <code>@SuppressWarnings("unchecked")</code> at the top of the class declaration. A junior developer adds a new method with a buggy raw-type cast. What happens?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The compiler emits zero warnings because class-level suppression silences every unchecked warning inside the entire class, letting the buggy cast compile cleanly and fail at runtime.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why did Joshua Bloch insist on writing a comment every time you add <code>@SuppressWarnings("unchecked")</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Two reasons: (1) if you struggle to articulate why the operation is safe, you often discover it actually isn't; (2) it stops future maintainers from accidentally breaking the invariant you relied on.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-26.html">&larr; Item 26</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-28.html">Next: Item 28 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

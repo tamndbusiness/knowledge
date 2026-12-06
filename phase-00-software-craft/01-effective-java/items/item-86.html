@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 86: Implement Serializable with great caution — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../11-serialization.html">Ch 12</a>
+        <span>/</span>
+        <strong>Item 86</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=364" target="_blank" rel="noopener">Open PDF (p. 364)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-86">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Serialization &middot; Item 86 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-86" class="item-card">
+      <div class="item-header"><h3>Item 86: Implement Serializable with great caution</h3><a class="page-link" href="../01-effective-java.pdf#page=364" target="_blank" rel="noopener">PDF p. 364</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Adding two words—<code>implements Serializable</code>—looks effortless, yet permanently freezes your internal fields as part of your exported public API, opens a hidden backdoor constructor (<code>readObject</code>) that can violate invariants, and multiplies your cross-version compatibility testing burden across every release.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Implementing <code>Serializable</code> is like turning your restaurant's messy backstage kitchen layout into a published tourist map. Once customers memorize where every fridge and spice rack sits (the default serialized fields), you can never remodel the kitchen without breaking old maps—and worse, strangers can sneak through the back delivery door (<code>readObject</code>) without passing the front host stand (constructors).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Weigh long-term costs before adding <code>implements Serializable</code>: implement it for value classes or collection components only when frameworks require it, and avoid it on active entities (e.g., thread pools) or non-static inner classes.</li>
+            <li>Always declare an explicit <code>private static final long serialVersionUID</code> so adding a convenience method never silently changes the generated SHA-1 UID and throws <code>InvalidClassException</code>.</li>
+            <li>Avoid making classes designed for inheritance serializable (and avoid extending <code>Serializable</code> in interfaces); if a stateful extendable class must be serializable, make <code>finalize()</code> <code>final</code> and implement <code>readObjectNoData()</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Extendable serializable class missing UID, final finalize, &amp; noData guard
+public abstract class BaseService implements Serializable {
+    private int state;
+    // Inner class also must NEVER implement Serializable!
+    class Helper implements Serializable { }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Omit Serializable on extendable/inner classes; or if mandatory:
+public abstract class BaseService implements Serializable {
+    private static final long serialVersionUID = 1L;
+    @Override protected final void finalize() {} // Stops finalizer attacks
+    private void readObjectNoData() throws InvalidObjectException {
+        throw new InvalidObjectException("Stream data required");
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Refusing <code>Serializable</code> on a base class designed for inheritance keeps the base clean, but forces any subclass that wants default serialization to rely on an accessible parameterless superclass constructor (or else use a serialization proxy).</li>
+            <li><strong>When NOT to use:</strong> Never implement <code>Serializable</code> on non-static inner classes—their compiler-generated synthetic enclosing references and anonymous/local class names are unspecified, leaving their serialized form ill-defined. (Static member classes may implement it.)</li>
+            <li><strong>How it breaks:</strong> Omitting <code>serialVersionUID</code> causes a compiler-computed SHA-1 hash over every member (including synthetic methods); even adding one helper method breaks deserialization of older streams with <code>InvalidClassException</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose you write a non-serializable base class <code>AbstractAsset</code> designed for inheritance, and a subclass <code>StockAsset implements Serializable</code> wants to use standard Java serialization. What constructor requirement must <code>AbstractAsset</code> satisfy?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public abstract class AbstractAsset {
+    protected AbstractAsset() { } // Accessible parameterless constructor
+}</code></pre>
+              <strong>Check:</strong> Normal deserialization of a serializable subclass whose superclass is non-serializable requires an accessible (typically <code>protected</code> or <code>public</code>) parameterless constructor on the superclass—otherwise subclasses must adopt the serialization proxy pattern (Item 90).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What is the purpose of <code>readObjectNoData()</code> in a stateful serializable class designed for inheritance?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> If a serializable superclass is later added to an existing serializable class, older streams lack data for the new superclass's fields. Without <code>readObjectNoData()</code> throwing <code>InvalidObjectException</code>, those fields silently default to zero/<code>false</code>/<code>null</code>, violating invariants.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does implementing <code>Serializable</code> undermine Item 15 ("Minimize the accessibility of classes and members") when you accept the default serialized form?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The default serialized form encodes every non-transient private and package-private instance field into the byte stream, permanently turning internal representation details into part of the class's public exported API.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-85.html">&larr; Item 85</a>
+      <a class="btn" href="../11-serialization.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="item-87.html">Next: Item 87 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

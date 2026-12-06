@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 74: Document all exceptions thrown by each method — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../09-exceptions.html">Ch 10</a>
+        <span>/</span>
+        <strong>Item 74</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=325" target="_blank" rel="noopener">Open PDF (p. 325)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-74">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 10: Exceptions &middot; Item 74 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-74" class="item-card">
+      <div class="item-header"><h3>Item 74: Document all exceptions thrown by each method</h3><a class="page-link" href="../01-effective-java.pdf#page=325" target="_blank" rel="noopener">PDF p. 325</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>If a method omits or collapses its exception contract (e.g., writing <code>throws Exception</code> or leaving unchecked exceptions undocumented), callers cannot tell what preconditions exist or what failures they must recover from. Undocumented interface exceptions also make different implementations behave unpredictably.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Method documentation is the safety label on a power tool. Checked exceptions in the <code>throws</code> clause are mandatory safety locks you must click before the saw turns on, while unchecked exceptions in Javadoc <code>@throws</code> tags are the warning stickers ("Do not insert wet wood—kickback will occur"). Writing <code>throws Exception</code> is like slapping one giant sticker saying "Something bad might happen"—completely useless to the operator.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Declare each checked exception individually in the method's <code>throws</code> clause (never declare <code>throws Exception</code> or <code>throws Throwable</code>, except on <code>main</code>).</li>
+            <li>Document the exact conditions under which <strong>both</strong> checked and unchecked exceptions are thrown using Javadoc <code>@throws</code> tags, especially on interfaces.</li>
+            <li>Never put unchecked exceptions in the method signature's <code>throws</code> clause—using <code>@throws</code> without <code>throws</code> visually signals to callers that the exception is unchecked.</li>
+            <li>If many methods in a class throw the same unchecked exception for the same reason (e.g., <code>NullPointerException</code> on any <code>null</code> arg), document it once in the class-level Javadoc.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Obscures all checked exceptions &amp; mixes unchecked into signature
+public void transfer(Account dst, int cents)
+        throws Exception, IllegalArgumentException { ... }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>/**
+ * @throws InsufficientFundsException if balance is below {@code cents}
+ * @throws IllegalArgumentException if {@code cents &lt;= 0}
+ * @throws NullPointerException if {@code dst} is null
+ */
+public void transfer(Account dst, int cents)
+        throws InsufficientFundsException { ... }</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Exhaustively documenting every propagated unchecked exception is an ideal that can drift if an underlying third-party dependency adds a new unchecked exception in a later release.</li>
+            <li><strong>When NOT to use:</strong> Do not repeat <code>@throws NullPointerException</code> on every single method of a class when a single class-level Javadoc statement covers all methods uniformly; <code>main(String[] args)</code> is the sole method allowed to declare <code>throws Exception</code>.</li>
+            <li><strong>How it breaks:</strong> Putting <code>throws Exception</code> on a public method forces every caller into broad catch-all blocks and hides every specific checked exception thrown in the same context.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the Javadoc and signature for a method <code>readSlice(int offset, int length)</code> that throws checked <code>IOException</code> on disk errors and unchecked <code>IndexOutOfBoundsException</code> when <code>offset &lt; 0</code> or <code>length &lt; 0</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>/**
+ * Reads a byte slice from the backing store.
+ *
+ * @throws IOException if an I/O error occurs while reading
+ * @throws IndexOutOfBoundsException if {@code offset &lt; 0} or {@code length &lt; 0}
+ */
+public byte[] readSlice(int offset, int length) throws IOException { ... }</code></pre>
+              <strong>Check:</strong> Only checked <code>IOException</code> appears in <code>throws</code>; unchecked <code>IndexOutOfBoundsException</code> appears only in <code>@throws</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer puts <code>throws IllegalArgumentException</code> in the method signature "so callers see it in autocomplete." Why does Effective Java advise against this?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Callers rely on the presence or absence of an exception in the <code>throws</code> clause to distinguish checked from unchecked exceptions. Documenting unchecked exceptions with Javadoc <code>@throws</code> (without <code>throws</code>) preserves that critical visual distinction.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why is documenting unchecked exceptions in <code>@throws</code> especially critical for <code>interface</code> methods?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Unchecked exceptions document the method's preconditions, forming part of the interface's general contract so multiple independent implementations fail consistently on invalid inputs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-73.html">&larr; Item 73</a>
+      <a class="btn" href="../09-exceptions.html">Ch 10 Hub</a>
+      <a class="btn btn-primary" href="item-75.html">Next: Item 75 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

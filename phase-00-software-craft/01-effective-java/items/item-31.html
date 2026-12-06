@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 31: Use bounded wildcards to increase API flexibility — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 31</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=160" target="_blank" rel="noopener">Open PDF (p. 160)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-31">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 31 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-31" class="item-card">
+      <div class="item-header">
+        <h3>Item 31: Use bounded wildcards to increase API flexibility</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=160" target="_blank" rel="noopener">PDF p. 160</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Because parameterized types are invariant, a <code>Stack&lt;Number&gt;</code> cannot accept an <code>Iterable&lt;Integer&gt;</code> in <code>pushAll(Iterable&lt;E&gt;)</code> or drain into a <code>Collection&lt;Object&gt;</code> in <code>popAll(Collection&lt;E&gt;)</code>—crippling perfectly valid subtype/supertype interoperability.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <strong>PECS (Producer-Extends, Consumer-Super)</strong> as a funnel and a bucket. If a parameter is a <em>producer</em> handing fruits into your blender for smoothies (<code>pushAll</code> reading from <code>src</code>), you only need fruits that are <em>at least</em> a kind of Fruit (<code>? extends Fruit</code>—apples or bananas both blend fine). If a parameter is a <em>consumer</em> catching what your machine outputs (<code>popAll</code> pouring <code>Integer</code>s into <code>dst</code>), it can be any bucket big enough to hold integers—an <code>Integer</code> bucket, a <code>Number</code> bucket, or a general <code>Object</code> tub (<code>? super Integer</code>).</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Apply <strong>PECS</strong> to every input parameter: use <code>&lt;? extends T&gt;</code> if the parameter produces <code>T</code> values for your method to read, and <code>&lt;? super T&gt;</code> if it consumes <code>T</code> values you write into it.</li>
+            <li>If a parameter both produces and consumes <code>T</code>, do <strong>not</strong> use a wildcard—require an exact match <code>T</code>.</li>
+            <li>Never use bounded wildcard types as return types; return <code>Set&lt;E&gt;</code>, not <code>Set&lt;? extends E&gt;</code>, so callers aren't forced to wrestle with wildcards.</li>
+            <li>Remember that <code>Comparable</code> and <code>Comparator</code> are always consumers (<code>&lt;T extends Comparable&lt;? super T&gt;&gt;</code>), and if a type parameter appears only once in a method signature, replace it with a wildcard (using a private generic helper for wildcard capture when writing back, as in <code>swap</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Invariant: rejects Stack&lt;Number&gt;.pushAll(ints)
+public void pushAll(Iterable&lt;E&gt; src) { ... }
+public void popAll(Collection&lt;E&gt; dst) { ... }
+
+// Rejects List&lt;ScheduledFuture&lt;?&gt;&gt;
+public static &lt;T extends Comparable&lt;T&gt;&gt; T max(List&lt;T&gt; list)</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public void pushAll(Iterable&lt;? extends E&gt; src) { ... }
+public void popAll(Collection&lt;? super E&gt; dst) { ... }
+
+public static &lt;T extends Comparable&lt;? super T&gt;&gt; T max(
+    List&lt;? extends T&gt; list) { ... }</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Signatures like <code>&lt;T extends Comparable&lt;? super T&gt;&gt; T max(List&lt;? extends T&gt; list)</code> look intimidating to API authors, even though they make call sites effortless.</li>
+            <li><strong>When NOT to use:</strong> Do not put bounded wildcards on return types, and do not use wildcards when an input parameter both reads and writes the same type (e.g., sorting/reversing in place via a typed parameter, or <code>swap(List&lt;?&gt;)</code> needing a private capture helper).</li>
+            <li><strong>How it breaks:</strong> Writing <code>list.set(i, list.set(j, list.get(i)))</code> directly inside <code>swap(List&lt;?&gt; list, int i, int j)</code> fails to compile because you cannot insert an <code>Object</code> back into <code>List&lt;?&gt;</code> without a private generic capture helper <code>swapHelper(List&lt;E&gt; list, int i, int j)</code>.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Update <code>public static &lt;E&gt; Set&lt;E&gt; union(Set&lt;E&gt; s1, Set&lt;E&gt; s2)</code> with PECS so <code>Set&lt;Number&gt; nums = union(Set.of(1, 3), Set.of(2.0, 4.0));</code> compiles cleanly in Java 8+. Then write <code>swap(List&lt;?&gt; list, int i, int j)</code> using the wildcard capture idiom.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>// Both inputs produce E; return type stays Set&lt;E&gt; (no wildcard!)
+public static &lt;E&gt; Set&lt;E&gt; union(Set&lt;? extends E&gt; s1,
+                                 Set&lt;? extends E&gt; s2) { ... }
+
+public static void swap(List&lt;?&gt; list, int i, int j) {
+  swapHelper(list, i, j);
+}
+private static &lt;E&gt; void swapHelper(List&lt;E&gt; list, int i, int j) {
+  list.set(i, list.set(j, list.get(i)));
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: Why does <code>max(List&lt;ScheduledFuture&lt;?&gt;&gt;)</code> fail with <code>&lt;T extends Comparable&lt;T&gt;&gt;</code> yet succeed with <code>&lt;T extends Comparable&lt;? super T&gt;&gt;</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>ScheduledFuture</code> does not implement <code>Comparable&lt;ScheduledFuture&gt;</code> directly; it extends <code>Delayed</code>, which extends <code>Comparable&lt;Delayed&gt;</code>. Because <code>Comparable</code> is a consumer of <code>T</code>, <code>Comparable&lt;? super T&gt;</code> accepts supertypes like <code>Delayed</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why is returning <code>Set&lt;? extends E&gt;</code> from <code>union</code> an API antipattern?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Wildcards in return types leak complexity onto every caller, forcing client variables and downstream methods to accept wildcard types instead of clean <code>Set&lt;E&gt;</code>. Properly used wildcards should be invisible to users.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-30.html">&larr; Item 30</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-32.html">Next: Item 32 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

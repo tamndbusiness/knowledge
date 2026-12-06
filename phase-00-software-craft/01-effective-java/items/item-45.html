@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 45: Use streams judiciously — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../06-lambdas-and-streams.html">Ch 7</a>
+        <span>/</span>
+        <strong>Item 45</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=224" target="_blank" rel="noopener">Open PDF (p. 224)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-45">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 7: Lambdas and Streams &middot; Item 45 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-45" class="item-card">
+      <div class="item-header">
+        <h3>Item 45: Use streams judiciously</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=224" target="_blank" rel="noopener">PDF p. 224</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Forcing every loop into a giant, clever stream pipeline—or trying to process <code>char</code> values or early-exit/checked-exception logic inside lambdas—produces cryptic, unmaintainable, and sometimes subtly buggy code.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A stream pipeline is a lazy assembly line: nothing moves until you press the terminal "Go" button (like <code>collect</code> or <code>forEach</code>), making it effortless to filter, transform, group, and search sequences. But an assembly line hates U-turns and emergency stops: if you need to mutate local variables, throw checked exceptions, or <code>break</code>/<code>return</code> early, an ordinary <code>for</code> loop is cleaner—and most real programs shine when you combine tasteful streams with clean helper methods and loops.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Always include a terminal operation; a stream pipeline without one is a silent no-op due to lazy evaluation.</li>
+            <li>Keep pipelines readable: extract messy inner logic (like <code>alphabetize(word)</code> in the <code>Anagrams</code> dictionary example) into named helper methods and name lambda parameters clearly.</li>
+            <li>Never stream <code>char</code> values via <code>String.chars()</code> without caution—it returns an <code>IntStream</code>, not a stream of <code>char</code>s!</li>
+            <li>Use streams for transforming, filtering, grouping, aggregating, and searching; use iterative code blocks when you must modify non-final locals, <code>return</code>/<code>break</code>/<code>continue</code>, or throw checked exceptions.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Stream overuse: unreadable nested char stream!
+words.collect(groupingBy(word -&gt; word.chars().sorted()
+  .collect(StringBuilder::new,
+    (sb, c) -&gt; sb.append((char) c),
+    StringBuilder::append).toString()))
+  .values().stream()...</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Tasteful hybrid: helper method + concise stream
+try (Stream&lt;String&gt; words = Files.lines(dictionary)) {
+  words.collect(groupingBy(word -&gt; alphabetize(word)))
+    .values().stream()
+    .filter(group -&gt; group.size() &gt;= minGroupSize)
+    .forEach(g -&gt; System.out.println(g.size() + ": " + g));
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Mapping an element to a new value in a stream discards the earlier-stage value; if you need both later, you must either build verbose pair objects or invert the mapping (e.g., recovering exponent <code>p</code> from a Mersenne prime via <code>mp.bitLength()</code>).</li>
+            <li><strong>When NOT to use:</strong> Loops requiring mutable local accumulators, early <code>return</code>/<code>break</code>/<code>continue</code>, checked exception propagation, or <code>char</code>-by-<code>char</code> processing.</li>
+            <li><strong>How it breaks:</strong> Writing <code>"Hello world!".chars().forEach(System.out::print);</code> prints <code>721011081081113211911111410810033</code> because <code>chars()</code> produces an <code>IntStream</code> and resolves <code>PrintStream.print(int)</code> instead of <code>print(char)</code>.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the stream pipeline to print the first 20 Mersenne primes (2<sup>p</sup> &minus; 1 where <code>p</code> is prime) preceded by their exponent <code>p</code>, using the "invert the mapping" trick without pair objects.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>static Stream&lt;BigInteger&gt; primes() {
+  return Stream.iterate(TWO, BigInteger::nextProbablePrime);
+}
+
+primes().map(p -&gt; TWO.pow(p.intValueExact()).subtract(ONE))
+  .filter(mersenne -&gt; mersenne.isProbablePrime(50))
+  .limit(20)
+  .forEach(mp -&gt; System.out.println(mp.bitLength() + ": " + mp));</code></pre>
+              <p>Because a Mersenne number 2<sup>p</sup> &minus; 1 has exactly <code>p</code> bits in binary, <code>mp.bitLength()</code> inverts the mapping to recover <code>p</code> cleanly.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: You write <code>stream.map(x -&gt; validate(x)).filter(Objects::nonNull);</code> inside a helper method and notice <code>validate</code> never runs. Why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Stream pipelines are evaluated lazily—only intermediate operations were chained with no terminal operation, making the entire pipeline a silent no-op.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why is <code>alphabetize(String)</code> in Item 45 implemented with <code>toCharArray()</code> and <code>Arrays.sort()</code> instead of streams, and what naming convention should methods returning streams follow?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Java has no primitive <code>CharStream</code> (<code>chars()</code> yields <code>IntStream</code>), making stream-based character processing clunky and slower. Methods returning streams should be named with plural nouns describing their elements (e.g., <code>primes()</code>).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-44.html">&larr; Item 44</a>
+      <a class="btn" href="../06-lambdas-and-streams.html">Ch 7 Hub</a>
+      <a class="btn btn-primary" href="item-46.html">Next: Item 46 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

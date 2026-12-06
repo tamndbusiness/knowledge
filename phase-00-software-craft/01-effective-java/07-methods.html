@@ -17,744 +17,83 @@
         <strong>Ch 8 (Items 49–56)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="01-effective-java.pdf#page=248" target="_blank" rel="noopener">Open PDF (p. 248)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="ej-ch07">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="01-effective-java.pdf#page=248" target="_blank" rel="noopener">Open PDF (p. 248)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 8 · Items 49–56</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Chapter 8 &middot; Items 49–56</span>
       <h1>Methods</h1>
       <p>How to validate inputs, defend class invariants, design unambiguous signatures and return types, and document API contracts.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="items">0 / 8 items completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Item</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to item">
-        <a href="#item-49">Item 49</a>
-        <a href="#item-50">Item 50</a>
-        <a href="#item-51">Item 51</a>
-        <a href="#item-52">Item 52</a>
-        <a href="#item-53">Item 53</a>
-        <a href="#item-54">Item 54</a>
-        <a href="#item-55">Item 55</a>
-        <a href="#item-56">Item 56</a>
-      </nav>
-    </div>
-
-    <article id="item-49" class="item-card">
-      <div class="item-header">
-        <h3>Item 49: Check parameters for validity</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=248" target="_blank" rel="noopener">PDF p. 248</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>If a method or constructor accepts invalid inputs without checking at entry, it can fail mid-computation with a cryptic error, silently return a wrong value, or leave an object corrupted and violate failure atomicity far from the bug's origin.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of an airport security checkpoint at the terminal entrance. You inspect boarding passes and luggage before letting anyone near the planes, because catching a problem at the gate is instant and clear. Letting an invalid passenger wander onto the tarmac and only noticing mid-flight makes the root cause almost impossible to trace and damages everything along the way. For internal staff rooms that only your own crew enters, quick badge spot-checks (assertions) suffice, while public doors need enforced turnstiles.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Document all parameter restrictions on public and protected methods using Javadoc <code>@throws</code> tags (typically <code>IllegalArgumentException</code>, <code>IndexOutOfBoundsException</code>, or <code>NullPointerException</code>).</li>
-            <li>Enforce null checks inline or upfront with <code>Objects.requireNonNull(arg, "message")</code> and array/list bounds with Java 9's <code>Objects.checkIndex</code>, <code>checkFromToIndex</code>, or <code>checkFromIndexSize</code>.</li>
-            <li>Pay special attention to constructors and factories that store parameters for later use, because deferred failures are notoriously hard to debug.</li>
-            <li>Use <code>assert</code> statements in unexported private/package-private helper methods where you control all call sites.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>public PeriodConfig(Strategy strategy, int retries) {
-    // Stores bad inputs silently; fails much later
-    this.strategy = strategy;
-    this.retries = retries;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public PeriodConfig(Strategy strategy, int retries) {
-    this.strategy = Objects.requireNonNull(strategy, "strategy");
-    if (retries &lt; 0)
-        throw new IllegalArgumentException("retries &lt; 0: " + retries);
-    this.retries = retries;
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Upfront checks add minimal runtime overhead (and <code>assert</code> costs nothing unless <code>-ea</code> is enabled), while saving hours of debugging delayed failures.</li>
-            <li><strong>When NOT to use:</strong> Skip expensive pre-checks when the computation itself implicitly validates the input and throws the exact documented exception—for example, <code>Collections.sort(List)</code> compares elements during sorting and naturally throws <code>ClassCastException</code> if they are not mutually comparable.</li>
-            <li><strong>How it breaks:</strong> Relying blindly on implicit checks can mutate part of an object before throwing (destroying failure atomicity) or throw the wrong exception type unless you use exception translation; also, placing arbitrary parameter restrictions unnecessarily limits callers.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a <code>public BigInteger mod(BigInteger m)</code> signature with proper Javadoc and parameter validation, plus a <code>private static void sort(long[] a, int offset, int length)</code> helper using assertions.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>/**
- * @param  m the modulus, which must be positive
- * @return this mod m
- * @throws ArithmeticException if m is less than or equal to 0
- */
-public BigInteger mod(BigInteger m) {
-    if (m.signum() &lt;= 0)
-        throw new ArithmeticException("Modulus &lt;= 0: " + m);
-    return ...;
-}
-
-private static void sort(long[] a, int offset, int length) {
-    assert a != null;
-    assert offset &gt;= 0 &amp;&amp; offset &lt;= a.length;
-    assert length &gt;= 0 &amp;&amp; length &lt;= a.length - offset;
-    // Do the computation
-}</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>A static factory wraps an <code>int[]</code> into a <code>List</code> view without calling <code>Objects.requireNonNull</code>. Why is this worse than failing immediately?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Passing <code>null</code> succeeds at factory return time and only throws <code>NullPointerException</code> later when a caller reads from the <code>List</code>, hiding the origin of the bad reference and complicating debugging.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>You add <code>assert index &gt;= 0;</code> to a <code>public</code> API method to validate user input. What happens in production?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Assertions are disabled by default unless the JVM runs with <code>-ea</code>, so the check silently disappears in production. Public/protected methods must use explicit runtime checks, reserving <code>assert</code> for unexported methods.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-50" class="item-card">
-      <div class="item-header">
-        <h3>Item 50: Make defensive copies when needed</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=252" target="_blank" rel="noopener">PDF p. 252</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Storing or returning a reference to a caller-accessible mutable object (like <code>java.util.Date</code> or an array) lets callers mutate your internal state behind your back, breaking class invariants and corrupting collections like <code>Set</code> or <code>Map</code>.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine signing an immutable legal contract on a shared Google Doc that the other party still has edit rights to. Even if you verify every word before signing, they can change the numbers five seconds later—or even while you are reading the page. To make the contract truly fixed, you print your own photocopy first, verify the words on your photocopy, and only ever hand back fresh photocopies when someone asks to see it. Better yet, write it with immutable stone tablets like <code>Instant</code> so nobody can edit them at all.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Prefer immutable component types (such as <code>Instant</code>, <code>LocalDateTime</code>, or <code>ZonedDateTime</code> instead of obsolete <code>Date</code>) so defensive copying is unnecessary.</li>
-            <li>When a constructor or method must accept a mutable parameter and retain it, make a defensive copy <em>before</em> validating it, and validate the copy—not the original—to defeat TOCTOU (time-of-check/time-of-use) race attacks.</li>
-            <li>Avoid <code>clone()</code> when copying parameters whose type can be subclassed by untrusted callers; use a constructor or static factory (e.g., <code>new Date(d.getTime())</code>).</li>
-            <li>In accessors, return defensive copies of mutable internal fields (and remember nonzero-length arrays are always mutable) or return an immutable view.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>public Period(Date start, Date end) {
-    if (start.compareTo(end) &gt; 0) // Checked BEFORE copy!
-        throw new IllegalArgumentException();
-    this.start = start; // Caller can mutate later
-    this.end   = end;
-}
-public Date end() { return end; } // Exposes internal field</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public Period(Date start, Date end) {
-    this.start = new Date(start.getTime()); // Copy FIRST
-    this.end   = new Date(end.getTime());
-    if (this.start.compareTo(this.end) &gt; 0) // Validate copy
-        throw new IllegalArgumentException();
-}
-public Date end() { return new Date(end.getTime()); }</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Defensive copying allocates extra objects and copies data on construction and access, which may be noticeable on hot paths or large arrays.</li>
-            <li><strong>When NOT to use:</strong> Skip defensive copies when the copy cost is prohibitive and the caller is trusted (e.g., package-private partners) or when the API specifies an explicit handoff/transfer of ownership (such as wrapper classes), provided the contract documents that callers must not mutate the object.</li>
-            <li><strong>How it breaks:</strong> Calling <code>param.clone()</code> on a nonfinal type like <code>Date</code> lets a malicious subclass record a static reference to the returned object and mutate it later; validating before copying leaves a TOCTOU window open to concurrent threads.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Spot the two vulnerabilities in: <code>public Period(Date start, Date end) { if (start.after(end)) throw new IllegalArgumentException(); this.start = (Date) start.clone(); this.end = (Date) end.clone(); }</code> and rewrite it safely.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p>1) Validation occurs <em>before</em> copying (TOCTOU race window). 2) <code>Date</code> is nonfinal, so a malicious subclass could override <code>clone()</code> to retain a reference.</p>
-              <pre><code>public Period(Date start, Date end) {
-    this.start = new Date(start.getTime());
-    this.end   = new Date(end.getTime());
-    if (this.start.compareTo(this.end) &gt; 0)
-        throw new IllegalArgumentException(this.start + " after " + this.end);
-}</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Why is <code>clone()</code> safe inside <code>Period.end()</code>'s accessor even though it is unsafe inside <code>Period</code>'s constructor?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Because the constructor already replaced any untrusted subclass with a genuine <code>java.util.Date</code> via <code>new Date(d.getTime())</code>, so the internal field's runtime class is guaranteed not to be a malicious subclass (though <code>new Date(end.getTime())</code> is still clearer).
-            </div>
-          </details>
-          <details class="qa">
-            <summary>A class inserts a caller-provided mutable object into an internal <code>HashSet</code> without copying it, even though the class itself is not immutable. What breaks?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> If the caller mutates the object after insertion, its <code>hashCode</code>/<code>equals</code> behavior changes while inside the <code>HashSet</code>, corrupting the set's invariants and making lookups fail.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-51" class="item-card">
-      <div class="item-header">
-        <h3>Item 51: Design method signatures carefully</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=257" target="_blank" rel="noopener">PDF p. 257</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Poorly named methods, bloated convenience surfaces, long lists of identically typed parameters, concrete parameter types, and opaque <code>boolean</code> flags cause silent argument-transposition bugs and trap callers in rigid APIs.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of ordering at a counter with a 12-blank paper form full of unlabeled checkboxes like "Yes/No" and six consecutive integer boxes. Customers will inevitably swap two numbers without noticing and get the wrong meal. A great API breaks complex requests into small orthogonal steps, uses labeled options like <code>CELSIUS</code> instead of mystery <code>true</code>/<code>false</code> switches, and accepts any standard container ("bring any cup") rather than demanding one specific brand.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Choose clear, consistent names following standard conventions, and skip marginal "shorthand" convenience methods ("when in doubt, leave it out").</li>
-            <li>Keep parameter lists to <strong>four parameters or fewer</strong>; shorten long lists by splitting into orthogonal methods (e.g., <code>List.subList</code> + <code>indexOf</code>), grouping related parameters into a static member helper class, or adapting the Builder pattern for method invocation.</li>
-            <li>Favor interfaces over implementation classes for parameter types (<code>Map</code> instead of <code>HashMap</code>) so callers are never forced into needless copies.</li>
-            <li>Prefer two-element <code>enum</code> types over <code>boolean</code> parameters unless the boolean's meaning is unmistakable from the method name.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Concrete type + opaque boolean + too many args
-public static Thermometer create(
-    HashMap&lt;String, Double&gt; calib, boolean celsius,
-    int min, int max, int step, int precision) { ... }</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public enum TemperatureScale { FAHRENHEIT, CELSIUS }
-
-public static Thermometer newInstance(
-    Map&lt;String, Double&gt; calib,
-    TemperatureScale scale,
-    RangeSpec range) { ... }</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Introducing a parameter helper class or two-element enum adds a small type declaration, but prevents silent parameter-order errors and allows future expansion (like adding <code>KELVIN</code> to <code>TemperatureScale</code>) without adding new methods.</li>
-            <li><strong>When NOT to use:</strong> Keep a <code>boolean</code> parameter if its meaning is completely obvious from the method name (e.g., <code>setVisible(true)</code>), and do not split a method so aggressively that you bloat an interface for implementors.</li>
-            <li><strong>How it breaks:</strong> Long runs of identical types like <code>(int fromIndex, int toIndex, int min, int max)</code> compile cleanly when transposed at call sites and silently compute garbage at runtime.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Name the three techniques from Item 51 for shortening a 7-parameter method signature, and explain how <code>java.util.List</code> avoids 3-parameter sublist search methods.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p>1) <strong>Break into orthogonal methods</strong>: <code>List</code> provides <code>subList(from, to)</code> which composes with single-arg <code>indexOf(e)</code> or <code>lastIndexOf(e)</code> instead of dedicated 3-arg methods. 2) <strong>Helper parameter object</strong> (typically a static member class, e.g., combining rank + suit into <code>Card</code>). 3) <strong>Method-invocation Builder</strong> (an object with setters and an <code>execute()</code> method).</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>A library declares <code>void export(HashMap&lt;String, Data&gt; rows)</code>. Why does this hurt callers using <code>TreeMap</code> or <code>ConcurrentHashMap</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Requiring a concrete class forces callers holding any other <code>Map</code> implementation (or a <code>TreeMap</code> submap) to allocate and copy all entries into a new <code>HashMap</code> just to call the method. Using <code>Map&lt;String, Data&gt;</code> avoids the copy.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Why does <code>Thermometer.newInstance(TemperatureScale.CELSIUS)</code> scale better across releases than <code>Thermometer.newInstance(boolean isCelsius)</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Aside from making call sites self-documenting, you can later add <code>KELVIN</code> to <code>TemperatureScale</code> and refactor scale-specific behavior onto the enum constants without adding new factory methods or breaking existing callers.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-52" class="item-card">
-      <div class="item-header">
-        <h3>Item 52: Use overloading judiciously</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=259" target="_blank" rel="noopener">PDF p. 259</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Overridden methods are dispatched dynamically based on the object's runtime class, whereas overloaded methods are resolved statically at compile time based solely on declared parameter types—causing counterintuitive dispatch bugs when combined with inheritance, autoboxing, or method references.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Overriding is like opening a package at delivery to see what is actually inside and handing it to the right specialist. Overloading is like a mail sorter who never opens the box and picks a conveyor belt purely by reading the generic label printed on the outside ("Collection"). Even if a <code>HashSet</code> or <code>ArrayList</code> sits inside a variable typed <code>Collection&lt;?&gt;</code>, the compiler locks in the <code>Collection&lt;?&gt;</code> overload before the program even runs.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Follow the conservative policy: <strong>never export two overloadings with the same number of parameters</strong>; give methods distinct names instead (like <code>ObjectOutputStream</code>'s <code>writeBoolean</code>, <code>writeInt</code>, <code>writeLong</code>).</li>
-            <li>Never overload a varargs method (except the Item 53 fixed-arity performance pattern).</li>
-            <li>Where overloading with equal arity is unavoidable (e.g., constructors), ensure corresponding parameter types are <strong>radically different</strong>—impossible for any non-null expression to cast to both—and avoid overloading different functional interfaces in the same argument position (compile with <code>-Xlint:overloads</code>).</li>
-            <li>If retrofitting an existing class forces overlapping overloads (like <code>String.contentEquals(StringBuffer)</code> and <code>contentEquals(CharSequence)</code>), forward the more specific overload to the more general so both behave identically.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Static overload resolution picks Collection&lt;?&gt; every time!
-public static String classify(Set&lt;?&gt; s) { return "Set"; }
-public static String classify(List&lt;?&gt; l) { return "List"; }
-public static String classify(Collection&lt;?&gt; c) {
-    return "Unknown Collection";
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Single method checks runtime type explicitly
-public static String classify(Collection&lt;?&gt; c) {
-    return c instanceof Set  ? "Set" :
-           c instanceof List ? "List" : "Unknown Collection";
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Distinct method names (<code>writeInt</code> vs. <code>write</code>) are slightly longer, but eliminate ambiguity for callers and pair cleanly with matching getters/readers (<code>readInt</code>).</li>
-            <li><strong>When NOT to use:</strong> Overloading with the same parameter count is harmless when types are radically different (e.g., <code>ArrayList(int)</code> vs. <code>ArrayList(Collection)</code>, or unrelated classes like <code>String</code> and <code>Throwable</code>) or when all overloads delegate to produce identical behavior.</li>
-            <li><strong>How it breaks:</strong> Autoboxing broke <code>List&lt;Integer&gt;.remove(int)</code> vs. <code>remove(E)</code>—<code>list.remove(i)</code> removes by index while <code>set.remove(i)</code> removes by value—and overloading functional interfaces causes <code>exec.submit(System.out::println)</code> to fail compilation because <code>submit</code> overloads <code>Runnable</code> and <code>Callable&lt;T&gt;</code> while <code>println</code> is itself overloaded (inexact method reference).</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Given <code>Set&lt;Integer&gt; set</code> and <code>List&lt;Integer&gt; list</code> both holding <code>[-3, -2, -1, 0, 1, 2]</code>, what does a loop calling <code>set.remove(i); list.remove(i);</code> for <code>i = 0, 1, 2</code> print, and how do you fix it?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <p>It prints <code>[-3, -2, -1] [-2, 0, 2]</code>! <code>set.remove(i)</code> autoboxes <code>int</code> to <code>Integer</code> (removing values 0, 1, 2), whereas <code>list.remove(i)</code> selects <code>List.remove(int index)</code> and deletes indices 0, 1, and 2 as the list shifts. Fix by casting or boxing: <code>list.remove((Integer) i);</code> or <code>list.remove(Integer.valueOf(i));</code>.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Why does <code>new Thread(System.out::println).start()</code> compile while <code>exec.submit(System.out::println)</code> fails to compile?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>ExecutorService.submit</code> overloads <code>Runnable</code> and <code>Callable&lt;T&gt;</code> in the same parameter position, and <code>System.out::println</code> is an inexact method reference (because <code>println</code> is overloaded). Do not overload methods with different functional interfaces in the same argument position.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Suppose you must add an overload <code>process(CharSequence)</code> alongside legacy <code>process(StringBuffer)</code>. How do you keep callers safe?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Ensure both overloads do the exact same thing on the same object by having the more specific overload forward directly to the more general one: <code>return process((CharSequence) sb);</code>.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-53" class="item-card">
-      <div class="item-header">
-        <h3>Item 53: Use varargs judiciously</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=266" target="_blank" rel="noopener">PDF p. 266</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Varargs (<code>T...</code>) accept zero or more arguments by allocating an array on every call; using a bare varargs parameter when at least one argument is required pushes a compile-time mistake into a runtime failure and forces ugly empty-array checks.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A varargs parameter is like an open shopping bag handed to the cashier: a customer might walk up holding an empty bag when the rule actually requires buying at least one item. Instead of shouting "Bag cannot be empty!" at the register (runtime), make the first item mandatory in their left hand and put only the extra items in the bag (<code>firstArg, remainingArgs...</code>). Also, remember the store has to manufacture a fresh paper bag on every single checkout—for ultra-busy lanes, keep 0-to-3-item express trays ready.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>When a method requires one or more arguments, declare the required parameter(s) <em>before</em> the varargs parameter: <code>static int min(int firstArg, int... remainingArgs)</code>.</li>
-            <li>Initialize the accumulator from <code>firstArg</code> and iterate cleanly over <code>remainingArgs</code> with a <code>for-each</code> loop—no length check needed.</li>
-            <li>In empirically proven performance-critical APIs (like <code>EnumSet.of</code>), overload fixed-arity methods for 0–3 arguments plus one varargs fallback for 4+ arguments to skip array allocation on the 95% common path.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Calling min() compiles, then blows up at runtime!
-static int min(int... args) {
-    if (args.length == 0)
-        throw new IllegalArgumentException("Too few arguments");
-    int min = args[0];
-    for (int i = 1; i &lt; args.length; i++)
-        if (args[i] &lt; min) min = args[i];
-    return min;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Compiler rejects min() with zero arguments
-static int min(int firstArg, int... remainingArgs) {
-    int min = firstArg;
-    for (int arg : remainingArgs)
-        if (arg &lt; min) min = arg;
-    return min;
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Every call to a varargs method allocates and initializes a new array; the 5-overload pattern (0, 1, 2, 3, and <code>a1, a2, a3, rest...</code>) avoids that allocation in common calls at the cost of API surface verbosity.</li>
-            <li><strong>When NOT to use:</strong> Do not add the 5-overload pattern everywhere—only use it after profiling proves varargs array allocations are a bottleneck (as in <code>EnumSet</code>).</li>
-            <li><strong>How it breaks:</strong> Using <code>min(int... args)</code> compiles <code>min()</code> silently and throws only at runtime; also, passing a primitive array vs. an object array to <code>Arrays.asList</code> or varargs overloads can trigger subtle type/allocation surprises.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Show the exact 5-overload pattern from Item 53 for a performance-critical method <code>public void foo(...)</code> where 95% of calls pass 3 or fewer <code>int</code> arguments.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public void foo() { }
-public void foo(int a1) { }
-public void foo(int a1, int a2) { }
-public void foo(int a1, int a2, int a3) { }
-public void foo(int a1, int a2, int a3, int... rest) { }</code></pre>
-              <p>Now array allocation occurs only when 4 or more arguments are passed.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>A helper method computes the average of 1+ numbers using <code>double avg(double... nums)</code> and checks <code>nums.length == 0</code>. What are the two defects of this signature?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> (1) Calling <code>avg()</code> with zero arguments compiles cleanly and fails only at runtime; (2) the body needs boilerplate length checking and indexing instead of a clean <code>for-each</code> loop starting from <code>firstArg</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Why did <code>EnumSet.of</code> define five overloads (1 through 5 elements plus varargs) instead of a single varargs factory?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Because <code>EnumSet</code> was designed as a zero-overhead replacement for bit fields, and allocating an array on every 1-to-5-element <code>EnumSet.of(...)</code> call would hurt performance in hot code.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-54" class="item-card">
-      <div class="item-header">
-        <h3>Item 54: Return empty collections or arrays, not nulls</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=268" target="_blank" rel="noopener">PDF p. 268</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Returning <code>null</code> instead of an empty collection or zero-length array forces every caller to write defensive null checks forever; any single caller who forgets triggers a <code>NullPointerException</code>—often years later when an uncommon empty case first happens.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine asking a cheese shop for its current stock list and the clerk throws a missing-slip error at you instead of handing back a blank sheet of paper. A blank list still works seamlessly with "for each item on the list" or "does the list contain Stilton?"—zero extra special cases needed. And if you worry about wasting paper on blank sheets, you can hand out the same laminated, read-only blank sheet (<code>Collections.emptyList()</code> or a shared <code>new Cheese[0]</code>) every time.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>By default, return a copy or collection directly: <code>return new ArrayList&lt;&gt;(cheesesInStock);</code> (or <code>cheesesInStock.toArray(new Cheese[0])</code> for arrays).</li>
-            <li>If profiling proves empty-container allocations hurt performance, return a shared immutable empty collection via <code>Collections.emptyList()</code>, <code>Collections.emptySet()</code>, or <code>Collections.emptyMap()</code>.</li>
-            <li>For optimized array returns, reuse a single <code>private static final Cheese[] EMPTY_CHEESE_ARRAY = new Cheese[0];</code> constant passed to <code>toArray(EMPTY_CHEESE_ARRAY)</code>—zero-length arrays are immutable.</li>
-            <li>Never pre-size the array passed to <code>toArray(new Cheese[cheesesInStock.size()])</code>; passing a zero-length array is actually faster on modern JVMs.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>public List&lt;Cheese&gt; getCheeses() {
-    return cheesesInStock.isEmpty() ? null
-        : new ArrayList&lt;&gt;(cheesesInStock);
-}
-// Also avoid preallocating toArray size:
-// return cheesesInStock.toArray(new Cheese[cheesesInStock.size()]);</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Collections (or Collections.emptyList() if proven hot):
-public List&lt;Cheese&gt; getCheeses() {
-    return cheesesInStock.isEmpty() ? Collections.emptyList()
-        : new ArrayList&lt;&gt;(cheesesInStock);
-}
-// Arrays:
-private static final Cheese[] EMPTY_CHEESE_ARRAY = new Cheese[0];
-public Cheese[] getCheeseArray() {
-    return cheesesInStock.toArray(EMPTY_CHEESE_ARRAY);
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Returning <code>new ArrayList&lt;&gt;(cheesesInStock)</code> allocates a small empty object when empty; sharing <code>Collections.emptyList()</code> or <code>EMPTY_CHEESE_ARRAY</code> eliminates even that tiny allocation.</li>
-            <li><strong>When NOT to use:</strong> Do not jump straight to the <code>Collections.emptyList()</code> or <code>EMPTY_CHEESE_ARRAY</code> micro-optimization unless measurements prove allocation matters—and never try to "optimize" by returning <code>null</code>.</li>
-            <li><strong>How it breaks:</strong> Callers expecting an iterable or list omit <code>if (list != null)</code> checks and crash with <code>NullPointerException</code> in production only on rare empty results; also, <code>Collections.emptyList()</code> is immutable, so document if callers must not mutate the returned list.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write both the standard and allocation-free array-returning versions of <code>getCheeses()</code> from a <code>List&lt;Cheese&gt; cheesesInStock</code> field, and explain why <code>new Cheese[cheesesInStock.size()]</code> should NOT be passed to <code>toArray</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>// Standard:
-public Cheese[] getCheeses() {
-    return cheesesInStock.toArray(new Cheese[0]);
-}
-// Zero-allocation empty case:
-private static final Cheese[] EMPTY_CHEESE_ARRAY = new Cheese[0];
-public Cheese[] getCheesesOpt() {
-    return cheesesInStock.toArray(EMPTY_CHEESE_ARRAY);
-}</code></pre>
-              <p>Benchmarking (Shipilëv) shows preallocating <code>new Cheese[cheesesInStock.size()]</code> is slower than passing a zero-length array <code>new Cheese[0]</code> because the JVM optimizes zero-length <code>toArray</code> directly.</p>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>A teammate returns <code>null</code> when a search finds zero items to "avoid allocating an empty <code>ArrayList</code>." Why are both premises flawed?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> (1) Premature micro-optimization without profiling violates Item 67; (2) you can return <code>Collections.emptyList()</code> (or a shared <code>new T[0]</code> array) with zero per-call allocation anyway, without forcing null checks on callers.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>You switch <code>getCheeses()</code> from <code>return new ArrayList&lt;&gt;(cheesesInStock)</code> to returning <code>Collections.emptyList()</code> when empty. What subtle caller assumption could break?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>Collections.emptyList()</code> is immutable, whereas <code>new ArrayList&lt;&gt;()</code> is mutable. If callers previously mutated the returned list (e.g., <code>cheeses.add(...)</code>), they will now get <code>UnsupportedOperationException</code> on empty results unless the API already specified an unmodifiable or copy-on-write return contract.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-55" class="item-card">
-      <div class="item-header">
-        <h3>Item 55: Return optionals judiciously</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=270" target="_blank" rel="noopener">PDF p. 270</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>When a method cannot always return a value, throwing an exception is costly and meant only for exceptional conditions, while returning <code>null</code> lets callers ignore absence and trigger delayed <code>NullPointerException</code>s; <code>Optional&lt;T&gt;</code> forces callers to confront possible absence explicitly without checked-exception boilerplate.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of an <code>Optional&lt;T&gt;</code> as a small sealed gift box that either holds one non-null item or is visibly empty. Unlike handing someone a bare reference that might secretly be a landmine (<code>null</code>), the sealed box makes the caller consciously decide at unboxing time: substitute a fallback (<code>orElse</code> / <code>orElseGet</code>), raise a custom alarm (<code>orElseThrow</code>), or transform what is inside (<code>map</code>). You do not put a shipping crate (<code>List</code>) inside a gift box—an empty crate already says "nothing inside."</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Return <code>Optional.empty()</code> when no result exists and <code>Optional.of(value)</code> (for guaranteed non-null) or <code>Optional.ofNullable(value)</code> when present; <strong>never return <code>null</code></strong> from an <code>Optional</code>-returning method.</li>
-            <li>On the caller side, prefer fluent methods—<code>orElse(defaultVal)</code>, <code>orElseGet(supplier)</code> (when computing the default is expensive), <code>orElseThrow(Exception::new)</code>, <code>map</code>, <code>filter</code>, <code>flatMap</code>, and Java 9's <code>or</code>, <code>ifPresentOrElse</code>, and <code>Optional::stream</code>—over manual <code>isPresent()</code> + <code>get()</code> chains.</li>
-            <li>For <code>int</code>, <code>long</code>, and <code>double</code>, return <code>OptionalInt</code>, <code>OptionalLong</code>, and <code>OptionalDouble</code> instead of double-boxed <code>Optional&lt;Integer&gt;</code>.</li>
-            <li>Never wrap container types (collections, maps, streams, arrays, optionals) in an <code>Optional</code>, and avoid <code>Optional</code> as map values, collection elements, or method parameters.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Wrapping collections, boxed primitives, or returning null
-Optional&lt;List&lt;Item&gt;&gt; findItems() { return null; }
-Optional&lt;Integer&gt; findCount() { ... }
-
-// Clunky isPresent() + get()
-Optional&lt;ProcessHandle&gt; p = ph.parent();
-String pid = p.isPresent() ? String.valueOf(p.get().pid()) : "N/A";</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Empty list directly; OptionalInt for int; fluent map/orElse
-List&lt;Item&gt; findItems() { return Collections.emptyList(); }
-OptionalInt findCount() { ... }
-
-String pid = ph.parent()
-    .map(h -&gt; String.valueOf(h.pid()))
-    .orElse("N/A");</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> An <code>Optional</code> is a heap object that adds allocation and an extra pointer indirection; in tight performance-critical loops (verified by measurement), returning <code>null</code> or throwing may be faster.</li>
-            <li><strong>When NOT to use:</strong> Never wrap collections/arrays/streams (return empty containers per Item 54), never return <code>Optional&lt;Integer&gt;</code>/<code>Long</code>/<code>Double</code> (use primitive optionals), and never use <code>Optional</code> as a map value (creates two confusing ways to mean "absent": missing key vs. key mapped to empty <code>Optional</code>).</li>
-            <li><strong>How it breaks:</strong> Passing <code>null</code> to <code>Optional.of(val)</code> throws <code>NullPointerException</code>; calling <code>.get()</code> without proving presence throws <code>NoSuchElementException</code>; calling <code>orElse(expensiveDefault())</code> eagerly evaluates the argument even when the optional is present (use <code>orElseGet</code> instead).</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Convert a <code>Stream&lt;Optional&lt;String&gt;&gt;</code> into a <code>Stream&lt;String&gt;</code> containing only present values using both the Java 8 idiom and the Java 9 idiom.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>// Java 8:
-streamOfOptionals
-    .filter(Optional::isPresent)
-    .map(Optional::get);
-
-// Java 9+:
-streamOfOptionals
-    .flatMap(Optional::stream);</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>In <code>userOpt.orElse(fetchDefaultUserFromDb())</code>, the DB query still runs even when <code>userOpt</code> is present. Why, and how do you fix it?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Java evaluates method arguments eagerly before calling <code>orElse</code>. Pass a <code>Supplier</code> to <code>orElseGet(() -&gt; fetchDefaultUserFromDb())</code> so the fallback is computed only when the <code>Optional</code> is empty.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>When can storing an <code>Optional</code> in an instance field be justified despite generally being a bad smell?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> In classes with many optional primitive fields (like <code>NutritionFacts</code>) where subclassing every combination is impossible and primitive types cannot directly represent absence, storing <code>Optional</code>s (or <code>OptionalInt</code>) aligns cleanly with getters that return <code>Optional</code>.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-56" class="item-card">
-      <div class="item-header">
-        <h3>Item 56: Write doc comments for all exposed API elements</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=275" target="_blank" rel="noopener">PDF p. 275</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Without disciplined Javadoc comments specifying preconditions, postconditions, side effects, and thread safety, callers must read implementation source code—which leaks internal details, breaks encapsulation, and causes subtle misuse bugs.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of Javadoc as the printed specification plate bolted onto an electrical appliance. A buyer needs to know the exact input voltage (preconditions / <code>@param</code> / <code>@throws</code>), what output it produces (postconditions / <code>@return</code>), and whether it emits heat or runs a fan in the background (side effects)—not the factory schematic of how the circuit board was soldered. And just like warning labels, the first line (summary description) must be unique and crisp so users scanning a catalog do not confuse two overloaded buttons.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Precede every exported class, interface, constructor, method, and field (and never rely on an undocumented public default constructor) with a doc comment describing <em>what</em> it does, not <em>how</em>.</li>
-            <li>Include <code>@param</code> for every parameter (and type parameter <code>&lt;K&gt;</code>), <code>@return</code> for non-void methods, and <code>@throws</code> for every checked and unchecked exception ("if ..."), without trailing periods on tag phrases.</li>
-            <li>Use <code>{@code ...}</code> (or <code>&lt;pre&gt;{@code ...}&lt;/pre&gt;</code>) for code fragments, <code>{@literal ...}</code> for prose containing <code>&lt;</code>, <code>&gt;</code>, <code>&amp;</code>, or abbreviations with periods like <code>{@literal M.S.}</code> in the summary sentence, <code>@implSpec</code> for subclass self-use contracts, and Java 9's <code>{@index term}</code> for search terms.</li>
-            <li>Document thread-safety and serialized form; write package/module docs in <code>package-info.java</code> / <code>module-info.java</code>; verify output by inspecting the generated HTML (with <code>-Xdoclint</code> enabled).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>/**
- * Gets item at i. Loops over array. Throws if i &lt; 0.
- * A degree e.g. M.S. or Ph.D. is checked.
- */
-E get(int index);</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>/**
- * Returns the element at the specified position in this list.
- *
- * @param index index of element to return; must be non-negative
- *        and less than the size of this list
- * @return the element at the specified position in this list
- * @throws IndexOutOfBoundsException if the index is out of range
- *         ({@code index &lt; 0 || index &gt;= this.size()})
- */
-E get(int index);</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Writing thorough contracts takes discipline upfront, and <code>@implSpec</code> requires passing <code>-tag "implSpec:a:Implementation Requirements:"</code> to Javadoc in Java 9 so the tag is not ignored.</li>
-            <li><strong>When NOT to use:</strong> Unexported internal helpers still benefit from concise doc comments for maintainability, but do not require exhaustive public-API ceremony; avoid documenting internal "how" details unless designing specifically for inheritance (<code>@implSpec</code>).</li>
-            <li><strong>How it breaks:</strong> Raw <code>&lt;</code> or <code>&amp;</code> breaks generated HTML; an abbreviation like <code>M.S. </code> (period followed by whitespace) prematurely cuts off Javadoc's first-sentence summary description; giving two overloaded methods identical first sentences confuses the class summary table.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a compliant Javadoc block for <code>public boolean isEmpty()</code> on a class designed for inheritance that self-uses <code>this.size()</code>, plus a safe summary sentence containing "B.S., M.S. or Ph.D." and an inequality <code>|r| &lt; 1</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>/**
- * Returns true if this collection is empty.
- *
- * @implSpec
- * This implementation returns {@code this.size() == 0}.
- *
- * @return true if this collection is empty
- */
-public boolean isEmpty() { ... }
-
-/**
- * A college degree, such as B.S., {@literal M.S.} or Ph.D.
- * Converges if {@literal |r| &lt; 1}.
- */</code></pre>
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Why does Javadoc truncate the summary of <code>/** Represents a degree, e.g. M.S. or Ph.D. */</code> right after <code>M.S.</code>, and how do you fix it?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Javadoc ends the summary description at the first period followed by a space, tab, or line terminator. Wrap it as <code>{@literal M.S.}</code> so the period is not followed by whitespace in the raw comment text.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>How do annotation type doc comments differ grammatically from method doc comments, and what must be documented on an enum?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Method summaries use third-person declarative verb phrases ("Returns the element..."); annotation type summaries use a verb phrase stating what it means when an element carries the annotation ("Indicates that the annotated method is..."), while annotation members use noun phrases. Enum types must document every enum constant in addition to the type and public methods.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Items in Chapter 8 (8 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="ej-item-49">
+          <span class="hub-num">Item 49</span>
+          <a href="items/item-49.html">Check parameters for validity</a>
+          <span class="hub-meta">PDF p. 248</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-50">
+          <span class="hub-num">Item 50</span>
+          <a href="items/item-50.html">Make defensive copies when needed</a>
+          <span class="hub-meta">PDF p. 252</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-51">
+          <span class="hub-num">Item 51</span>
+          <a href="items/item-51.html">Design method signatures carefully</a>
+          <span class="hub-meta">PDF p. 257</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-52">
+          <span class="hub-num">Item 52</span>
+          <a href="items/item-52.html">Use overloading judiciously</a>
+          <span class="hub-meta">PDF p. 259</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-53">
+          <span class="hub-num">Item 53</span>
+          <a href="items/item-53.html">Use varargs judiciously</a>
+          <span class="hub-meta">PDF p. 266</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-54">
+          <span class="hub-num">Item 54</span>
+          <a href="items/item-54.html">Return empty collections or arrays, not nulls</a>
+          <span class="hub-meta">PDF p. 268</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-55">
+          <span class="hub-num">Item 55</span>
+          <a href="items/item-55.html">Return optionals judiciously</a>
+          <span class="hub-meta">PDF p. 270</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-56">
+          <span class="hub-num">Item 56</span>
+          <a href="items/item-56.html">Write doc comments for all exposed API elements</a>
+          <span class="hub-meta">PDF p. 275</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
-      <a class="btn" href="06-lambdas-and-streams.html">&larr; Ch 7 (Lambdas &amp; Streams)</a>
-      <a class="btn" href="index.html">Hub</a>
-      <a class="btn btn-primary" href="08-general-programming.html">Next: Ch 9 (General Programming) &rarr;</a>
+      <a class="btn" href="06-lambdas-and-streams.html">&larr; Ch 7 (Lambdas and Streams)</a>
+      <a class="btn" href="index.html">Effective Java Hub</a>
+      <a class="btn btn-primary" href="items/item-49.html">Start Item 49 &rarr;</a>
+      <a class="btn" href="08-general-programming.html">Next: Ch 9 (General Programming) &rarr;</a>
     </div>
   </main>
 

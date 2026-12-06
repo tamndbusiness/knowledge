@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 50: Make defensive copies when needed — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 50</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=252" target="_blank" rel="noopener">Open PDF (p. 252)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-50">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 50 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-50" class="item-card">
+      <div class="item-header">
+        <h3>Item 50: Make defensive copies when needed</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=252" target="_blank" rel="noopener">PDF p. 252</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Storing or returning a reference to a caller-accessible mutable object (like <code>java.util.Date</code> or an array) lets callers mutate your internal state behind your back, breaking class invariants and corrupting collections like <code>Set</code> or <code>Map</code>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine signing an immutable legal contract on a shared Google Doc that the other party still has edit rights to. Even if you verify every word before signing, they can change the numbers five seconds later—or even while you are reading the page. To make the contract truly fixed, you print your own photocopy first, verify the words on your photocopy, and only ever hand back fresh photocopies when someone asks to see it. Better yet, write it with immutable stone tablets like <code>Instant</code> so nobody can edit them at all.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Prefer immutable component types (such as <code>Instant</code>, <code>LocalDateTime</code>, or <code>ZonedDateTime</code> instead of obsolete <code>Date</code>) so defensive copying is unnecessary.</li>
+            <li>When a constructor or method must accept a mutable parameter and retain it, make a defensive copy <em>before</em> validating it, and validate the copy—not the original—to defeat TOCTOU (time-of-check/time-of-use) race attacks.</li>
+            <li>Avoid <code>clone()</code> when copying parameters whose type can be subclassed by untrusted callers; use a constructor or static factory (e.g., <code>new Date(d.getTime())</code>).</li>
+            <li>In accessors, return defensive copies of mutable internal fields (and remember nonzero-length arrays are always mutable) or return an immutable view.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public Period(Date start, Date end) {
+    if (start.compareTo(end) &gt; 0) // Checked BEFORE copy!
+        throw new IllegalArgumentException();
+    this.start = start; // Caller can mutate later
+    this.end   = end;
+}
+public Date end() { return end; } // Exposes internal field</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public Period(Date start, Date end) {
+    this.start = new Date(start.getTime()); // Copy FIRST
+    this.end   = new Date(end.getTime());
+    if (this.start.compareTo(this.end) &gt; 0) // Validate copy
+        throw new IllegalArgumentException();
+}
+public Date end() { return new Date(end.getTime()); }</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Defensive copying allocates extra objects and copies data on construction and access, which may be noticeable on hot paths or large arrays.</li>
+            <li><strong>When NOT to use:</strong> Skip defensive copies when the copy cost is prohibitive and the caller is trusted (e.g., package-private partners) or when the API specifies an explicit handoff/transfer of ownership (such as wrapper classes), provided the contract documents that callers must not mutate the object.</li>
+            <li><strong>How it breaks:</strong> Calling <code>param.clone()</code> on a nonfinal type like <code>Date</code> lets a malicious subclass record a static reference to the returned object and mutate it later; validating before copying leaves a TOCTOU window open to concurrent threads.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Spot the two vulnerabilities in: <code>public Period(Date start, Date end) { if (start.after(end)) throw new IllegalArgumentException(); this.start = (Date) start.clone(); this.end = (Date) end.clone(); }</code> and rewrite it safely.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>1) Validation occurs <em>before</em> copying (TOCTOU race window). 2) <code>Date</code> is nonfinal, so a malicious subclass could override <code>clone()</code> to retain a reference.</p>
+              <pre><code>public Period(Date start, Date end) {
+    this.start = new Date(start.getTime());
+    this.end   = new Date(end.getTime());
+    if (this.start.compareTo(this.end) &gt; 0)
+        throw new IllegalArgumentException(this.start + " after " + this.end);
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why is <code>clone()</code> safe inside <code>Period.end()</code>'s accessor even though it is unsafe inside <code>Period</code>'s constructor?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because the constructor already replaced any untrusted subclass with a genuine <code>java.util.Date</code> via <code>new Date(d.getTime())</code>, so the internal field's runtime class is guaranteed not to be a malicious subclass (though <code>new Date(end.getTime())</code> is still clearer).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>A class inserts a caller-provided mutable object into an internal <code>HashSet</code> without copying it, even though the class itself is not immutable. What breaks?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> If the caller mutates the object after insertion, its <code>hashCode</code>/<code>equals</code> behavior changes while inside the <code>HashSet</code>, corrupting the set's invariants and making lookups fail.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-49.html">&larr; Item 49</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-51.html">Next: Item 51 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

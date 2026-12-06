@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 29: Favor generic types — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 29</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=151" target="_blank" rel="noopener">Open PDF (p. 151)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-29">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 29 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-29" class="item-card">
+      <div class="item-header">
+        <h3>Item 29: Favor generic types</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=151" target="_blank" rel="noopener">PDF p. 151</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Container classes written with <code>Object</code> (like a pre-Java-5 <code>Stack</code>) force every client to cast popped values manually, turning accidental type mismatches into runtime <code>ClassCastException</code> crashes.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An <code>Object</code>-based stack is a coat check that hands you back an unlabeled bundle and makes you guess if it's your jacket or someone else's umbrella—you only find out when you try to put it on. A generic <code>Stack&lt;E&gt;</code> stamps the ticket type right onto the class declaration. Internally, Java won't let you build an array of mystery type <code>new E[]</code>, so you either build an <code>Object[]</code> locker and label the whole locker <code>(E[])</code> once at construction, or keep it labeled <code>Object[]</code> and cast each item as you hand it back.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Add a formal type parameter (e.g., <code>public class Stack&lt;E&gt;</code>) and replace <code>Object</code> in public method signatures (<code>push(E e)</code>, <code>E pop()</code>).</li>
+            <li>When backed by an array, choose Technique 1 (preferred): declare <code>private E[] elements</code>, cast <code>(E[]) new Object[CAP]</code> once in the constructor with a documented <code>@SuppressWarnings("unchecked")</code>.</li>
+            <li>Or choose Technique 2: declare <code>private Object[] elements</code> and cast <code>@SuppressWarnings("unchecked") E result = (E) elements[--size];</code> inside <code>pop()</code>.</li>
+            <li>When the class needs domain methods on <code>E</code>, use a bounded type parameter such as <code>class DelayQueue&lt;E extends Delayed&gt;</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class Stack {
+  private Object[] elements;
+  public void push(Object e) { ... }
+  public Object pop() { ... } // Forces client cast!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class Stack&lt;E&gt; {
+  private E[] elements;
+  // elements only receives E instances via push(E), so cast is safe
+  @SuppressWarnings("unchecked")
+  public Stack() {
+    elements = (E[]) new Object[DEFAULT_INITIAL_CAPACITY];
+  }
+  public void push(E e) { ... }
+  public E pop() { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Technique 1 (casting at array creation) requires only one cast and is more readable, but causes harmless heap pollution because the runtime array type is <code>Object[]</code>, not <code>E[]</code>; Technique 2 avoids heap pollution at the cost of casting on every read.</li>
+            <li><strong>When NOT to use:</strong> Java generics do not support primitive type arguments (<code>Stack&lt;int&gt;</code> is illegal—clients must use boxed types like <code>Integer</code> or specialized primitive containers).</li>
+            <li><strong>How it breaks:</strong> If Technique 1 leaks the private <code>E[] elements</code> field outside the class (e.g., returning it directly from a <code>toArray()</code> method), the caller gets an <code>Object[]</code> disguised as <code>E[]</code> and crashes with <code>ClassCastException</code>.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Convert a <code>RingBuffer</code> with <code>Object[] buf</code>, <code>put(Object)</code>, and <code>Object take()</code> into <code>RingBuffer&lt;E&gt;</code> using Technique 2 (no heap pollution) and place <code>@SuppressWarnings("unchecked")</code> in the smallest possible scope.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public class RingBuffer&lt;E&gt; {
+  private final Object[] buf;
+  private int head, tail;
+  public RingBuffer(int cap) { buf = new Object[cap]; }
+  public void put(E e) { buf[tail++ % buf.length] = e; }
+  public E take() {
+    // Safe: put(E) only ever stores instances of E into buf
+    @SuppressWarnings("unchecked") E result = (E) buf[head++ % buf.length];
+    return result;
+  }
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: In <code>Stack&lt;E&gt;</code> using Technique 1 (<code>elements = (E[]) new Object[16]</code>), you add <code>public E[] snapshot() { return elements; }</code>. What goes wrong at runtime for <code>String[] s = stringStack.snapshot();</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>elements</code> has runtime type <code>Object[]</code>, not <code>String[]</code>. Returning it leaks the heap pollution and triggers a <code>ClassCastException</code> at the caller's invisible cast to <code>String[]</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why is <code>DelayQueue&lt;Delayed&gt;</code> legal when the class is declared <code>class DelayQueue&lt;E extends Delayed&gt;</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> In Java's subtyping rules, every type is defined as a subtype of itself, so <code>Delayed</code> satisfies <code>E extends Delayed</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-28.html">&larr; Item 28</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-30.html">Next: Item 30 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

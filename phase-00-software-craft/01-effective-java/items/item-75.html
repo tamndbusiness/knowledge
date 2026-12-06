@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 75: Include failure-capture information in detail messages — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../09-exceptions.html">Ch 10</a>
+        <span>/</span>
+        <strong>Item 75</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=327" target="_blank" rel="noopener">Open PDF (p. 327)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-75">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 10: Exceptions &middot; Item 75 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-75" class="item-card">
+      <div class="item-header"><h3>Item 75: Include failure-capture information in detail messages</h3><a class="page-link" href="../01-effective-java.pdf#page=327" target="_blank" rel="noopener">PDF p. 327</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a rare production bug triggers an uncaught exception, the stack trace's <code>toString()</code> output—class name plus detail message—is often the only evidence engineers ever see. A generic message like <code>"Index out of bounds"</code> omits the exact values that failed, making fencepost errors and rare race conditions nearly impossible to diagnose.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An exception's detail message is an aircraft black-box flight recorder, not a passenger announcement. When a plane runs into trouble, investigators don't want a polite sentence saying "Something went wrong with the altitude"—they want exact instrument numbers: target altitude, minimum floor, and actual sensor reading. Just remember not to print classified passwords onto a crash report that every mechanic will read.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Include the exact values of every parameter and field that contributed to the failure (e.g., lower bound, upper bound, and actual index).</li>
+            <li>Skip lengthy prose; the stack trace already provides file names and line numbers, and SREs read the code alongside the message.</li>
+            <li>Enforce failure capture structurally by accepting the contributing values in the exception's constructor instead of an arbitrary <code>String</code>, generating the detail message internally and saving fields for accessors.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Loses offending values; or worse, leaks secrets
+if (index &lt; 0 || index &gt;= size)
+    throw new IndexOutOfBoundsException("Bad index");
+// NEVER: "Invalid password: " + rawPassword</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class IndexOutOfBoundsException extends RuntimeException {
+    private final int lowerBound, upperBound, index;
+    public IndexOutOfBoundsException(int lowerBound, int upperBound, int index) {
+        super(String.format("Lower bound: %d, Upper bound: %d, Index: %d",
+                            lowerBound, upperBound, index));
+        this.lowerBound = lowerBound;
+        this.upperBound = upperBound;
+        this.index = index;
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Typed exception constructors centralize formatting and guarantee useful logs, but require designing dedicated constructors rather than ad-hoc strings.</li>
+            <li><strong>When NOT to use:</strong> Never include sensitive credentials, tokens, PII, or encryption keys in exception detail messages, and never confuse internal programmer detail messages with localized end-user UI messages.</li>
+            <li><strong>How it breaks:</strong> Logging only the offending index without bounds hides whether the bug was an off-by-one fencepost error (<code>index == upperBound</code>), a negative index, or a corrupted bound invariant (<code>lowerBound &gt; upperBound</code>).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a constructor for <code>PortOutOfRangeException extends IllegalArgumentException</code> that enforces failure-capture data for <code>minPort</code>, <code>maxPort</code>, and <code>actualPort</code>, and exposes accessors.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public class PortOutOfRangeException extends IllegalArgumentException {
+    private final int minPort, maxPort, actualPort;
+
+    public PortOutOfRangeException(int minPort, int maxPort, int actualPort) {
+        super(String.format("Min port: %d, Max port: %d, Actual: %d",
+                            minPort, maxPort, actualPort));
+        this.minPort = minPort;
+        this.maxPort = maxPort;
+        this.actualPort = actualPort;
+    }
+
+    public int getMinPort() { return minPort; }
+    public int getMaxPort() { return maxPort; }
+    public int getActualPort() { return actualPort; }
+}</code></pre>
+              <strong>Check:</strong> Forces every throw site to capture all three boundary values without repeating formatting logic.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An API throws <code>AuthenticationException("Login failed for token=" + apiKey)</code> to help engineers debug. Why is this a severe production bug?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Stack traces and logs are widely readable by developers, SREs, and log aggregators. Including passwords, API keys, or encryption keys in detail messages leaks secrets across monitoring systems.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Your teammate asks whether exception detail messages should be translated to the user's locale like UI banners. How do you respond?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> No. Exception detail messages are diagnostic payloads for programmers and SREs (prioritizing concise failure-capture values), whereas user-facing UI messages are separate, localized, and safe for end users.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-74.html">&larr; Item 74</a>
+      <a class="btn" href="../09-exceptions.html">Ch 10 Hub</a>
+      <a class="btn btn-primary" href="item-76.html">Next: Item 76 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

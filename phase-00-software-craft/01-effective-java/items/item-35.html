@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 35: Use instance fields instead of ordinals — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../05-enums-and-annotations.html">Ch 6</a>
+        <span>/</span>
+        <strong>Item 35</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=189" target="_blank" rel="noopener">Open PDF (p. 189)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-35">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 6: Enums and Annotations &middot; Item 35 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-35" class="item-card">
+      <div class="item-header">
+        <h3>Item 35: Use instance fields instead of ordinals</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=189" target="_blank" rel="noopener">PDF p. 189</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Deriving domain numbers from <code>enum.ordinal()</code> ties business meaning to declaration position—reordering constants, sharing the same number across two constants, or skipping unused numbers silently corrupts the data or forces ugly dummy constants.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Using <code>ordinal()</code> for an employee's salary grade is like assigning pay purely by the row someone sits in at a meeting: the moment two people share a row or someone switches seats, everyone's paycheck breaks. Instead, print the number directly onto each person's badge (a private <code>final</code> instance field initialized in the constructor) so their position in the room never matters.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Declare a <code>private final</code> instance field on the enum to hold the associated value (e.g., <code>private final int numberOfMusicians;</code>).</li>
+            <li>Add an enum constructor taking that value and assigning the field.</li>
+            <li>Pass the explicit value alongside each enum constant, allowing duplicates (<code>OCTET(8)</code>, <code>DOUBLE_QUARTET(8)</code>) and gaps (<code>DECTET(10)</code>, <code>TRIPLE_QUARTET(12)</code>).</li>
+            <li>Leave <code>ordinal()</code> strictly to general-purpose enum collections like <code>EnumSet</code> and <code>EnumMap</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public enum Ensemble {
+  SOLO, DUET, TRIO, QUARTET, QUINTET,
+  SEXTET, SEPTET, OCTET, NONET, DECTET;
+  // Breaks on reorder; can't add DOUBLE_QUARTET(8) or 12!
+  public int numberOfMusicians() { return ordinal() + 1; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public enum Ensemble {
+  SOLO(1), DUET(2), TRIO(3), QUARTET(4), QUINTET(5),
+  SEXTET(6), SEPTET(7), OCTET(8), DOUBLE_QUARTET(8),
+  NONET(9), DECTET(10), TRIPLE_QUARTET(12);
+  private final int numberOfMusicians;
+  Ensemble(int size) { this.numberOfMusicians = size; }
+  public int numberOfMusicians() { return numberOfMusicians; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Storing an instance field adds a tiny amount of code (one field, constructor, accessor) and one field slot per enum constant—negligible compared to the safety gained.</li>
+            <li><strong>When NOT to use:</strong> Only internal JDK/library builders implementing enum-keyed bit-vectors or arrays (like <code>EnumSet</code> and <code>EnumMap</code>) have any reason to call <code>ordinal()</code>.</li>
+            <li><strong>How it breaks:</strong> Persisting <code>ordinal()</code> into a database or config file means inserting a new enum constant alphabetically in the middle shifts every subsequent ordinal and silently corrupts historical records.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a <code>HttpRetryStatus</code> enum with codes <code>RATE_LIMITED(429)</code>, <code>BAD_GATEWAY(502)</code>, and <code>SERVICE_UNAVAILABLE(503)</code> without using <code>ordinal()</code>, exposing an immutable <code>code()</code> accessor.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public enum HttpRetryStatus {
+  RATE_LIMITED(429),
+  BAD_GATEWAY(502),
+  SERVICE_UNAVAILABLE(503);
+
+  private final int code;
+  HttpRetryStatus(int code) { this.code = code; }
+  public int code() { return code; }
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: You want to add <code>TRIPLE_QUARTET</code> (12 musicians) to an ordinal-based <code>Ensemble</code> enum that ends at <code>DECTET</code> (10). Why is <code>ordinal() + 1</code> stuck?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> You cannot jump from 10 to 12 with ordinals unless you invent a bogus dummy constant for 11—and you still cannot represent two constants with the same count like <code>OCTET(8)</code> and <code>DOUBLE_QUARTET(8)</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why does the <code>Enum</code> Javadoc specifically warn application programmers away from <code>ordinal()</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because <code>ordinal()</code> was designed exclusively for general-purpose enum data structures like <code>EnumSet</code> and <code>EnumMap</code>, not for carrying domain semantics that break if constants are reordered.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-34.html">&larr; Item 34</a>
+      <a class="btn" href="../05-enums-and-annotations.html">Ch 6 Hub</a>
+      <a class="btn btn-primary" href="item-36.html">Next: Item 36 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

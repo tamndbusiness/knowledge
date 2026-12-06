@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 12: Always override toString — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../02-methods-common-to-all-objects.html">Ch 3</a>
+        <span>/</span>
+        <strong>Item 12</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=76" target="_blank" rel="noopener">Open PDF (p. 76)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-12">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Methods Common to All Objects &middot; Item 12 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-12" class="item-card">
+      <div class="item-header">
+        <h3>Item 12: Always override toString</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=76" target="_blank" rel="noopener">PDF p. 76</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>The default <code>Object.toString()</code> returns an opaque class name plus hexadecimal hash code like <code>PhoneNumber@163b91</code>, making logs, debugger views, collection prints, and unit-test failure messages unreadable. When an assertion prints <code>expected {abc, 123}, but was {abc, 123}</code> because key state was omitted, diagnosing bugs wastes hours.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p><code>Object.toString()</code> is like a luggage tag that only says "Suitcase #163b91"—useless when you're trying to spot which bag belongs to Jenny at baggage claim. A good <code>toString()</code> prints a clear, readable summary label like <code>"707-867-5309"</code> so every log line, map dump (<code>{Jenny=707-867-5309}</code>), and error message speaks human English. Just be sure to provide real getter methods for the bag's contents too, so callers don't start cutting the paper tag with scissors (string parsing) to read the area code.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Override <code>toString()</code> in every instantiable value/domain class (and abstract classes whose subclasses share a representation) unless a superclass already provides an appropriate one.</li>
+            <li>Include all interesting fields in a concise, self-explanatory format (or a crisp summary like <code>"Manhattan directory (1487536 listings)"</code> if the object is huge).</li>
+            <li>Decide and document explicitly in Javadoc whether the string format is <strong>specified forever</strong> (good for standard value types like <code>PhoneNumber</code>, paired with a matching factory/constructor) or <strong>unspecified and subject to change</strong>.</li>
+            <li>Always expose programmatic accessors for every piece of data shown in <code>toString()</code> so clients never have to parse the string.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Relying on Object.toString() -&gt; "PhoneNumber@163b91"
+// Or omitting accessors so callers parse toString()!
+System.out.println("Failed: " + phoneNumber);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>/**
+ * Returns "XXX-YYY-ZZZZ" (12 chars, zero-padded).
+ */
+@Override public String toString() {
+  return String.format("%03d-%03d-%04d",
+      areaCode, prefix, lineNum);
+}
+// Plus getAreaCode(), getPrefix(), getLineNum()!</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Specifying an exact <code>toString()</code> format binds you to it for life once widely used—callers will persist and parse it, and changing it breaks them.</li>
+            <li><strong>When NOT to use:</strong> Do not write <code>toString()</code> on static utility classes (Item 4) or most <code>enum</code> types (Java's built-in enum <code>toString()</code> already returns the constant name cleanly).</li>
+            <li><strong>How it breaks:</strong> Failing to provide programmatic getters forces callers to split/regex your <code>toString()</code> output, turning an "unspecified" debug string into a brittle de facto API that breaks on any formatting tweak.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a <code>toString()</code> and Javadoc for a non-value <code>Potion</code> class where you want helpful debugging output <em>without</em> committing to the format permanently, and explain when IDE/AutoValue generation fits vs. manual formatting.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Document explicitly: <code>/** Returns a brief description of this potion. The exact details of the representation are unspecified and subject to change, but the following may be regarded as typical: "[Potion #9: type=love, smell=turpentine, look=india ink]" */</code>. AutoValue/IDE-generated <code>toString()</code> is ideal for field-dump classes like <code>Potion</code>, whereas value types with a canonical representation like <code>PhoneNumber</code> (<code>XXX-YYY-ZZZZ</code>) should format manually.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You document your <code>Potion.toString()</code> format as "unspecified and subject to change," yet your class has no getter for <code>smell</code>. Six months later, changing <code>toString()</code> breaks downstream services. Why is that on the API author?</summary>
+            <div class="qa-answer">
+              By omitting programmatic accessors for information exposed in <code>toString()</code>, you left callers no choice but to parse the string—turning an "unspecified" string into a de facto API regardless of the Javadoc disclaimer.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You specify an exact canonical format in <code>PhoneNumber.toString()</code> (<code>"XXX-YYY-ZZZZ"</code>). What companion API method should you consider adding?</summary>
+            <div class="qa-answer">
+              Provide a matching static factory method or constructor (e.g., <code>PhoneNumber.fromString(...)</code> or <code>valueOf(String)</code>) so programmers can cleanly round-trip between the object and its standard string representation, just like <code>BigInteger</code> and <code>BigDecimal</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-11.html">&larr; Item 11</a>
+      <a class="btn" href="../02-methods-common-to-all-objects.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="item-13.html">Next: Item 13 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

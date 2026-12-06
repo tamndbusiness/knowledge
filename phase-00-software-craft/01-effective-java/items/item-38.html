@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 38: Emulate extensible enums with interfaces — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../05-enums-and-annotations.html">Ch 6</a>
+        <span>/</span>
+        <strong>Item 38</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=197" target="_blank" rel="noopener">Open PDF (p. 197)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-38">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 6: Enums and Annotations &middot; Item 38 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-38" class="item-card">
+      <div class="item-header">
+        <h3>Item 38: Emulate extensible enums with interfaces</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=197" target="_blank" rel="noopener">PDF p. 197</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Java forbids one <code>enum</code> from extending another, which blocks API consumers from adding new operation codes (like <code>EXP</code> or <code>REMAINDER</code>) to a closed base enum like <code>BasicOperation</code>.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Java enums are locked rooms—you can't bolt an extension onto <code>BasicOperation</code> itself. Instead, publish a standard power-outlet interface (<code>Operation</code>) and ship <code>BasicOperation</code> as the factory-supplied plug implementing it. Any caller can now build their own <code>ExtendedOperation</code> enum implementing the same <code>Operation</code> outlet, and APIs accepting <code>Operation</code> (or <code>&lt;T extends Enum&lt;T&gt; &amp; Operation&gt; Class&lt;T&gt;</code>) accept both seamlessly.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Extract an interface defining the operation contract (e.g., <code>public interface Operation { double apply(double x, double y); }</code>).</li>
+            <li>Have your standard enum implement the interface (<code>public enum BasicOperation implements Operation</code>), and write public APIs against <code>Operation</code> rather than <code>BasicOperation</code>.</li>
+            <li>Allow callers to define extension enums implementing the same interface (<code>public enum ExtendedOperation implements Operation</code>).</li>
+            <li>To pass an entire extension enum's constants to a method, choose either a bounded type token <code>&lt;T extends Enum&lt;T&gt; &amp; Operation&gt; void run(Class&lt;T&gt; opEnumType)</code> or a bounded wildcard <code>Collection&lt;? extends Operation&gt;</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Closed API: callers can never add EXP or REMAINDER
+public void evaluate(BasicOperation op, double x, double y) {
+  op.apply(x, y);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public interface Operation { double apply(double x, double y); }
+public enum BasicOperation implements Operation { ... }
+public enum ExtendedOperation implements Operation {
+  EXP("^") { public double apply(double x, double y) { return Math.pow(x, y); } };
+  ...
+}
+// Pass whole enum safely:
+static &lt;T extends Enum&lt;T&gt; &amp; Operation&gt; void test(Class&lt;T&gt; opType, double x, double y)</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Implementations cannot be inherited from one enum to another—fields/constructors like <code>symbol</code> must be duplicated across <code>BasicOperation</code> and <code>ExtendedOperation</code> (or delegated to a helper/stateless <code>default</code> method).</li>
+            <li><strong>When NOT to use:</strong> Choosing <code>Collection&lt;? extends Operation&gt;</code> over <code>&lt;T extends Enum&lt;T&gt; &amp; Operation&gt; Class&lt;T&gt;</code> lets callers mix operations from multiple enums, but forfeits the ability to use <code>EnumSet</code> or <code>EnumMap</code> on the passed type.</li>
+            <li><strong>How it breaks:</strong> If your public methods take <code>BasicOperation</code> instead of the <code>Operation</code> interface, clients' <code>ExtendedOperation</code> constants cannot be passed at all, defeating the entire pattern.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the two alternative signatures for <code>test(..., double x, double y)</code> that iterate over an extension enum's operations: one using a bounded type token (allowing <code>EnumSet</code>/<code>EnumMap</code>) and one using a bounded wildcard (allowing mixed implementations).</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>// Option 1: Bounded type token (supports EnumSet / EnumMap)
+private static &lt;T extends Enum&lt;T&gt; &amp; Operation&gt; void test(
+    Class&lt;T&gt; opEnumType, double x, double y) {
+  for (Operation op : opEnumType.getEnumConstants())
+    System.out.printf("%f %s %f = %f%n", x, op, y, op.apply(x, y));
+}
+
+// Option 2: Bounded wildcard (allows combining multiple Operation enums)
+private static void test(Collection&lt;? extends Operation&gt; opSet,
+                         double x, double y) {
+  for (Operation op : opSet)
+    System.out.printf("%f %s %f = %f%n", x, op, y, op.apply(x, y));
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: Why does <code>&lt;T extends Enum&lt;T&gt; &amp; Operation&gt; Class&lt;T&gt;</code> have two bounds joined by <code>&amp;</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> It guarantees at compile time that the passed <code>Class&lt;T&gt;</code> represents <em>both</em> an enum (so <code>getEnumConstants()</code> is non-null and <code>EnumSet</code>/<code>EnumMap</code> work) <em>and</em> a subtype of <code>Operation</code> (so <code>op.apply(x, y)</code> compiles).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: In <code>BasicOperation</code> and <code>ExtendedOperation</code>, you notice shared helper logic between both enums. How do you avoid duplicating large blocks of code without enum inheritance?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Place stateless shared behavior in <code>default</code> methods on the <code>Operation</code> interface, or encapsulate larger shared functionality in a helper class or static helper method called by both enums.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-37.html">&larr; Item 37</a>
+      <a class="btn" href="../05-enums-and-annotations.html">Ch 6 Hub</a>
+      <a class="btn btn-primary" href="item-39.html">Next: Item 39 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

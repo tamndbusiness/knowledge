@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 47: Prefer Collection to Stream as a return type — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../06-lambdas-and-streams.html">Ch 7</a>
+        <span>/</span>
+        <strong>Item 47</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=237" target="_blank" rel="noopener">Open PDF (p. 237)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-47">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 7: Lambdas and Streams &middot; Item 47 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-47" class="item-card">
+      <div class="item-header">
+        <h3>Item 47: Prefer Collection to Stream as a return type</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=237" target="_blank" rel="noopener">PDF p. 237</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>Stream</code> does not extend <code>Iterable</code>, so returning a <code>Stream</code> from a public method breaks callers who want a simple <code>for-each</code> loop—forcing an ugly, non-obvious cast on a method reference.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine shipping a gadget that only fits a streaming-only power socket when half your customers still use standard <code>for-each</code> wall outlets. Because every Java <code>Collection</code> (<code>List</code>, <code>Set</code>) extends <code>Iterable</code> <em>and</em> has a <code>.stream()</code> method, returning a <code>Collection</code> gives customers a universal dual-plug adapter out of the box—and even for massive virtual sequences like a power set, you can return a tiny lazy <code>AbstractList</code> view instead of blowing up memory.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Default to returning <code>Collection</code> (or a subtype like <code>List</code> / <code>Set</code>) for public sequence-returning methods so callers can use both <code>for-each</code> and <code>.stream()</code>.</li>
+            <li>Never materialize an exponentially or quadratically huge sequence into a standard collection just to return <code>Collection</code>; if it has a concise representation (e.g., <code>PowerSet</code> of size 2<sup>n</sup>), implement a custom <code>AbstractList</code>.</li>
+            <li>When a custom collection is too tedious (e.g., <code>SubLists.of(list)</code>) or the sequence is infinite, return a <code>Stream</code> or <code>Iterable</code>—whichever is more natural (or provide both).</li>
+            <li>Use tiny adapter helpers <code>iterableOf(Stream&lt;E&gt;)</code> (<code>return stream::iterator;</code>) and <code>streamOf(Iterable&lt;E&gt;)</code> when bridging APIs you don't control.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Won't compile! Stream isn't Iterable:
+for (ProcessHandle ph : ProcessHandle.allProcesses()::iterator) { ... }
+
+// Hideous client cast workaround:
+for (ProcessHandle ph : (Iterable&lt;ProcessHandle&gt;)
+    ProcessHandle.allProcesses()::iterator) { ... }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Public API: return Collection (supports both loop &amp; .stream())
+public Collection&lt;Widget&gt; widgets() { ... }
+
+// Adapter when consuming an external Stream in a for-each loop:
+public static &lt;E&gt; Iterable&lt;E&gt; iterableOf(Stream&lt;E&gt; stream) {
+  return stream::iterator;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>Collection.size()</code> returns an <code>int</code>, capping custom collections at <code>Integer.MAX_VALUE</code> (2<sup>31</sup> &minus; 1) elements (which is why <code>PowerSet.of(s)</code> throws <code>IllegalArgumentException</code> if <code>s.size() &gt; 30</code>).</li>
+            <li><strong>When NOT to use:</strong> When a sequence cannot fit in memory and has no clean <code>size()</code>/<code>contains()</code> implementation (such as infinite streams or lazy sublists), returning <code>Stream</code> or <code>Iterable</code> is better than forcing a slow or broken <code>Collection</code>.</li>
+            <li><strong>How it breaks:</strong> Wrapping a <code>Stream</code> in the <code>iterableOf</code> adapter slows iteration down (about 2.3&times; slower in Bloch's sublist benchmark compared to a direct stream, and ~3.2&times; slower than a dedicated <code>Collection</code>).</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write both static adapter methods—<code>iterableOf(Stream&lt;E&gt;)</code> and <code>streamOf(Iterable&lt;E&gt;)</code>—and explain why <code>stream::iterator</code> compiles inside <code>iterableOf</code> without a cast even though it fails inside a <code>for-each</code> loop header.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public static &lt;E&gt; Iterable&lt;E&gt; iterableOf(Stream&lt;E&gt; stream) {
+  return stream::iterator;
+}
+
+public static &lt;E&gt; Stream&lt;E&gt; streamOf(Iterable&lt;E&gt; iterable) {
+  return StreamSupport.stream(iterable.spliterator(), false);
+}</code></pre>
+              <p>In the <code>for-each</code> header, Java's type inference cannot determine the target functional interface for <code>stream::iterator</code>; inside <code>iterableOf</code>, the explicit return type <code>Iterable&lt;E&gt;</code> supplies the target type so inference succeeds cleanly.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: Why does <code>PowerSet.of(Set&lt;E&gt; s)</code> reject any set with more than 30 elements?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> A power set of <code>n</code> elements has 2<sup>n</sup> subsets, and <code>Collection.size()</code> returns a signed 32-bit <code>int</code> (max 2<sup>31</sup> &minus; 1). At <code>n = 31</code>, <code>1 &lt;&lt; 31</code> overflows into <code>Integer.MIN_VALUE</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why is <code>SubLists.of(list)</code> implemented as a <code>Stream&lt;List&lt;E&gt;&gt;</code> using <code>prefixes(list).flatMap(SubLists::suffixes)</code> rather than a custom <code>AbstractList</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Storing all contiguous sublists takes quadratic memory, and implementing a custom <code>Collection</code>/<code>Iterator</code> from scratch is tedious because the JDK lacks a skeletal <code>Iterator</code>—whereas the prefix/suffix stream is concise and lazy.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-46.html">&larr; Item 46</a>
+      <a class="btn" href="../06-lambdas-and-streams.html">Ch 7 Hub</a>
+      <a class="btn btn-primary" href="item-48.html">Next: Item 48 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 52: Use overloading judiciously — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 52</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=259" target="_blank" rel="noopener">Open PDF (p. 259)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-52">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 52 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-52" class="item-card">
+      <div class="item-header">
+        <h3>Item 52: Use overloading judiciously</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=259" target="_blank" rel="noopener">PDF p. 259</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Overridden methods are dispatched dynamically based on the object's runtime class, whereas overloaded methods are resolved statically at compile time based solely on declared parameter types—causing counterintuitive dispatch bugs when combined with inheritance, autoboxing, or method references.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Overriding is like opening a package at delivery to see what is actually inside and handing it to the right specialist. Overloading is like a mail sorter who never opens the box and picks a conveyor belt purely by reading the generic label printed on the outside ("Collection"). Even if a <code>HashSet</code> or <code>ArrayList</code> sits inside a variable typed <code>Collection&lt;?&gt;</code>, the compiler locks in the <code>Collection&lt;?&gt;</code> overload before the program even runs.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Follow the conservative policy: <strong>never export two overloadings with the same number of parameters</strong>; give methods distinct names instead (like <code>ObjectOutputStream</code>'s <code>writeBoolean</code>, <code>writeInt</code>, <code>writeLong</code>).</li>
+            <li>Never overload a varargs method (except the Item 53 fixed-arity performance pattern).</li>
+            <li>Where overloading with equal arity is unavoidable (e.g., constructors), ensure corresponding parameter types are <strong>radically different</strong>—impossible for any non-null expression to cast to both—and avoid overloading different functional interfaces in the same argument position (compile with <code>-Xlint:overloads</code>).</li>
+            <li>If retrofitting an existing class forces overlapping overloads (like <code>String.contentEquals(StringBuffer)</code> and <code>contentEquals(CharSequence)</code>), forward the more specific overload to the more general so both behave identically.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Static overload resolution picks Collection&lt;?&gt; every time!
+public static String classify(Set&lt;?&gt; s) { return "Set"; }
+public static String classify(List&lt;?&gt; l) { return "List"; }
+public static String classify(Collection&lt;?&gt; c) {
+    return "Unknown Collection";
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Single method checks runtime type explicitly
+public static String classify(Collection&lt;?&gt; c) {
+    return c instanceof Set  ? "Set" :
+           c instanceof List ? "List" : "Unknown Collection";
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Distinct method names (<code>writeInt</code> vs. <code>write</code>) are slightly longer, but eliminate ambiguity for callers and pair cleanly with matching getters/readers (<code>readInt</code>).</li>
+            <li><strong>When NOT to use:</strong> Overloading with the same parameter count is harmless when types are radically different (e.g., <code>ArrayList(int)</code> vs. <code>ArrayList(Collection)</code>, or unrelated classes like <code>String</code> and <code>Throwable</code>) or when all overloads delegate to produce identical behavior.</li>
+            <li><strong>How it breaks:</strong> Autoboxing broke <code>List&lt;Integer&gt;.remove(int)</code> vs. <code>remove(E)</code>—<code>list.remove(i)</code> removes by index while <code>set.remove(i)</code> removes by value—and overloading functional interfaces causes <code>exec.submit(System.out::println)</code> to fail compilation because <code>submit</code> overloads <code>Runnable</code> and <code>Callable&lt;T&gt;</code> while <code>println</code> is itself overloaded (inexact method reference).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Given <code>Set&lt;Integer&gt; set</code> and <code>List&lt;Integer&gt; list</code> both holding <code>[-3, -2, -1, 0, 1, 2]</code>, what does a loop calling <code>set.remove(i); list.remove(i);</code> for <code>i = 0, 1, 2</code> print, and how do you fix it?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>It prints <code>[-3, -2, -1] [-2, 0, 2]</code>! <code>set.remove(i)</code> autoboxes <code>int</code> to <code>Integer</code> (removing values 0, 1, 2), whereas <code>list.remove(i)</code> selects <code>List.remove(int index)</code> and deletes indices 0, 1, and 2 as the list shifts. Fix by casting or boxing: <code>list.remove((Integer) i);</code> or <code>list.remove(Integer.valueOf(i));</code>.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why does <code>new Thread(System.out::println).start()</code> compile while <code>exec.submit(System.out::println)</code> fails to compile?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>ExecutorService.submit</code> overloads <code>Runnable</code> and <code>Callable&lt;T&gt;</code> in the same parameter position, and <code>System.out::println</code> is an inexact method reference (because <code>println</code> is overloaded). Do not overload methods with different functional interfaces in the same argument position.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Suppose you must add an overload <code>process(CharSequence)</code> alongside legacy <code>process(StringBuffer)</code>. How do you keep callers safe?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Ensure both overloads do the exact same thing on the same object by having the more specific overload forward directly to the more general one: <code>return process((CharSequence) sb);</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-51.html">&larr; Item 51</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-53.html">Next: Item 53 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

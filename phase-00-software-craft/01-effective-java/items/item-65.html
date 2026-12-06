@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 65: Prefer interfaces to reflection — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 65</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=303" target="_blank" rel="noopener">Open PDF (p. 303)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-65">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 65 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-65" class="item-card">
+      <div class="item-header">
+        <h3>Item 65: Prefer interfaces to reflection</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=303" target="_blank" rel="noopener">PDF p. 303</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>java.lang.reflect</code> trades compile-time type and exception checking for runtime string/method lookups, producing verbose, fragile code that fails only at runtime and invokes methods dramatically slower than normal calls.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Full reflection is like assembling and operating a car purely by shouting part names over the phone in the dark: you have no compiler checking if the part exists, every turn takes 25 lines of awkward instructions, and every command runs ~11&times; slower. Instead, use the phone call <em>only once</em> at the factory door to build the car, immediately park it in a standard driver's seat (a compile-time interface like <code>Set</code>), and drive normally from there.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Avoid reflection altogether in normal application code; reserve full reflection for specialized tools (code analyzers, DI frameworks) or optional runtime compatibility with newer library versions.</li>
+            <li>When you must load an unknown class by name at runtime (plugins, drivers, generic testers), use reflection <strong>only to instantiate it</strong> via <code>Class.forName(...)</code> and <code>getDeclaredConstructor().newInstance()</code>.</li>
+            <li>Cast the newly created instance immediately to a compile-time interface or superclass (<code>Set&lt;String&gt;</code>) and perform all subsequent calls normally through that interface.</li>
+            <li>Handle reflection failures cleanly (in Java 7+, <code>ReflectiveOperationException</code> groups the checked reflective exceptions, alongside <code>ClassCastException</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Invoking methods reflectively throughout the program:
+Method addMethod = setClass.getMethod("add", Object.class);
+addMethod.invoke(instance, "hello"); // Slow, verbose, unchecked!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Reflect only to instantiate, then access via Set interface:
+Class&lt;? extends Set&lt;String&gt;&gt; cl =
+    (Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName(className);
+Constructor&lt;? extends Set&lt;String&gt;&gt; cons = cl.getDeclaredConstructor();
+Set&lt;String&gt; s = cons.newInstance();
+s.addAll(Arrays.asList(args).subList(1, args.length));</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Reflective instantiation still needs ~25 lines (or fewer with <code>ReflectiveOperationException</code>) and emits an unchecked cast warning on <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName(...)</code>, but confines all ugliness to object creation while method calls stay full-speed and type-safe.</li>
+            <li><strong>When NOT to use:</strong> If the target class is known at compile time, never use reflection; conversely, if you must support older JDK/library runtimes while opportunistically calling newer APIs, compile against the oldest baseline and access newer classes/methods reflectively with fallback logic.</li>
+            <li><strong>How it breaks:</strong> The reflective instantiation snippet can throw six distinct runtime exceptions (<code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, <code>InvocationTargetException</code>, <code>ClassCastException</code>)—all of which would have been caught at compile time without reflection; note that the unchecked cast to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> succeeds at cast time and only throws <code>ClassCastException</code> at instantiation/assignment if the class is not a <code>Set</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the three major disadvantages of reflection highlighted in Item 65, and explain why the cast <code>(Class&lt;? extends Set&lt;String&gt;&gt;) Class.forName("java.lang.String")</code> does not throw <code>ClassCastException</code> on that line.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Three disadvantages: (1) loss of compile-time type and exception checking; (2) clumsy, verbose code; (3) much slower performance (11&times; slower for a no-arg <code>int</code>-returning method in the book's test).</p>
+              <p>Because generics are erased at runtime, casting <code>Class&lt;?&gt;</code> to <code>Class&lt;? extends Set&lt;String&gt;&gt;</code> is an unchecked cast to <code>Class</code>, which succeeds immediately; <code>ClassCastException</code> only occurs later when <code>cons.newInstance()</code> is assigned to <code>Set&lt;String&gt; s</code>.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>What rare legitimate use of reflection requires reflective <em>method</em> access rather than just reflective instantiation?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Managing optional dependencies on classes, methods, or fields added in newer versions of a library/platform while compiling against the minimal supported version and falling back gracefully if absent at runtime (alongside specialized tools like DI frameworks and code analyzers).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>In Java 7+, how can you simplify catching <code>ClassNotFoundException</code>, <code>NoSuchMethodException</code>, <code>IllegalAccessException</code>, <code>InstantiationException</code>, and <code>InvocationTargetException</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Catch their common superclass <code>ReflectiveOperationException</code> (introduced in Java 7), though remember <code>ClassCastException</code> is an unchecked <code>RuntimeException</code> handled separately.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-64.html">&larr; Item 64</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-66.html">Next: Item 66 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

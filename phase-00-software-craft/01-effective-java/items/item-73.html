@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 73: Throw exceptions appropriate to the abstraction — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../09-exceptions.html">Ch 10</a>
+        <span>/</span>
+        <strong>Item 73</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=323" target="_blank" rel="noopener">Open PDF (p. 323)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-73">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 10: Exceptions &middot; Item 73 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-73" class="item-card">
+      <div class="item-header"><h3>Item 73: Throw exceptions appropriate to the abstraction</h3><a class="page-link" href="../01-effective-java.pdf#page=323" target="_blank" rel="noopener">PDF p. 323</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Letting a low-level exception (like <code>SQLException</code> or <code>NoSuchElementException</code>) leak out of a high-level API pollutes the upper abstraction with internal implementation details. When you later swap the storage layer or underlying collection, the thrown exceptions change too, breaking existing callers that caught or declared the leaked type.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine ordering a pizza from a restaurant waiter, and instead of saying "Sorry, we are out of dough," the waiter yells raw factory error codes from the flour supplier's truck engine. As a diner, you should hear problems in restaurant terms ("OrderUnavailable"), while the kitchen manager keeps the supplier's truck diagnostic ticket clipped to the back of the slip (exception chaining) for debugging.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>First, try to prevent lower-level exceptions entirely (e.g., validate inputs before delegating) or handle/log them silently in the higher layer when safe.</li>
+            <li>If propagation is required and the low-level exception does not match the higher abstraction, catch it and throw a higher-level exception (<strong>exception translation</strong>).</li>
+            <li>When the underlying failure helps debugging, pass the caught exception to the higher-level exception's cause constructor or <code>initCause()</code> (<strong>exception chaining</strong>) so <code>getCause()</code> and stack traces preserve both layers.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Leaks iterator's NoSuchElementException from List.get()
+public E get(int index) {
+    ListIterator&lt;E&gt; i = listIterator(index);
+    return i.next(); // Wrong abstraction if index == size()
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Exception translation + chaining when debugging cause helps
+try {
+    return i.next();
+} catch (NoSuchElementException cause) {
+    var ex = new IndexOutOfBoundsException("Index: " + index);
+    ex.initCause(cause);
+    throw ex;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Exception translation requires defining or reusing domain-appropriate exceptions and adds a <code>try-catch</code> wrapper around low-level calls.</li>
+            <li><strong>When NOT to use:</strong> Do not blindly translate exceptions if you can avoid the lower-level failure by validating arguments upfront, or if the lower layer already guarantees exceptions appropriate to the upper layer (e.g., both speak <code>IllegalArgumentException</code>).</li>
+            <li><strong>How it breaks:</strong> Translating an exception <em>without</em> chaining the original cause (<code>super(cause)</code> or <code>initCause</code>) erases the root stack trace—leaving SREs with a generic wrapper and no clue which database query or socket call actually failed.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a <code>UserRepository.findById(String id)</code> method that queries JDBC (throwing <code>SQLException</code>) and translates it into a domain exception <code>RepositoryException</code> while preserving the original cause for debugging.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public class RepositoryException extends RuntimeException {
+    public RepositoryException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
+
+public Optional&lt;User&gt; findById(String id) {
+    try {
+        return jdbcQueryUser(id);
+    } catch (SQLException cause) {
+        throw new RepositoryException("Failed to load user id=" + id, cause);
+    }
+}</code></pre>
+              <strong>Check:</strong> The constructor chains <code>cause</code> to <code>Throwable</code> so <code>getCause()</code> and printed stack traces integrate the <code>SQLException</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Before reaching for exception translation around every call, what two better options should you consider first?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Prevent the lower-level exception from happening by validating parameters in the higher layer before calling down, and (2) if unpreventable, silently work around and log the failure at the higher layer when callers shouldn't be exposed to it.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You translate a low-level exception into a standard JDK exception like <code>IndexOutOfBoundsException</code> whose constructor doesn't accept a <code>Throwable cause</code>. How do you still chain the cause?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Call <code>ex.initCause(cause)</code> on the newly constructed exception before throwing it. This integrates the cause's stack trace and enables <code>ex.getCause()</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-72.html">&larr; Item 72</a>
+      <a class="btn" href="../09-exceptions.html">Ch 10 Hub</a>
+      <a class="btn btn-primary" href="item-74.html">Next: Item 74 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

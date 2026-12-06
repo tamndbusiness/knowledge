@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 68: Adhere to generally accepted naming conventions — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 68</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=310" target="_blank" rel="noopener">Open PDF (p. 310)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-68">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 68 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-68" class="item-card">
+      <div class="item-header">
+        <h3>Item 68: Adhere to generally accepted naming conventions</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=310" target="_blank" rel="noopener">PDF p. 310</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Breaking Java's shared typographical and grammatical naming conventions confuses readers, forces constant documentation lookups, and triggers faulty assumptions—for example, mistaking a class for a variable or misreading what a conversion method allocates.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of road signs and musical notation: nobody invents a personal font for stop signs because predictability saves split-second comprehension. In Java, capitalization tells you at a glance whether an identifier is a type (<code>HttpUrl</code>), a method (<code>ensureCapacity</code>), or an immutable constant (<code>NEGATIVE_INFINITY</code>), while prefixes tell you whether you are getting a cheap view (<code>asList</code>), an independent copy (<code>toArray</code>), or a boolean check (<code>isEmpty</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Typographical:</strong> lowercase dot-separated packages (reversed domain prefix, short 8-char-or-less components, never <code>java</code>/<code>javax</code>); <code>PascalCase</code> classes/interfaces/enums (prefer <code>HttpUrl</code> over <code>HTTPURL</code>); <code>camelCase</code> methods/fields; <code>UPPER_SNAKE_CASE</code> <em>only</em> for constant fields (immutable <code>static final</code>); single-letter type params (<code>T</code>, <code>E</code>, <code>K</code>, <code>V</code>, <code>X</code>, <code>R</code>).</li>
+            <li><strong>Grammatical (types):</strong> singular nouns for classes/enums (<code>PriorityQueue</code>), plural nouns for utility classes (<code>Collections</code>), nouns or <code>-able</code>/<code>-ible</code> adjectives for interfaces (<code>Iterable</code>).</li>
+            <li><strong>Grammatical (methods):</strong> verbs/verb phrases for actions (<code>drawImage</code>); <code>is...</code>/<code>has...</code> for booleans; noun or <code>get...</code> for accessors (use <code>getX</code>/<code>setX</code> when both getter and setter exist or for Beans tools).</li>
+            <li><strong>Standard prefixes:</strong> <code>toType</code> (returns independent object), <code>asType</code> (returns view), <code>typeValue</code> (returns primitive), and static factories (<code>from</code>, <code>of</code>, <code>valueOf</code>, <code>instance</code>/<code>getInstance</code>, <code>create</code>/<code>newInstance</code>, <code>getType</code>, <code>newType</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class HTTPURL_Parser {
+    // Mutable array is NOT an immutable constant!
+    public static final String[] VALID_SCHEMES = {"http"};
+    public boolean checkEmpty() { ... }
+    public List&lt;String&gt; getAsIndependentCopy() { ... }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class HttpUrlParser {
+    public static final int DEFAULT_PORT = 80;
+    public boolean isEmpty() { ... }
+    public List&lt;String&gt; asView() { ... }
+    public String[] toArray() { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Typographical conventions are strict and unambiguous; grammatical conventions are looser and should yield to well-established domain precedent rather than being followed slavishly.</li>
+            <li><strong>When NOT to use:</strong> Do not force <code>get</code> onto every non-boolean accessor when a noun reads more cleanly (<code>if (car.speed() &gt; 2 * SPEED_LIMIT)</code> beats <code>car.getSpeed()</code>) unless Beans tooling or a matching <code>setX</code> exists.</li>
+            <li><strong>How it breaks:</strong> Using <code>UPPER_SNAKE_CASE</code> on a <code>static final</code> mutable array or list misleads callers into thinking it is an immutable constant; naming a view method <code>toList</code> (instead of <code>asList</code>) misleads callers into mutating it thinking it is an independent copy.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Distinguish the exact semantic contract implied by <code>toType</code>, <code>asType</code>, and <code>typeValue</code>, and explain what qualifies a field to use <code>UPPER_SNAKE_CASE</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <ul>
+                <li><code>toType</code> (e.g., <code>toArray</code>, <code>toString</code>): converts and returns an <strong>independent object</strong> of a different type.</li>
+                <li><code>asType</code> (e.g., <code>asList</code>): returns a <strong>view</strong> backed by the receiving object.</li>
+                <li><code>typeValue</code> (e.g., <code>intValue</code>): returns a <strong>primitive</strong> with the same value as the object.</li>
+              </ul>
+              <p><code>UPPER_SNAKE_CASE</code> is reserved exclusively for <em>constant fields</em>—<code>static final</code> fields of primitive or immutable reference types (or mutable types pointing to an immutable object)—and is the only recommended place for underscores.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why does Effective Java recommend <code>HttpUrl</code> over <code>HTTPURL</code> for multi-acronym class names, and how do acronyms behave at the start of a method name?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Capitalizing only the first letter of each acronym (<code>HttpUrl</code>) keeps word boundaries visible when acronyms sit back-to-back. When an acronym starts a method or field name, the entire acronym is lowercase (e.g., <code>httpUrl</code>).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>What is the naming difference between an instantiable class like <code>PriorityQueue</code>, a utility class like <code>Collections</code>, and a capability interface like <code>Iterable</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Instantiable classes and enums use singular nouns/noun phrases; non-instantiable utility classes often use plural nouns; interfaces use nouns/noun phrases or adjectives ending in <code>-able</code>/<code>-ible</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-67.html">&larr; Item 67</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-69.html">Next: Item 69 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

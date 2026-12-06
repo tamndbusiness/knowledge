@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 32: Combine generics and varargs judiciously — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 32</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=167" target="_blank" rel="noopener">Open PDF (p. 167)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-32">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 32 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-32" class="item-card">
+      <div class="item-header">
+        <h3>Item 32: Combine generics and varargs judiciously</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=167" target="_blank" rel="noopener">PDF p. 167</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Varargs is a leaky abstraction that secretly allocates an array to hold arguments; when those arguments have a non-reifiable generic type (like <code>List&lt;String&gt;...</code>), Java emits heap-pollution warnings and can trigger hidden <code>ClassCastException</code>s even without explicit casts.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Varargs is like calling a caterer who packs whatever dishes you pass into a hidden cardboard tray (an array) before walking into the kitchen. Usually you aren't allowed to build a tray of generic dishes (Item 28), so Java puts a warning sticker on the tray. If the chef only reads the dishes off the tray and never swaps a dish in the tray or hands the tray itself back out the door, you can put a <code>@SafeVarargs</code> seal of approval on the kitchen—or skip the tray entirely and just ask callers to hand you a <code>List</code>.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Verify two strict safety rules on any generic varargs method: (1) never store anything into the varargs parameter array, and (2) never let a reference to that array (or a clone) escape to untrusted code or callers.</li>
+            <li>If both hold—and the method cannot be overridden (<code>static</code>, <code>final</code> instance, or Java 9+ <code>private</code> instance)—annotate it with <code>@SafeVarargs</code> to silence warnings for both author and callers.</li>
+            <li>Never return the varargs array itself (as in <code>toArray(T... args)</code>), because callers receive an erased <code>Object[]</code> that fails with <code>ClassCastException</code> at the call site.</li>
+            <li>When safety cannot be guaranteed (or you prefer compiler-proven safety), replace <code>T...</code> with a <code>List&lt;T&gt;</code> parameter and let callers pass <code>List.of(...)</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// UNSAFE: leaks Object[] disguised as T[]!
+static &lt;T&gt; T[] toArray(T... args) {
+  return args;
+}
+
+// Runtime ClassCastException via pickTwo("A", "B", "C")!
+String[] attrs = pickTwo("Good", "Fast", "Cheap");</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@SafeVarargs
+static &lt;T&gt; List&lt;T&gt; flatten(List&lt;? extends T&gt;... lists) {
+  List&lt;T&gt; result = new ArrayList&lt;&gt;();
+  for (List&lt;? extends T&gt; list : lists) result.addAll(list);
+  return result;
+}
+
+// Or even safer without varargs:
+static &lt;T&gt; List&lt;T&gt; flatten(List&lt;List&lt;? extends T&gt;&gt; lists) { ... }</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Replacing <code>T...</code> with <code>List&lt;T&gt;</code> gives compiler-verified type safety without relying on a developer's <code>@SafeVarargs</code> promise, at the cost of slightly more verbose call sites (<code>flatten(List.of(a, b))</code>).</li>
+            <li><strong>When NOT to use:</strong> <code>@SafeVarargs</code> cannot be placed on overridable non-final instance methods (subclasses could override them unsafely), and must never be placed on methods that mutate or return the varargs array.</li>
+            <li><strong>How it breaks:</strong> Returning <code>args</code> from <code>&lt;T&gt; T[] toArray(T... args)</code> inside a generic caller <code>pickTwo(T a, T b, T c)</code> allocates an <code>Object[]</code>; when <code>main</code> assigns <code>String[] s = pickTwo("Good", "Fast", "Cheap")</code>, the compiler's hidden cast throws <code>ClassCastException</code>.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Spot why <code>static void dangerous(List&lt;String&gt;... stringLists)</code> crashes even with zero casts, and rewrite <code>pickTwo(T a, T b, T c)</code> using <code>List</code> so it is 100% typesafe.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>In <code>dangerous</code>, assigning <code>Object[] objects = stringLists; objects[0] = List.of(42);</code> causes heap pollution because <code>stringLists</code> has runtime type <code>List[]</code>; reading <code>stringLists[0].get(0)</code> triggers an invisible compiler cast to <code>String</code> and throws <code>ClassCastException</code>.</p>
+              <pre><code>static &lt;T&gt; List&lt;T&gt; pickTwo(T a, T b, T c) {
+  switch (ThreadLocalRandom.current().nextInt(3)) {
+    case 0: return List.of(a, b);
+    case 1: return List.of(a, c);
+    case 2: return List.of(b, c);
+  }
+  throw new AssertionError();
+}</code></pre>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: A generic varargs method never writes into its <code>T... args</code> array, so you assume it is safe. What second mistake can still cause a <code>ClassCastException</code> two stack frames away?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Letting a reference to the <code>args</code> array escape (e.g., returning <code>args</code> or passing it to a non-<code>@SafeVarargs</code> method). Inside another generic method, <code>args</code> is allocated as <code>Object[]</code>, causing a hidden cast failure at the caller.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why is it safe for a <code>@SafeVarargs</code> method to pass its <code>T... args</code> array to another method in two specific cases?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> It is safe only if (1) the target is another varargs method correctly annotated with <code>@SafeVarargs</code>, or (2) the target is a non-varargs method that merely reads/computes a function of the array contents without storing or leaking the array.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-31.html">&larr; Item 31</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-33.html">Next: Item 33 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

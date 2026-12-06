@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 53: Use varargs judiciously — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 53</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=266" target="_blank" rel="noopener">Open PDF (p. 266)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-53">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 53 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-53" class="item-card">
+      <div class="item-header">
+        <h3>Item 53: Use varargs judiciously</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=266" target="_blank" rel="noopener">PDF p. 266</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Varargs (<code>T...</code>) accept zero or more arguments by allocating an array on every call; using a bare varargs parameter when at least one argument is required pushes a compile-time mistake into a runtime failure and forces ugly empty-array checks.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A varargs parameter is like an open shopping bag handed to the cashier: a customer might walk up holding an empty bag when the rule actually requires buying at least one item. Instead of shouting "Bag cannot be empty!" at the register (runtime), make the first item mandatory in their left hand and put only the extra items in the bag (<code>firstArg, remainingArgs...</code>). Also, remember the store has to manufacture a fresh paper bag on every single checkout—for ultra-busy lanes, keep 0-to-3-item express trays ready.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>When a method requires one or more arguments, declare the required parameter(s) <em>before</em> the varargs parameter: <code>static int min(int firstArg, int... remainingArgs)</code>.</li>
+            <li>Initialize the accumulator from <code>firstArg</code> and iterate cleanly over <code>remainingArgs</code> with a <code>for-each</code> loop—no length check needed.</li>
+            <li>In empirically proven performance-critical APIs (like <code>EnumSet.of</code>), overload fixed-arity methods for 0–3 arguments plus one varargs fallback for 4+ arguments to skip array allocation on the 95% common path.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Calling min() compiles, then blows up at runtime!
+static int min(int... args) {
+    if (args.length == 0)
+        throw new IllegalArgumentException("Too few arguments");
+    int min = args[0];
+    for (int i = 1; i &lt; args.length; i++)
+        if (args[i] &lt; min) min = args[i];
+    return min;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Compiler rejects min() with zero arguments
+static int min(int firstArg, int... remainingArgs) {
+    int min = firstArg;
+    for (int arg : remainingArgs)
+        if (arg &lt; min) min = arg;
+    return min;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Every call to a varargs method allocates and initializes a new array; the 5-overload pattern (0, 1, 2, 3, and <code>a1, a2, a3, rest...</code>) avoids that allocation in common calls at the cost of API surface verbosity.</li>
+            <li><strong>When NOT to use:</strong> Do not add the 5-overload pattern everywhere—only use it after profiling proves varargs array allocations are a bottleneck (as in <code>EnumSet</code>).</li>
+            <li><strong>How it breaks:</strong> Using <code>min(int... args)</code> compiles <code>min()</code> silently and throws only at runtime; also, passing a primitive array vs. an object array to <code>Arrays.asList</code> or varargs overloads can trigger subtle type/allocation surprises.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Show the exact 5-overload pattern from Item 53 for a performance-critical method <code>public void foo(...)</code> where 95% of calls pass 3 or fewer <code>int</code> arguments.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public void foo() { }
+public void foo(int a1) { }
+public void foo(int a1, int a2) { }
+public void foo(int a1, int a2, int a3) { }
+public void foo(int a1, int a2, int a3, int... rest) { }</code></pre>
+              <p>Now array allocation occurs only when 4 or more arguments are passed.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A helper method computes the average of 1+ numbers using <code>double avg(double... nums)</code> and checks <code>nums.length == 0</code>. What are the two defects of this signature?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Calling <code>avg()</code> with zero arguments compiles cleanly and fails only at runtime; (2) the body needs boilerplate length checking and indexing instead of a clean <code>for-each</code> loop starting from <code>firstArg</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Why did <code>EnumSet.of</code> define five overloads (1 through 5 elements plus varargs) instead of a single varargs factory?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because <code>EnumSet</code> was designed as a zero-overhead replacement for bit fields, and allocating an array on every 1-to-5-element <code>EnumSet.of(...)</code> call would hurt performance in hot code.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-52.html">&larr; Item 52</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-54.html">Next: Item 54 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

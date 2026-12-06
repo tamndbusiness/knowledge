@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 88: Write readObject methods defensively — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../11-serialization.html">Ch 12</a>
+        <span>/</span>
+        <strong>Item 88</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=374" target="_blank" rel="noopener">Open PDF (p. 374)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-88">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Serialization &middot; Item 88 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-88" class="item-card">
+      <div class="item-header"><h3>Item 88: Write readObject methods defensively</h3><a class="page-link" href="../01-effective-java.pdf#page=374" target="_blank" rel="noopener">PDF p. 374</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>readObject</code> is effectively a public constructor that accepts an arbitrary byte stream instead of normal typed arguments. Even if a class uses a valid default serialized form and validates all constructors, an attacker can craft a bogus byte stream to create impossible states (like <code>start &gt; end</code>) or append rogue back-references to steal and mutate private internal fields.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an armored cash box whose front slot carefully checks every deposit envelope (your constructor), but whose back panel lets anyone hand-assemble a box from raw blueprints (<code>readObject</code>). Without defensive checks, someone can build a box where "minimum &gt; maximum," or worse, keep a spare string tied to the cash bundle inside (rogue stream back-reference) and yank the money out after the box is sealed. Inside <code>readObject</code>, you must copy the cash into fresh bills <em>first</em>, and only then verify the rules.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Apply the litmus test: if you would not expose a public constructor that assigns all non-transient fields directly with zero validation, you must write a defensive <code>readObject</code> (or use a serialization proxy).</li>
+            <li>Call <code>s.defaultReadObject()</code> first.</li>
+            <li><strong>Defensively copy</strong> every private mutable object reference field (making those fields non-<code>final</code> if using <code>readObject</code>, and avoiding untrusted <code>clone()</code>).</li>
+            <li>Validate all class invariants <em>after</em> defensive copying, throwing <code>InvalidObjectException</code> on failure, and never invoke overridable methods inside <code>readObject</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to MutablePeriod rogue back-reference attack!
+private void readObject(ObjectInputStream s)
+        throws IOException, ClassNotFoundException {
+    s.defaultReadObject();
+    if (start.compareTo(end) &gt; 0) // Validated WITHOUT copying!
+        throw new InvalidObjectException(start + " after " + end);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Copy mutable components FIRST, then validate invariants
+private void readObject(ObjectInputStream s)
+        throws IOException, ClassNotFoundException {
+    s.defaultReadObject();
+    start = new Date(start.getTime()); // Fields must be non-final
+    end   = new Date(end.getTime());
+    if (start.compareTo(end) &gt; 0)
+        throw new InvalidObjectException(start + " after " + end);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Defensively copying fields inside <code>readObject</code> forces you to remove the <code>final</code> modifier from those private fields, slightly weakening compile-time immutability guarantees (Item 90's serialization proxy avoids this).</li>
+            <li><strong>When NOT to use:</strong> If an entire object graph needs cross-object validation after deserialization completes, use <code>ObjectInputValidation</code>; for non-extendable classes with nontrivial invariants, prefer a serialization proxy (Item 90) instead of hand-writing defensive <code>readObject</code>.</li>
+            <li><strong>How it breaks:</strong> Calling an overridable method from <code>readObject</code> on a nonfinal class runs subclass code before the subclass's own fields have been deserialized, causing crashes or corrupted state.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose <code>Period</code> has non-final fields <code>private Date start;</code> and <code>private Date end;</code> where <code>start &lt;= end</code> and neither may be <code>null</code>. Write the defensive <code>readObject</code> method.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>private void readObject(ObjectInputStream s)
+        throws IOException, ClassNotFoundException {
+    s.defaultReadObject();
+    if (start == null || end == null)
+        throw new InvalidObjectException("Null date");
+    start = new Date(start.getTime());
+    end   = new Date(end.getTime());
+    if (start.compareTo(end) &gt; 0)
+        throw new InvalidObjectException(start + " after " + end);
+}</code></pre>
+              <strong>Check:</strong> Null-checks, defensively copies <code>start</code> and <code>end</code> using <code>new Date(d.getTime())</code> (not <code>clone()</code>) before ordering validation, and throws <code>InvalidObjectException</code> on invalid streams.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>MutablePeriod</code>, the byte stream passes <code>start.compareTo(end) &gt; 0</code> validation cleanly, yet the attacker mutates <code>Period</code> right afterward. How?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The attacker appended extra stream back-references pointing to the internal <code>Date</code> objects of <code>Period</code> and read them directly from <code>ObjectInputStream</code>. Without defensive copying inside <code>readObject</code>, the attacker holds live mutable pointers to <code>Period</code>'s private fields.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why must defensive copying in <code>readObject</code> happen <em>before</em> invariant checks, and why must you avoid <code>start.clone()</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Checking before copying leaves a window (TOCTOU) or allows a crafted malicious subclass of <code>Date</code> in the stream to lie during validation or return a controllable object from <code>clone()</code>. Constructing fresh <code>new Date(start.getTime())</code> copies first eliminates both risks.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-87.html">&larr; Item 87</a>
+      <a class="btn" href="../11-serialization.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="item-89.html">Next: Item 89 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 4: Enforce noninstantiability with a private constructor — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../01-creating-and-destroying-objects.html">Ch 2</a>
+        <span>/</span>
+        <strong>Item 4</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=40" target="_blank" rel="noopener">Open PDF (p. 40)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-04">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Creating and Destroying Objects &middot; Item 4 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-4" class="item-card">
+      <div class="item-header">
+        <h3>Item 4: Enforce noninstantiability with a private constructor</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=40" target="_blank" rel="noopener">PDF p. 40</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a utility class groups static methods and constants with no explicit constructor, the Java compiler silently generates a public, parameterless default constructor—making a nonsensical class instantiable and subclassable. Marking the class <code>abstract</code> does not prevent instantiation either, because anyone can subclass it and instantiate the subclass.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a utility class like <code>java.lang.Math</code> as a public reference chart bolted to a library wall: you walk up and read formulas off it, you don't buy a copy of the wall to carry home. If you omit a constructor, Java assumes you forgot to put a doorknob on the chart and installs a free public door anyway. Putting a <code>private</code> constructor that throws <code>AssertionError</code> is like welding the door shut from the inside and leaving a note explaining why.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Omit any public or package-private constructors so the compiler never emits a default constructor.</li>
+            <li>Write a single explicit <code>private</code> parameterless constructor.</li>
+            <li>Throw <code>new AssertionError()</code> inside that constructor so even accidental calls from within the class itself fail immediately.</li>
+            <li>Add a short comment explaining the counterintuitive constructor so maintainers don't delete it.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Compiler generates a public default constructor,
+// or 'abstract' misleads users into subclassing!
+public abstract class UtilityClass {
+  public static int clamp(int v, int min, int max) { ... }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class UtilityClass {
+  // Suppress default constructor for noninstantiability
+  private UtilityClass() {
+    throw new AssertionError();
+  }
+  public static int clamp(int v, int min, int max) { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Adds a slightly counterintuitive private constructor that exists solely so it can never be invoked; as a side effect, it also prevents subclassing.</li>
+            <li><strong>When NOT to use:</strong> Do not overuse static utility classes when behavior depends on replaceable state or resources (use dependency injection, Item 5), and since Java 8, static factory methods for an interface you own can live directly on the interface rather than a companion <code>Types</code> utility class.</li>
+            <li><strong>How it breaks:</strong> Making the class <code>abstract</code> without a private constructor invites callers to extend and instantiate it; leaving the private constructor empty allows a method or inner class inside the same file to accidentally instantiate it.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Spot both flaws in <code>public abstract class StringUtils { public static boolean isBlank(String s) { ... } }</code> and fix them in 4 lines.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Flaw 1: <code>abstract</code> implies the class is designed for inheritance and lets callers create <code>new StringUtils() {}</code>. Flaw 2: No explicit constructor means Java generates a <code>protected</code>/<code>public</code> default constructor. Fix: make it a concrete <code>public class StringUtils</code> with <code>private StringUtils() { throw new AssertionError(); }</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate removes a private constructor that throws <code>AssertionError</code> because "nothing calls it, and coverage tools flag it as uncovered." Why was that constructor doing real work?</summary>
+            <div class="qa-answer">
+              Its presence suppresses the compiler's implicit public parameterless constructor, preventing external instantiation <em>and</em> preventing subclassing (since subclasses must invoke a superclass constructor). Throwing <code>AssertionError</code> also guards against accidental internal calls.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You want to create a subclass of <code>Math</code> to add a new static helper. Why does the Java compiler reject <code>class MyMath extends Math</code>?</summary>
+            <div class="qa-answer">
+              Even if <code>Math</code> were not <code>final</code>, every subclass constructor implicitly or explicitly invokes <code>super()</code>. Because a noninstantiable utility class has only a <code>private</code> constructor, no subclass has an accessible superclass constructor to call.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-03.html">&larr; Item 3</a>
+      <a class="btn" href="../01-creating-and-destroying-objects.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="item-05.html">Next: Item 5 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -17,662 +17,77 @@
         <strong>Ch 11 (Items 78–84)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="01-effective-java.pdf#page=332" target="_blank" rel="noopener">Open PDF (p. 332)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="ej-ch10">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="01-effective-java.pdf#page=332" target="_blank" rel="noopener">Open PDF (p. 332)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 11 · Items 78–84</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Chapter 11 &middot; Items 78–84</span>
       <h1>Concurrency</h1>
       <p>Write correct, portable, deadlock-free concurrent Java by enforcing visibility and atomicity, avoiding alien calls under locks, and favoring high-level <code>java.util.concurrent</code> utilities.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="items">0 / 7 items completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Item</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to item">
-        <a href="#item-78">Item 78</a>
-        <a href="#item-79">Item 79</a>
-        <a href="#item-80">Item 80</a>
-        <a href="#item-81">Item 81</a>
-        <a href="#item-82">Item 82</a>
-        <a href="#item-83">Item 83</a>
-        <a href="#item-84">Item 84</a>
-      </nav>
-    </div>
-
-    <article id="item-78" class="item-card">
-      <div class="item-header"><h3>Item 78: Synchronize access to shared mutable data</h3><a class="page-link" href="01-effective-java.pdf#page=332" target="_blank" rel="noopener">PDF p. 332</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Even when reading or writing a variable (other than <code>long</code> or <code>double</code>) is atomic under the Java Memory Model, there is no guarantee that one thread's write ever becomes visible to another thread without synchronization. Without synchronization on both reads and writes, the JIT compiler can hoist a flag check out of a loop (causing infinite hangs/liveness failures) or interleave read-modify-write steps like <code>++</code> (causing silent data corruption/safety failures).</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of every CPU core as working on its own private scratchpad at a desk, only syncing with the shared whiteboard in the hallway when told to. If Thread A writes "STOP" on its private scratchpad without walking out to the whiteboard, Thread B reads its own scratchpad forever and never stops. Synchronization has two jobs: putting up a "One person at the whiteboard" sign (mutual exclusion) and forcing everyone to sync their scratchpad with the whiteboard (visibility). <code>volatile</code> forces the whiteboard sync without locking the door—great for a simple flag, fatal for <code>count++</code>.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Best option: do not share mutable data—confine mutable state to one thread, share immutable objects, or safely publish effectively immutable objects.</li>
-            <li>When multiple threads read and write shared mutable data, synchronize <strong>both</strong> read and write operations on the same monitor lock (synchronizing only writes does not work).</li>
-            <li>If only visibility is needed (e.g., a single <code>boolean stopRequested</code> flag with no compound read-modify-write), <code>volatile</code> suffices.</li>
-            <li>For compound updates like serial number generation, use <code>synchronized</code> (removing <code>volatile</code>) or lock-free classes in <code>java.util.concurrent.atomic</code> such as <code>AtomicLong</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// volatile gives visibility ONLY, NOT atomicity for ++
-private static volatile int nextSerialNumber = 0;
-
-public static int generateSerialNumber() {
-    return nextSerialNumber++; // Broken: read + add + write race!
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Lock-free atomicity + visibility via AtomicLong
-private static final AtomicLong nextSerialNum = new AtomicLong();
-
-public static long generateSerialNumber() {
-    return nextSerialNum.getAndIncrement();
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Monitor locking adds contention under heavy concurrency, while <code>volatile</code> avoids locking overhead but cannot protect multi-step invariants or compound operations.</li>
-            <li><strong>When NOT to use:</strong> Never use <code>Thread.stop()</code> (inherently unsafe/corrupts data), and never use <code>volatile</code> when the update depends on the variable's previous value (e.g., <code>x++</code> or check-then-act).</li>
-            <li><strong>How it breaks:</strong> Synchronizing only the setter (<code>requestStop()</code>) while leaving the getter (<code>stopRequested()</code>) unsynchronized still allows the VM to hoist <code>while (!stopRequested)</code> into an infinite loop.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Fix this broken background worker loop using cooperative termination with <code>synchronized</code> accessors (without <code>volatile</code>), ensuring both reads and writes participate in synchronization.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public class StopThread {
-    private static boolean stopRequested;
-
-    private static synchronized void requestStop() {
-        stopRequested = true;
-    }
-
-    private static synchronized boolean stopRequested() {
-        return stopRequested;
-    }
-
-    public static void main(String[] args) throws InterruptedException {
-        Thread bg = new Thread(() -&gt; {
-            int i = 0;
-            while (!stopRequested())
-                i++;
-        });
-        bg.start();
-        TimeUnit.SECONDS.sleep(1);
-        requestStop();
-    }
-}</code></pre>
-              <strong>Check:</strong> Both <code>requestStop()</code> and <code>stopRequested()</code> are <code>synchronized</code> on the same class monitor, guaranteeing visibility and preventing JIT hoisting.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Why does the HotSpot Server VM turn <code>while (!stopRequested) i++;</code> into an infinite loop when <code>stopRequested</code> is a plain <code>boolean</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Without synchronization or <code>volatile</code>, the VM is allowed to hoist the loop-invariant read out of the loop into <code>if (!stopRequested) while (true) i++;</code>, causing a liveness failure.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Thread A populates a mutable <code>ConfigMap</code>, then stores its reference into a <code>final</code> or <code>volatile</code> field read by Thread B, and never mutates it again. Why doesn't Thread B need locking on every read?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> This is <em>safe publication</em> of an <em>effectively immutable</em> object: synchronizing only the act of transferring the reference (via <code>final</code>, <code>volatile</code>, static initializer, lock, or concurrent collection) establishes visibility so other threads can safely read it without further locking, provided it is never modified again.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-79" class="item-card">
-      <div class="item-header"><h3>Item 79: Avoid excessive synchronization</h3><a class="page-link" href="01-effective-java.pdf#page=338" target="_blank" rel="noopener">PDF p. 338</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Holding a lock while invoking an "alien" method (an overridable method or caller-supplied callback) surrenders control to unknown code, causing <code>ConcurrentModificationException</code>, cross-thread deadlocks, or silent data corruption via Java's reentrant locks. Meanwhile, oversynchronizing entire classes creates multicore lock contention and blocks JIT optimizations.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Calling an alien callback inside a <code>synchronized</code> block is like locking the only key to the vault, opening the ledger halfway, and then telephoning an outside contractor who refuses to hang up until an assistant walks into the vault with the key you're holding. Nobody moves—deadlock! Instead, quickly snapshot the list of people to notify, put the key back on the hook, and make all phone calls from the hallway (an <em>open call</em>).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Keep synchronized regions tiny: acquire the lock, read or update shared state, and release the lock immediately.</li>
-            <li>Never invoke overridable methods or client-supplied function objects/callbacks inside a synchronized block; take a defensive snapshot under the lock and invoke them outside (an <strong>open call</strong>).</li>
-            <li>For rarely modified, frequently traversed observer lists, replace explicit locking + copying with <code>CopyOnWriteArrayList</code>.</li>
-            <li>Do not synchronize a mutable class internally unless internal locking yields significantly higher concurrency than external locking (always synchronize mutable <code>static</code> fields internally, though).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Alien observer.added() runs while holding observers lock!
-private void notifyElementAdded(E element) {
-    synchronized (observers) {
-        for (SetObserver&lt;E&gt; observer : observers)
-            observer.added(this, element);
-    }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Open call via CopyOnWriteArrayList (or snapshot outside lock)
-private final List&lt;SetObserver&lt;E&gt;&gt; observers =
-    new CopyOnWriteArrayList&lt;&gt;();
-
-private void notifyElementAdded(E element) {
-    for (SetObserver&lt;E&gt; observer : observers)
-        observer.added(this, element);
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Snapshotting or using <code>CopyOnWriteArrayList</code> allocates a fresh array on every write, which is terrible for write-heavy lists but ideal for observer registries.</li>
-            <li><strong>When NOT to use:</strong> Do not use <code>CopyOnWriteArrayList</code> when mutations are frequent; use an explicit snapshot inside a brief synchronized block or a different concurrent collection instead.</li>
-            <li><strong>How it breaks:</strong> Because Java locks are <em>reentrant</em>, if an alien callback re-enters your object on the same thread while invariants are temporarily broken, it acquires the lock without deadlocking and corrupts the data (turning a liveness failure into a safety failure).</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Fix <code>notifyElementAdded(E element)</code> using a plain <code>ArrayList&lt;SetObserver&lt;E&gt;&gt; observers</code> and the snapshot open-call idiom (without <code>CopyOnWriteArrayList</code>) so an observer can safely call <code>removeObserver(this)</code> either directly or from an executor thread.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>private void notifyElementAdded(E element) {
-    List&lt;SetObserver&lt;E&gt;&gt; snapshot;
-    synchronized (observers) {
-        snapshot = new ArrayList&lt;&gt;(observers);
-    }
-    for (SetObserver&lt;E&gt; observer : snapshot) {
-        observer.added(this, element);
-    }
-}</code></pre>
-              <strong>Check:</strong> The lock is released before iterating <code>snapshot</code>, preventing both <code>ConcurrentModificationException</code> and cross-thread deadlock.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: An <code>ObservableSet</code> observer checks <code>if (e == 23) s.removeObserver(this);</code> inside a synchronized <code>notifyElementAdded</code> loop. Why doesn't synchronization protect it, and what exception is thrown?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Java monitors are reentrant, so the same thread re-acquires the lock on <code>observers</code> inside <code>removeObserver</code> and mutates the <code>ArrayList</code> mid-iteration—throwing <code>ConcurrentModificationException</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Why did Java replace <code>StringBuffer</code> and <code>Random</code> with <code>StringBuilder</code> and <code>ThreadLocalRandom</code>, yet still require internal synchronization on mutable <code>static</code> fields?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Instance classes like builders are almost always confined to one thread, so internal locking wastes contention and blocks optimization; by contrast, a mutable <code>static</code> field acts like a global variable where unrelated callers cannot coordinate external locking.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-80" class="item-card">
-      <div class="item-header"><h3>Item 80: Prefer executors, tasks, and streams to threads</h3><a class="page-link" href="01-effective-java.pdf#page=344" target="_blank" rel="noopener">PDF p. 344</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Hand-rolling work queues or spawning raw <code>Thread</code> instances conflates the unit of work with the mechanism that runs it, creating delicate lifecycle bugs, unbounded thread creation under load, and noisy boilerplate for graceful shutdown or result collection.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Creating a raw <code>new Thread(...)</code> for every task is like hiring a brand-new delivery driver, handing them one package, and firing them at the doorstep. Using an <code>ExecutorService</code> is hiring a dispatch center: you drop off labeled work orders (<code>Runnable</code> or <code>Callable</code> tasks), and the dispatcher picks the right fleet policy—one van, a fixed crew, or work-stealing teams—and shuts down cleanly when the shift ends.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Separate the unit of work (<code>Runnable</code> for fire-and-forget, <code>Callable&lt;V&gt;</code> for returning values/throwing checked exceptions) from the execution engine (<code>ExecutorService</code>).</li>
-            <li>Pick the right pool: <code>newSingleThreadExecutor</code> for serial background work, <code>newCachedThreadPool</code> only for small/lightly loaded programs, and <code>newFixedThreadPool</code> or a configured <code>ThreadPoolExecutor</code> for heavily loaded production servers.</li>
-            <li>Use <code>ExecutorCompletionService</code>, <code>invokeAny</code>/<code>invokeAll</code>, or <code>ScheduledThreadPoolExecutor</code> instead of manual thread coordination, and call <code>exec.shutdown()</code> so the JVM can exit.</li>
-            <li>For divide-and-conquer CPU-bound data processing, leverage <code>ForkJoinPool</code> or parallel streams (Item 48).</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Raw thread per request or cached pool on heavy server
-for (Runnable task : tasks) {
-    new Thread(task).start();
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>ExecutorService exec = Executors.newFixedThreadPool(poolSize);
-try {
-    for (Runnable task : tasks)
-        exec.execute(task);
-} finally {
-    exec.shutdown();
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> An <code>ExecutorService</code> must be explicitly shut down (or wrapped in try-with-resources in newer JDKs) because non-daemon pool threads keep the JVM alive.</li>
-            <li><strong>When NOT to use:</strong> Never use <code>Executors.newCachedThreadPool()</code> on a heavily loaded production server—it does not queue tasks and spawns a new thread for every arriving request, worsening CPU thrashing and OOM risk.</li>
-            <li><strong>How it breaks:</strong> Submitting interdependent tasks (where task A waits on task B's completion) to a bounded or single-thread pool causes <em>thread starvation deadlock</em>.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a snippet that submits a single asynchronous task returning an <code>Integer</code> to a single-thread executor, retrieves the result, and guarantees the executor shuts down cleanly even if an exception occurs.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>ExecutorService exec = Executors.newSingleThreadExecutor();
-try {
-    Future&lt;Integer&gt; future = exec.submit(() -&gt; computeAnswer());
-    return future.get();
-} finally {
-    exec.shutdown();
-}</code></pre>
-              <strong>Check:</strong> Uses <code>Callable</code> via <code>submit</code> to get a <code>Future&lt;Integer&gt;</code>, and calls <code>exec.shutdown()</code> in <code>finally</code> so the VM does not hang on exit.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Under a traffic spike, a service using <code>Executors.newCachedThreadPool()</code> runs out of memory and thrashes CPUs. Why didn't the pool queue incoming tasks?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>newCachedThreadPool</code> uses a synchronous handoff (no queue capacity): whenever all existing threads are busy, it immediately creates another thread. Heavily loaded servers must use <code>newFixedThreadPool</code> or a custom <code>ThreadPoolExecutor</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Your Java CLI tool finishes <code>main()</code> cleanly, yet the JVM process never terminates. What Executor Framework mistake almost certainly caused this?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Failing to call <code>exec.shutdown()</code> on the <code>ExecutorService</code>; idle non-daemon worker threads keep waiting for new tasks and prevent the JVM from exiting.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-81" class="item-card">
-      <div class="item-header"><h3>Item 81: Prefer concurrency utilities to wait and notify</h3><a class="page-link" href="01-effective-java.pdf#page=346" target="_blank" rel="noopener">PDF p. 346</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Raw <code>wait()</code> and <code>notify()</code> are "concurrency assembly language"—notoriously prone to missed signals, spurious wakeups, stolen conditions, and accidental deadlocks. Synchronizing externally around legacy wrappers like <code>Collections.synchronizedMap</code> also serializes every call and ruins scalability.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using <code>wait</code> and <code>notify</code> directly is like coordinating an intersection by hand-waving with flashlights in fog—you have to double-check every car when you wake up in case someone else jumped the light. Using <code>java.util.concurrent</code> (<code>ConcurrentHashMap</code>, <code>BlockingQueue</code>, <code>CountDownLatch</code>) is installing traffic lights, conveyor belts, and starting gates built by traffic engineers.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Replace <code>Collections.synchronizedMap</code> with <code>ConcurrentHashMap</code>, optimizing read-heavy canonicalization with <code>map.get(s)</code> before <code>map.putIfAbsent(s, s)</code>.</li>
-            <li>Use <code>BlockingQueue</code> (<code>put</code>/<code>take</code>) for producer-consumer queues and synchronizers like <code>CountDownLatch</code>, <code>Semaphore</code>, <code>CyclicBarrier</code>, or <code>Phaser</code> for thread coordination.</li>
-            <li>Always measure elapsed durations with <code>System.nanoTime()</code> (monotonic), never <code>System.currentTimeMillis()</code> (wall-clock).</li>
-            <li>If maintaining legacy <code>wait()</code> code, always wrap <code>obj.wait()</code> inside <code>synchronized (obj) { while (!cond) obj.wait(); }</code> and prefer <code>notifyAll()</code> over <code>notify()</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Unsafe wait in 'if' (spurious/stolen wakeup) + wall-clock timing
-synchronized (lock) {
-    if (!ready) lock.wait();
-}
-long elapsed = System.currentTimeMillis() - startMillis;</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// CountDownLatch + monotonic System.nanoTime()
-ready.await();
-long startNanos = System.nanoTime();
-start.countDown();
-done.await();
-long elapsedNanos = System.nanoTime() - startNanos;</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Because concurrent collections manage synchronization internally, you cannot lock them externally to make multiple calls atomic—you must use their atomic state-dependent methods (like <code>putIfAbsent</code> or <code>computeIfAbsent</code>).</li>
-            <li><strong>When NOT to use:</strong> <code>CountDownLatch</code> is single-use; if threads must synchronize repeatedly across phases or rounds, use <code>CyclicBarrier</code> or <code>Phaser</code> instead.</li>
-            <li><strong>How it breaks:</strong> Passing a single-thread executor into a <code>CountDownLatch</code> barrier expecting <code>concurrency &gt; 1</code> workers causes a permanent <em>thread starvation deadlock</em> because waiting workers occupy the pool before later workers can run.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a high-speed thread-safe <code>intern(String s)</code> method backed by a <code>ConcurrentMap&lt;String, String&gt;</code> that avoids calling <code>putIfAbsent</code> on cache hits.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>private static final ConcurrentMap&lt;String, String&gt; map = new ConcurrentHashMap&lt;&gt;();
-
-public static String intern(String s) {
-    String result = map.get(s);
-    if (result == null) {
-        result = map.putIfAbsent(s, s);
-        if (result == null) {
-            result = s;
-        }
-    }
-    return result;
-}</code></pre>
-              <strong>Check:</strong> Calls <code>map.get(s)</code> first because <code>ConcurrentHashMap</code> is heavily optimized for lock-free reads, invoking <code>putIfAbsent</code> only on misses.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Why must legacy <code>obj.wait()</code> always sit inside a <code>while (!condition)</code> loop rather than an <code>if (!condition)</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Testing before waiting ensures liveness (not missing an already-fired notification), while re-testing after wakeup ensures safety against four hazards: another thread stealing the condition, accidental/malicious <code>notify</code> on a public lock, overly generous <code>notifyAll</code>, and spurious wakeups.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: When maintaining legacy code, why is <code>notifyAll()</code> safer than <code>notify()</code> even when threads wait for the same condition?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> If an unrelated thread accidentally or maliciously waits on the same object, <code>notify()</code> could wake only that unrelated thread and swallow the signal—leaving the real waiting thread stuck forever. <code>notifyAll()</code> guarantees all eligible threads re-check their condition.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-82" class="item-card">
-      <div class="item-header"><h3>Item 82: Document thread safety</h3><a class="page-link" href="01-effective-java.pdf#page=351" target="_blank" rel="noopener">PDF p. 351</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>The <code>synchronized</code> keyword in a method declaration is an implementation detail (Javadoc even omits it by default) and tells callers nothing reliable about thread safety. If a class fails to document its concurrency contract, callers guess—resulting in either missing locks (data races) or redundant locks (contention and deadlock).</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Thread-safety documentation is the occupancy and safety sign on a bridge. You don't just look under the hood for bolts; you need a clear sign telling drivers which category it is: "Pedestrian-only / No changes allowed" (Immutable), "Self-managed multi-lane highway" (Unconditionally thread-safe), "Safe if you follow the escort vehicle when turning" (Conditionally thread-safe), "One car at a time—bring your own traffic cop" (Not thread-safe), or "Condemned—collapses even with one car" (Thread-hostile).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Explicitly document every class (and special static factory/method) under one of the five levels: <strong>Immutable</strong>, <strong>Unconditionally thread-safe</strong>, <strong>Conditionally thread-safe</strong>, <strong>Not thread-safe</strong>, or <strong>Thread-hostile</strong>.</li>
-            <li>For conditionally thread-safe classes (like <code>Collections.synchronizedMap</code>), document <em>which invocation sequences</em> require external synchronization and <em>which lock</em> callers must acquire (e.g., <code>synchronized (map)</code> when iterating <code>map.keySet()</code>).</li>
-            <li>For unconditionally thread-safe classes (especially those designed for inheritance), prefer a <code>private final Object lock = new Object();</code> instead of <code>synchronized</code> methods to prevent denial-of-service or subclass lock interference.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Publicly lockable 'this' invites client DoS &amp; subclass deadlocks
-public class SafeCounter {
-    private int count;
-    public synchronized void increment() { count++; }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>/** Unconditionally thread-safe counter using a private lock. */
-public class SafeCounter {
-    private final Object lock = new Object();
-    private int count;
-    public void increment() {
-        synchronized (lock) { count++; }
-    }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Using a private <code>final Object lock</code> protects against external interference and lets you upgrade to finer-grained locking later, but makes atomic multi-method client sequences impossible.</li>
-            <li><strong>When NOT to use:</strong> Never use the private lock object idiom on a <em>conditionally</em> thread-safe class—callers must know and acquire the documented public lock to guard compound sequences like iteration.</li>
-            <li><strong>How it breaks:</strong> Failing to mark the private lock field <code>final</code> risks accidentally reassigning the lock reference, causing threads to synchronize on two different objects and lose all mutual exclusion.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the safe iteration snippet required by <code>Collections.synchronizedMap</code> (a conditionally thread-safe class) when iterating over <code>m.keySet()</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>Map&lt;K, V&gt; m = Collections.synchronizedMap(new HashMap&lt;&gt;());
-Set&lt;K&gt; s = m.keySet(); // Needn't be in synchronized block
-synchronized (m) {     // Synchronize on m, NOT s!
-    for (K key : s) {
-        key.f();
-    }
-}</code></pre>
-              <strong>Check:</strong> Synchronizes on the backing map <code>m</code> (the documented lock), not on the collection view <code>s</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A malicious or buggy caller runs <code>synchronized (yourService) { Thread.sleep(Long.MAX_VALUE); }</code>. Which thread-safety pattern makes your unconditionally thread-safe service immune to this DoS?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> The private lock object idiom (<code>private final Object lock = new Object();</code>), because external callers cannot access or acquire your private lock.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A class wraps every method in external synchronization at every call site, yet two threads still corrupt its shared counter. Which thread-safety category is this class?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <em>Thread-hostile</em>—typically caused by modifying unsynchronized <code>static</code> data across instances, making it unsafe even when callers externally synchronize every method call.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-83" class="item-card">
-      <div class="item-header"><h3>Item 83: Use lazy initialization judiciously</h3><a class="page-link" href="01-effective-java.pdf#page=354" target="_blank" rel="noopener">PDF p. 354</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Developers often add lazy initialization expecting a speedup, only to make every subsequent read slower and introduce subtle multithreaded race conditions (such as broken double-checked locking without <code>volatile</code>). Unless a field is costly to compute and rarely accessed, eager <code>final</code> initialization is both faster and safer.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Lazy initialization is like waiting to buy a winter coat until the first blizzard hits: you save closet space in July, but pay a rush hassle every morning checking whether you own a coat yet. For a shared company coat (static field), let the building manager put it in a locked side room that unlocks automatically on first entry (the <em>holder class idiom</em>). For a personal instance field, check once without locking, then lock and check a second time before buying (<em>double-check idiom</em>).</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Default to normal eager initialization: <code>private final FieldType field = computeFieldValue();</code>.</li>
-            <li>To break an initialization circularity cleanly, use a simple <code>synchronized</code> accessor.</li>
-            <li>For high-performance lazy initialization of a <code>static</code> field, use the <strong>lazy initialization holder class idiom</strong> (JVM guarantees thread-safe class initialization with zero ongoing lock cost).</li>
-            <li>For high-performance lazy initialization of an <strong>instance</strong> field, use the <strong>double-check idiom</strong> with a <code>volatile</code> field and a local <code>result</code> variable.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Broken DCL: missing volatile exposes half-constructed object!
-private FieldType field;
-private FieldType getField() {
-    if (field == null) {
-        synchronized (this) {
-            if (field == null) field = computeFieldValue();
-        }
-    }
-    return field;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Static: Holder class idiom (zero sync overhead)
-private static class FieldHolder {
-    static final FieldType field = computeFieldValue();
-}
-private static FieldType getField() { return FieldHolder.field; }</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Lazy initialization lowers startup/construction cost while increasing field access cost and code complexity—always benchmark before and after (Item 67).</li>
-            <li><strong>When NOT to use:</strong> Never apply the double-check idiom to a <code>static</code> field (the holder class idiom is cleaner and faster), and don't use the single-check or racy single-check idioms unless repeated initialization is completely harmless (and never racy single-check on <code>long</code>/<code>double</code>).</li>
-            <li><strong>How it breaks:</strong> Omitting <code>volatile</code> on the field in double-checked locking allows another thread to see a non-null reference to a partially initialized object before its constructor writes complete.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the complete, fast double-check idiom for an instance field <code>private volatile FieldType field;</code>, including the local <code>result</code> optimization.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>private volatile FieldType field;
-
-private FieldType getField() {
-    FieldType result = field;
-    if (result == null) { // First check (no locking)
-        synchronized (this) {
-            if (field == null) { // Second check (with locking)
-                field = result = computeFieldValue();
-            }
-        }
-    }
-    return result;
-}</code></pre>
-              <strong>Check:</strong> Local <code>result</code> ensures the <code>volatile</code> field is read only once in the common already-initialized case (roughly 1.4x faster than reading <code>field</code> twice).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: In the double-check idiom, why is the seemingly redundant local variable <code>FieldType result = field;</code> worth keeping?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Because <code>field</code> is <code>volatile</code>, reading it directly in both the <code>if (field == null)</code> check and <code>return field;</code> performs two volatile memory reads. Caching it in <code>result</code> ensures only one volatile read on the fast path.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You want to lazily initialize an <code>int</code> field on an instance where computing it twice across threads is harmless. Can you drop <code>volatile</code> in a racy single-check? What if the field is a <code>long</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> For an <code>int</code> (any primitive except <code>long</code>/<code>double</code>) whose repeated computation is benign, the exotic racy single-check drops <code>volatile</code>. For a <code>long</code> or <code>double</code>, dropping <code>volatile</code> is illegal because 64-bit writes without <code>volatile</code> are not guaranteed atomic (word tearing).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-84" class="item-card">
-      <div class="item-header"><h3>Item 84: Don’t depend on the thread scheduler</h3><a class="page-link" href="01-effective-java.pdf#page=357" target="_blank" rel="noopener">PDF p. 357</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Operating system thread schedulers vary widely across platforms and JVM releases. Any program that depends on scheduler timing, <code>Thread.yield()</code>, thread priorities, or busy-waiting for correctness or performance breaks unpredictably when moved to another OS, CPU count, or load profile.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Relying on the thread scheduler is like trying to time a baking recipe by hoping the delivery driver hits green lights. Calling <code>Thread.yield()</code> to "fix" a race is like honking politely and hoping traffic sorts itself out—it works differently on every road. Instead, keep only as many drivers on the road as there are lanes (runnable threads &le; CPU cores), and park everyone else cleanly at a rest stop until signaled.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Keep the average number of <strong>runnable</strong> threads not significantly greater than the number of processor cores (waiting/blocked threads are not runnable).</li>
-            <li>Ensure threads never stay runnable unless doing useful work—size thread pools appropriately and keep tasks reasonably sized.</li>
-            <li>Never busy-wait in a loop polling a shared variable; park threads on real synchronizers (<code>CountDownLatch</code>, <code>BlockingQueue</code>).</li>
-            <li>Never insert <code>Thread.yield()</code> or tweak thread priorities to fix a concurrency or liveness bug.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Busy-waiting burns CPU &amp; depends on scheduler (~10x slower)
-public void await() {
-    while (true) {
-        synchronized (this) {
-            if (count == 0) return;
-        }
-    }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Park thread properly using standard CountDownLatch
-private final CountDownLatch latch = new CountDownLatch(n);
-
-public void awaitReady() throws InterruptedException {
-    latch.await(); // Non-runnable while waiting
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Parking and waking threads via synchronizers involves OS context-switch overhead, which is negligible compared to burning 100% CPU in a busy-wait loop across hundreds of threads.</li>
-            <li><strong>When NOT to use:</strong> Thread priorities may occasionally be used sparingly to tune quality-of-service responsiveness in an <em>already-correct</em> application, but never as a correctness mechanism.</li>
-            <li><strong>How it breaks:</strong> <code>Thread.yield()</code> has no testable semantics—a yield call that happens to make a broken program pass on your laptop can degrade performance or re-expose the race on a production JVM.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>You inherit a test harness where a thread spins in <code>while (!ready) { Thread.yield(); }</code> waiting for a worker to finish. Replace both the busy-wait and <code>Thread.yield()</code> with a proper single-use synchronizer.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>CountDownLatch done = new CountDownLatch(1);
-executor.execute(() -&gt; {
-    try {
-        doWork();
-    } finally {
-        done.countDown();
-    }
-});
-done.await(); // Parks cleanly without busy-waiting or Thread.yield()</code></pre>
-              <strong>Check:</strong> Thread stays non-runnable until <code>done.countDown()</code> fires, eliminating scheduler dependence and wasted CPU cycles.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Your server runs 500 threads, 490 of which are blocked on <code>BlockingQueue.take()</code>, on an 8-core machine. Does this violate "keep runnable threads near CPU count"?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> No. Total thread count is not the same as <em>runnable</em> thread count. Threads parked on I/O or <code>BlockingQueue.take()</code> are waiting, not runnable, so the scheduler only juggles the 10 active threads.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A developer adds <code>Thread.yield()</code> inside a spinning loop and all flaky unit tests start passing on macOS, then fail in Linux CI. Why?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>Thread.yield()</code> is merely an unstandardized hint to the OS scheduler with no testable semantics; one JVM may reschedule, another may treat it as a no-op, leaving the underlying synchronization bug intact.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Items in Chapter 11 (7 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="ej-item-78">
+          <span class="hub-num">Item 78</span>
+          <a href="items/item-78.html">Synchronize access to shared mutable data</a>
+          <span class="hub-meta">PDF p. 332</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-79">
+          <span class="hub-num">Item 79</span>
+          <a href="items/item-79.html">Avoid excessive synchronization</a>
+          <span class="hub-meta">PDF p. 338</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-80">
+          <span class="hub-num">Item 80</span>
+          <a href="items/item-80.html">Prefer executors, tasks, and streams to threads</a>
+          <span class="hub-meta">PDF p. 344</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-81">
+          <span class="hub-num">Item 81</span>
+          <a href="items/item-81.html">Prefer concurrency utilities to wait and notify</a>
+          <span class="hub-meta">PDF p. 346</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-82">
+          <span class="hub-num">Item 82</span>
+          <a href="items/item-82.html">Document thread safety</a>
+          <span class="hub-meta">PDF p. 351</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-83">
+          <span class="hub-num">Item 83</span>
+          <a href="items/item-83.html">Use lazy initialization judiciously</a>
+          <span class="hub-meta">PDF p. 354</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-84">
+          <span class="hub-num">Item 84</span>
+          <a href="items/item-84.html">Don’t depend on the thread scheduler</a>
+          <span class="hub-meta">PDF p. 357</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
       <a class="btn" href="09-exceptions.html">&larr; Ch 10 (Exceptions)</a>
-      <a class="btn" href="index.html">Hub</a>
-      <a class="btn btn-primary" href="11-serialization.html">Next: Ch 12 (Serialization) &rarr;</a>
+      <a class="btn" href="index.html">Effective Java Hub</a>
+      <a class="btn btn-primary" href="items/item-78.html">Start Item 78 &rarr;</a>
+      <a class="btn" href="11-serialization.html">Next: Ch 12 (Serialization) &rarr;</a>
     </div>
   </main>
 

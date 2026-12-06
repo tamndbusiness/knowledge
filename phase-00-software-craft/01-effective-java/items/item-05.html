@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 5: Prefer dependency injection to hardwiring resources — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../01-creating-and-destroying-objects.html">Ch 2</a>
+        <span>/</span>
+        <strong>Item 5</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=41" target="_blank" rel="noopener">Open PDF (p. 41)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-05">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Creating and Destroying Objects &middot; Item 5 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-5" class="item-card">
+      <div class="item-header">
+        <h3>Item 5: Prefer dependency injection to hardwiring resources</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=41" target="_blank" rel="noopener">PDF p. 41</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Classes implemented as static utility classes or singletons that hardwire an underlying resource (like <code>new EnglishDictionary()</code>) assume one fixed resource suffices forever, making them impossible to reuse across contexts or unit-test with mock dependencies. Adding a mutable setter to swap the resource breaks immutability and fails under concurrency.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A spell-checker that hardcodes an English dictionary inside itself is like a translator robot whose English-only chip is soldered permanently onto its motherboard: if you want French or a tiny test glossary, you have to build a whole new robot class. Dependency injection is simply giving the robot a cartridge slot: you hand it whichever dictionary cartridge (or cartridge factory) you want when you turn it on. The robot stays simple, immutable, and happy to work with real dictionaries in production or fake ones in unit tests.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Replace <code>static</code> utility methods or singleton fields with an instantiable class holding a <code>private final</code> dependency field.</li>
+            <li>Accept the dependency (e.g., <code>Lexicon</code>) in the constructor (or static factory / builder) and validate it with <code>Objects.requireNonNull(...)</code>.</li>
+            <li>When the class needs to create multiple instances of a resource on demand, inject a factory such as <code>Supplier&lt;? extends Tile&gt;</code> using a bounded wildcard (Item 31).</li>
+            <li>In large dependency graphs, wire constructor-injected classes manually or with DI frameworks like Dagger, Guice, or Spring.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Hardwired static utility or singleton: untestable &amp; rigid
+public class SpellChecker {
+  private static final Lexicon dict = new EnglishDictionary();
+  private SpellChecker() {}
+  public static boolean isValid(String word) { ... }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Constructor dependency injection (or Supplier&lt;? extends T&gt;)
+public class SpellChecker {
+  private final Lexicon dict;
+  public SpellChecker(Lexicon dict) {
+    this.dict = Objects.requireNonNull(dict);
+  }
+  public boolean isValid(String word) { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Manual dependency injection can clutter initialization code when an application has thousands of wired components (mitigated by DI frameworks like Dagger, Guice, or Spring).</li>
+            <li><strong>When NOT to use:</strong> Truly stateless pure functions whose behavior does not depend on any configurable resource (e.g., <code>Math.abs</code>).</li>
+            <li><strong>How it breaks:</strong> Using a mutable <code>setDictionary()</code> method instead of constructor injection destroys immutability and causes data races in multithreaded code; forgetting <code>? extends</code> on <code>Supplier&lt;Tile&gt;</code> blocks callers from passing a <code>Supplier&lt;MosaicTile&gt;</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the method signature for a <code>Mosaic create(...)</code> method that accepts a caller-supplied factory able to produce any subtype of <code>Tile</code>, and explain why <code>Supplier&lt;Tile&gt;</code> alone is too restrictive.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Mosaic create(Supplier&lt;? extends Tile&gt; tileFactory)</code>. Because Java generics are invariant, a <code>Supplier&lt;CeramicTile&gt;</code> is not a subtype of <code>Supplier&lt;Tile&gt;</code>; the bounded wildcard <code>? extends Tile</code> (Producer-Extends, Item 31) allows any subtype factory to be injected.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A team keeps <code>SpellChecker</code> as a singleton to "save memory" and adds <code>SpellChecker.INSTANCE.setDictionary(frenchDict)</code> for multi-language requests. What fails in production?</summary>
+            <div class="qa-answer">
+              Concurrent threads serving English and French requests overwrite the shared nonfinal <code>dictionary</code> field, causing race conditions, non-deterministic spell-check results, and broken immutability. Injecting <code>Lexicon</code> via the constructor lets each language share an immutable <code>SpellChecker</code> instance safely.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You want your <code>OrderService</code> to work cleanly both in plain unit tests without a framework and later inside Spring or Guice. How should you design its dependencies?</summary>
+            <div class="qa-answer">
+              Use constructor dependency injection for all required resources. APIs designed for manual constructor injection are trivially usable in plain unit tests with mocks/fakes and adapt directly to Guice, Dagger, or Spring without coupling your domain classes to framework annotations.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-04.html">&larr; Item 4</a>
+      <a class="btn" href="../01-creating-and-destroying-objects.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="item-06.html">Next: Item 6 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

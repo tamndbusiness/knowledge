@@ -17,693 +17,77 @@
         <strong>Ch 7 (Items 42–48)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="01-effective-java.pdf#page=214" target="_blank" rel="noopener">Open PDF (p. 214)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="ej-ch06">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="01-effective-java.pdf#page=214" target="_blank" rel="noopener">Open PDF (p. 214)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 7 · Items 42–48</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Chapter 7 &middot; Items 42–48</span>
       <h1>Lambdas and Streams</h1>
       <p>Writing concise functional code with lambdas, method references, standard functional interfaces, pure stream pipelines, safe return types, and disciplined parallelism.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="items">0 / 7 items completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Item</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to item">
-        <a href="#item-42">Item 42</a>
-        <a href="#item-43">Item 43</a>
-        <a href="#item-44">Item 44</a>
-        <a href="#item-45">Item 45</a>
-        <a href="#item-46">Item 46</a>
-        <a href="#item-47">Item 47</a>
-        <a href="#item-48">Item 48</a>
-      </nav>
-    </div>
-
-    <!-- ITEM 42 -->
-    <article id="item-42" class="item-card">
-      <div class="item-header">
-        <h3>Item 42: Prefer lambdas to anonymous classes</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=214" target="_blank" rel="noopener">PDF p. 214</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Before Java 8, passing small behavior (like a one-line <code>Comparator</code>) required wrapping it in a verbose anonymous class declaration, drowning simple functional intent in five lines of boilerplate.</p>
-        </section>
-
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Using an anonymous class for a tiny comparison rule is like building a temporary kiosk with a sign, roof, and door just to hand someone a one-sentence sticky note. A lambda hands over just the rule itself—and because Java's compiler looks at the surrounding generic types, you don't even have to write out the parameter types on the note. Just remember: if your note grows past three lines, it stops being a quick sticky note and needs a real named method.</p>
-        </section>
-
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Replace single-abstract-method anonymous classes (functional interfaces) with concise lambda expressions.</li>
-            <li>Omit lambda parameter types unless specifying them makes the code noticeably clearer, and keep generics intact (never raw types!) so type inference works.</li>
-            <li>Keep lambdas tiny—1 line is ideal, 3 lines is a reasonable maximum—because lambdas lack names and Javadoc.</li>
-            <li>Use a lambda field (e.g., <code>DoubleBinaryOperator</code>) in enum constructors for short constant-specific behavior, reserving constant-specific class bodies for multi-line logic or instance-member access.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Obsolete anonymous class boilerplate
-Collections.sort(words, new Comparator&lt;String&gt;() {
-  public int compare(String s1, String s2) {
-    return Integer.compare(s1.length(), s2.length());
-  }
-});</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Lambda (or even cleaner: comparator construction + List.sort)
-Collections.sort(words,
-  (s1, s2) -&gt; Integer.compare(s1.length(), s2.length()));
-
-words.sort(Comparator.comparingInt(String::length));</code></pre>
-            </div>
-          </div>
-        </section>
-
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Long or nested lambdas destroy readability because they have no method name or Javadoc to explain what they do.</li>
-            <li><strong>When NOT to use:</strong> Lambdas only work for functional interfaces (one abstract method); use an anonymous class for abstract classes, multi-method interfaces, or when the body needs <code>this</code> to refer to the function object itself (in a lambda, <code>this</code> refers to the enclosing class). Also never serialize lambdas across implementations—use a private static nested class.</li>
-            <li><strong>How it breaks:</strong> Passing a raw <code>List words</code> into <code>Collections.sort(words, (s1, s2) -&gt; ...)</code> breaks type inference completely, forcing manual parameter casts/types; similarly, lambdas passed to enum constructors run in a static context and cannot reference instance fields or methods of the enum.</li>
-          </ul>
-        </section>
-
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Refactor the Item 34 <code>Operation</code> enum (<code>PLUS</code>, <code>MINUS</code>) to pass a <code>DoubleBinaryOperator</code> lambda to its constructor instead of overriding <code>apply</code> in constant-specific class bodies, and state the two cases where constant-specific class bodies are still necessary.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public enum Operation {
-  PLUS("+", (x, y) -&gt; x + y),
-  MINUS("-", (x, y) -&gt; x - y);
-
-  private final String symbol;
-  private final DoubleBinaryOperator op;
-  Operation(String symbol, DoubleBinaryOperator op) {
-    this.symbol = symbol;
-    this.op = op;
-  }
-  @Override public String toString() { return symbol; }
-  public double apply(double x, double y) { return op.applyAsDouble(x, y); }
-}</code></pre>
-              <p>Keep constant-specific class bodies when the behavior exceeds a few lines / isn't self-explanatory, or when it needs to access instance fields or methods of the enum (enum constructor arguments are evaluated in a static context).</p>
-            </div>
-          </details>
-        </section>
-
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario 1: Inside a <code>Runnable</code> lambda passed to an executor, you write <code>cancel(this)</code> expecting to pass the <code>Runnable</code> itself. What actually gets passed?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> The enclosing outer class instance! Inside a lambda, <code>this</code> refers to the enclosing instance; only an anonymous class gives <code>this</code> pointing to the function object itself.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario 2: You need a serializable <code>Comparator&lt;String&gt;</code> stored across JVMs. Why shouldn't you use <code>(Comparator&lt;String&gt; &amp; Serializable) (a, b) -&gt; ...</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Neither lambdas nor anonymous classes can be reliably serialized and deserialized across different Java implementations or compiler versions. Use a private static nested class implementing <code>Comparator</code> and <code>Serializable</code> instead.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- ITEM 43 -->
-    <article id="item-43" class="item-card">
-      <div class="item-header">
-        <h3>Item 43: Prefer method references to lambdas</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=218" target="_blank" rel="noopener">PDF p. 218</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>When a lambda merely forwards its parameters straight into an existing method (like <code>(count, incr) -&gt; count + incr</code>), naming throwaway lambda variables adds visual clutter without adding information.</p>
-        </section>
-
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Writing <code>(a, b) -&gt; Integer.sum(a, b)</code> is like hiring a middleman whose only job is to take two envelopes from your left hand and drop them unchanged into a machine right in front of you. A method reference (<code>Integer::sum</code>) removes the middleman and hands the machine directly to the caller—while keeping the middleman around only in the rare case where the machine's full street address (like <code>GoshThisClassNameIsHumongous::action</code>) is actually longer than <code>() -&gt; action()</code>.</p>
-        </section>
-
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Whenever a lambda simply invokes a single existing method, replace it with one of the 5 method-reference forms: <strong>Static</strong> (<code>Integer::parseInt</code>), <strong>Bound</strong> (<code>Instant.now()::isAfter</code>), <strong>Unbound</strong> (<code>String::toLowerCase</code>), <strong>Class Constructor</strong> (<code>TreeMap&lt;K,V&gt;::new</code>), or <strong>Array Constructor</strong> (<code>int[]::new</code>).</li>
-            <li>If a lambda grows complex or multi-line, extract it into a well-named helper method and pass a method reference to that helper.</li>
-            <li>Compare length and clarity: keep the lambda if a method reference in the same humongously named class is longer, if <code>x -&gt; x</code> is cleaner than <code>Function.identity()</code>, or if parameter names serve as helpful documentation.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Unnecessary lambda parameter boilerplate
-map.merge(key, 1, (count, incr) -&gt; count + incr);
-
-// Method ref is worse inside a giant class name:
-service.execute(GoshThisClassNameIsHumongous::action);</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Clean static method reference
-map.merge(key, 1, Integer::sum);
-
-// Keep lambda when method is in the same huge class:
-service.execute(() -&gt; action());</code></pre>
-            </div>
-          </div>
-        </section>
-
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> IDE "replace lambda with method reference" quick-fixes are usually right, but blindly accepting them for long enclosing class names or <code>Function.identity()</code> can make code noisier instead of cleaner.</li>
-            <li><strong>When NOT to use:</strong> When lambda parameter names document non-obvious roles (e.g., <code>(basePrice, taxRate) -&gt; ...</code>), when referencing a method on a long-named enclosing class, or when <code>x -&gt; x</code> is clearer than <code>Function.identity()</code>.</li>
-            <li><strong>How it breaks:</strong> Confusing <em>bound</em> vs. <em>unbound</em> instance method references: <code>Instant.now()::isAfter</code> evaluates <code>Instant.now()</code> once at creation time and takes 1 argument (<code>t -&gt; then.isAfter(t)</code>), whereas <code>String::toLowerCase</code> has no receiver yet and takes the receiver itself as its first argument.</li>
-          </ul>
-        </section>
-
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the equivalent lambda expression for each of the 5 method-reference types: <code>Integer::parseInt</code>, <code>Instant.now()::isAfter</code>, <code>String::toLowerCase</code>, <code>TreeMap&lt;String, Integer&gt;::new</code>, and <code>int[]::new</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <ul>
-                <li>Static: <code>str -&gt; Integer.parseInt(str)</code></li>
-                <li>Bound: <code>Instant then = Instant.now(); t -&gt; then.isAfter(t)</code></li>
-                <li>Unbound: <code>str -&gt; str.toLowerCase()</code></li>
-                <li>Class Constructor: <code>() -&gt; new TreeMap&lt;String, Integer&gt;()</code></li>
-                <li>Array Constructor: <code>len -&gt; new int[len]</code></li>
-              </ul>
-            </div>
-          </details>
-        </section>
-
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario 1: You pass <code>Instant.now()::isAfter</code> into a <code>Predicate&lt;Instant&gt;</code> filter used for the next hour. Does it compare against the current time on every element, or the time the reference was created?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> The time the reference was created! It is a <em>bound</em> method reference, equivalent to <code>Instant then = Instant.now(); t -&gt; then.isAfter(t)</code>, so the receiver expression is evaluated once when the method reference is constructed.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario 2: Why is <code>Function.identity()</code> often less desirable than <code>x -&gt; x</code> even though Item 43 prefers method references?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>x -&gt; x</code> is both shorter and immediately self-explanatory inline, whereas <code>Function.identity()</code> adds verbosity without improving clarity (same principle as preferring <code>() -&gt; action()</code> over a huge class-qualified method reference).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- ITEM 44 -->
-    <article id="item-44" class="item-card">
-      <div class="item-header">
-        <h3>Item 44: Favor the use of standard functional interfaces</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=220" target="_blank" rel="noopener">PDF p. 220</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Inventing custom one-off functional interfaces (like <code>EldestEntryRemovalFunction</code>) bloats your API's conceptual surface area, forces callers to learn redundant types, and throws away rich default combinators like <code>Predicate.and</code> or <code>Function.andThen</code>.</p>
-        </section>
-
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Every time you design a method accepting a lambda, don't manufacture a bespoke electrical plug if a standard USB/wall outlet already exists in <code>java.util.function</code>. Memorize just 6 core shapes—<code>UnaryOperator</code>, <code>BinaryOperator</code>, <code>Predicate</code>, <code>Function</code>, <code>Supplier</code>, and <code>Consumer</code>—and you can derive all 43 standard interfaces (two-arg <code>Bi*</code> variants and unboxed primitive variants). Only build a custom plug (like <code>Comparator</code>) when it carries a strong domain contract, heavy reuse, or custom combinators.</p>
-        </section>
-
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Replace Template Method subclassing (e.g., overriding <code>LinkedHashMap.removeEldestEntry</code>) with constructors/factories taking a standard functional interface such as <code>BiPredicate&lt;Map&lt;K,V&gt;, Map.Entry&lt;K,V&gt;&gt;</code>.</li>
-            <li>Pick from the 6 core shapes (and their <code>Bi*</code> / primitive variants): <code>UnaryOperator&lt;T&gt;</code> (<code>T -&gt; T</code>), <code>BinaryOperator&lt;T&gt;</code> (<code>(T,T) -&gt; T</code>), <code>Predicate&lt;T&gt;</code> (<code>T -&gt; boolean</code>), <code>Function&lt;T,R&gt;</code> (<code>T -&gt; R</code>), <code>Supplier&lt;T&gt;</code> (<code>() -&gt; T</code>), <code>Consumer&lt;T&gt;</code> (<code>T -&gt; void</code>).</li>
-            <li>Always pick primitive specializations (<code>IntPredicate</code>, <code>LongToIntFunction</code>, <code>ToDoubleBiFunction</code>) over boxed types (<code>Predicate&lt;Integer&gt;</code>) to prevent deadly autoboxing overhead.</li>
-            <li>When a custom interface IS warranted (descriptive name + strong contract + custom defaults, like <code>Comparator</code>), always annotate it with <code>@FunctionalInterface</code>, and never overload methods with different functional interfaces in the same parameter position.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Redundant custom functional interface
-@FunctionalInterface
-interface EldestEntryRemovalFunction&lt;K, V&gt; {
-  boolean remove(Map&lt;K, V&gt; map, Map.Entry&lt;K, V&gt; eldest);
-}
-
-// Deadly boxing in hot loops:
-Predicate&lt;Integer&gt; isEven = n -&gt; n % 2 == 0;</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Standard BiPredicate gives interoperability &amp; .and()/.or()
-BiPredicate&lt;Map&lt;K, V&gt;, Map.Entry&lt;K, V&gt;&gt; evictionPolicy;
-
-// Zero-boxing primitive functional interface:
-IntPredicate isEven = n -&gt; n % 2 == 0;</code></pre>
-            </div>
-          </div>
-        </section>
-
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Standard interfaces like <code>ToIntBiFunction&lt;T, T&gt;</code> lack domain-specific documentation and custom contracts—which is why <code>Comparator&lt;T&gt;</code> remains its own interface despite having an identical method signature.</li>
-            <li><strong>When NOT to use:</strong> Write a custom <code>@FunctionalInterface</code> when (a) no standard one fits (3+ arguments or checked exceptions), or (b) like <code>Comparator</code>, it is widely used, has a strong behavioral contract, and benefits from custom default methods.</li>
-            <li><strong>How it breaks:</strong> Overloading a method with two different functional interfaces in the same argument position (like <code>ExecutorService.submit(Callable&lt;T&gt;)</code> and <code>submit(Runnable)</code>) causes ambiguous call errors that force ugly casts on lambdas and method references.</li>
-          </ul>
-        </section>
-
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Without looking up Javadoc, derive the exact standard <code>java.util.function</code> interface name for: (a) takes <code>long</code>, returns <code>int</code>; (b) takes <code>T</code> and <code>int</code>, returns nothing; (c) takes two objects <code>T, U</code>, returns <code>double</code>; (d) takes nothing, returns <code>boolean</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <ul>
-                <li>(a) <code>LongToIntFunction</code> (<code>&lt;Src&gt;To&lt;Result&gt;Function</code>)</li>
-                <li>(b) <code>ObjIntConsumer&lt;T&gt;</code></li>
-                <li>(c) <code>ToDoubleBiFunction&lt;T, U&gt;</code></li>
-                <li>(d) <code>BooleanSupplier</code> (the only standard interface naming <code>boolean</code> explicitly)</li>
-              </ul>
-            </div>
-          </details>
-        </section>
-
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario 1: Why would replacing <code>LinkedHashMap.removeEldestEntry(Map.Entry)</code> with a lambda parameter require <code>BiPredicate&lt;Map&lt;K,V&gt;, Map.Entry&lt;K,V&gt;&gt;</code> instead of a single-argument <code>Predicate&lt;Map.Entry&lt;K,V&gt;&gt;</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> The instance method could call <code>this.size()</code>, but a lambda passed to a constructor/factory cannot capture the map reference because the map does not exist yet—so the map must pass itself alongside the eldest entry.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario 2: What three protections does annotating a custom interface with <code>@FunctionalInterface</code> give you?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> (1) Communicates in code/Javadoc that it is designed for lambdas, (2) causes a compile error if it doesn't have exactly one abstract method, and (3) prevents future maintainers from accidentally adding a second abstract method.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- ITEM 45 -->
-    <article id="item-45" class="item-card">
-      <div class="item-header">
-        <h3>Item 45: Use streams judiciously</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=224" target="_blank" rel="noopener">PDF p. 224</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Forcing every loop into a giant, clever stream pipeline—or trying to process <code>char</code> values or early-exit/checked-exception logic inside lambdas—produces cryptic, unmaintainable, and sometimes subtly buggy code.</p>
-        </section>
-
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>A stream pipeline is a lazy assembly line: nothing moves until you press the terminal "Go" button (like <code>collect</code> or <code>forEach</code>), making it effortless to filter, transform, group, and search sequences. But an assembly line hates U-turns and emergency stops: if you need to mutate local variables, throw checked exceptions, or <code>break</code>/<code>return</code> early, an ordinary <code>for</code> loop is cleaner—and most real programs shine when you combine tasteful streams with clean helper methods and loops.</p>
-        </section>
-
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Always include a terminal operation; a stream pipeline without one is a silent no-op due to lazy evaluation.</li>
-            <li>Keep pipelines readable: extract messy inner logic (like <code>alphabetize(word)</code> in the <code>Anagrams</code> dictionary example) into named helper methods and name lambda parameters clearly.</li>
-            <li>Never stream <code>char</code> values via <code>String.chars()</code> without caution—it returns an <code>IntStream</code>, not a stream of <code>char</code>s!</li>
-            <li>Use streams for transforming, filtering, grouping, aggregating, and searching; use iterative code blocks when you must modify non-final locals, <code>return</code>/<code>break</code>/<code>continue</code>, or throw checked exceptions.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Stream overuse: unreadable nested char stream!
-words.collect(groupingBy(word -&gt; word.chars().sorted()
-  .collect(StringBuilder::new,
-    (sb, c) -&gt; sb.append((char) c),
-    StringBuilder::append).toString()))
-  .values().stream()...</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Tasteful hybrid: helper method + concise stream
-try (Stream&lt;String&gt; words = Files.lines(dictionary)) {
-  words.collect(groupingBy(word -&gt; alphabetize(word)))
-    .values().stream()
-    .filter(group -&gt; group.size() &gt;= minGroupSize)
-    .forEach(g -&gt; System.out.println(g.size() + ": " + g));
-}</code></pre>
-            </div>
-          </div>
-        </section>
-
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Mapping an element to a new value in a stream discards the earlier-stage value; if you need both later, you must either build verbose pair objects or invert the mapping (e.g., recovering exponent <code>p</code> from a Mersenne prime via <code>mp.bitLength()</code>).</li>
-            <li><strong>When NOT to use:</strong> Loops requiring mutable local accumulators, early <code>return</code>/<code>break</code>/<code>continue</code>, checked exception propagation, or <code>char</code>-by-<code>char</code> processing.</li>
-            <li><strong>How it breaks:</strong> Writing <code>"Hello world!".chars().forEach(System.out::print);</code> prints <code>721011081081113211911111410810033</code> because <code>chars()</code> produces an <code>IntStream</code> and resolves <code>PrintStream.print(int)</code> instead of <code>print(char)</code>.</li>
-          </ul>
-        </section>
-
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the stream pipeline to print the first 20 Mersenne primes (2<sup>p</sup> &minus; 1 where <code>p</code> is prime) preceded by their exponent <code>p</code>, using the "invert the mapping" trick without pair objects.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>static Stream&lt;BigInteger&gt; primes() {
-  return Stream.iterate(TWO, BigInteger::nextProbablePrime);
-}
-
-primes().map(p -&gt; TWO.pow(p.intValueExact()).subtract(ONE))
-  .filter(mersenne -&gt; mersenne.isProbablePrime(50))
-  .limit(20)
-  .forEach(mp -&gt; System.out.println(mp.bitLength() + ": " + mp));</code></pre>
-              <p>Because a Mersenne number 2<sup>p</sup> &minus; 1 has exactly <code>p</code> bits in binary, <code>mp.bitLength()</code> inverts the mapping to recover <code>p</code> cleanly.</p>
-            </div>
-          </details>
-        </section>
-
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario 1: You write <code>stream.map(x -&gt; validate(x)).filter(Objects::nonNull);</code> inside a helper method and notice <code>validate</code> never runs. Why?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Stream pipelines are evaluated lazily—only intermediate operations were chained with no terminal operation, making the entire pipeline a silent no-op.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario 2: Why is <code>alphabetize(String)</code> in Item 45 implemented with <code>toCharArray()</code> and <code>Arrays.sort()</code> instead of streams, and what naming convention should methods returning streams follow?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Java has no primitive <code>CharStream</code> (<code>chars()</code> yields <code>IntStream</code>), making stream-based character processing clunky and slower. Methods returning streams should be named with plural nouns describing their elements (e.g., <code>primes()</code>).
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- ITEM 46 -->
-    <article id="item-46" class="item-card">
-      <div class="item-header">
-        <h3>Item 46: Prefer side-effect-free functions in streams</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=231" target="_blank" rel="noopener">PDF p. 231</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Mutating external collections inside <code>forEach</code> (e.g., <code>words.forEach(w -&gt; freq.merge(...))</code>) is just an imperative loop disguised as a stream—destroying readability, composability, and thread safety under parallel execution.</p>
-        </section>
-
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Streams are a pure functional paradigm: each stage should act like a sealed kitchen station that only transforms the ingredients handed to it, never reaching across the room to scribble on a shared chalkboard. When you need a final summary (a <code>List</code>, <code>Set</code>, or frequency <code>Map</code>), hand the stream a <strong>Collector</strong> recipe (<code>toList()</code>, <code>groupingBy(...)</code>, <code>toMap(...)</code>) to assemble the result cleanly at the end—saving <code>forEach</code> strictly for printing or reporting the finished dish.</p>
-        </section>
-
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Keep every mapper, filter, and predicate passed to streams pure (depending only on inputs, mutating no shared state).</li>
-            <li>Never perform computations inside <code>forEach</code>; reserve <code>forEach</code> strictly for reporting results (or rarely adding to a preexisting collection).</li>
-            <li>Static-import <code>java.util.stream.Collectors.*</code> and use <code>toList()</code>, <code>toSet()</code>, <code>toCollection(...)</code>, <code>toMap(...)</code>, <code>groupingBy(...)</code>, and <code>joining(...)</code> to build outputs declaratively.</li>
-            <li>Handle duplicate keys in <code>toMap</code> using the 3-arg overload with a merge function (e.g., <code>BinaryOperator.maxBy(...)</code> or <code>(v1, v2) -&gt; v2</code>), and note that 3-arg <code>groupingBy(classifier, mapFactory, downstream)</code> puts <code>mapFactory</code> <em>before</em> <code>downstream</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Imperative code in stream disguise (not parallel-safe!)
-Map&lt;String, Long&gt; freq = new HashMap&lt;&gt;();
-try (Stream&lt;String&gt; words = new Scanner(file).tokens()) {
-  words.forEach(w -&gt;
-    freq.merge(w.toLowerCase(), 1L, Long::sum));
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Pure stream pipeline using Collectors
-Map&lt;String, Long&gt; freq;
-try (Stream&lt;String&gt; words = new Scanner(file).tokens()) {
-  freq = words.collect(
-    groupingBy(String::toLowerCase, counting()));
-}</code></pre>
-            </div>
-          </div>
-        </section>
-
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>Collectors</code> has 39 factory methods, many designed only as downstream collectors (like <code>counting()</code>, <code>summing*</code>, <code>averaging*</code>); calling <code>stream.collect(counting())</code> directly is redundant overhead when <code>stream.count()</code> exists.</li>
-            <li><strong>When NOT to use:</strong> Don't use 2-argument <code>toMap(keyMapper, valueMapper)</code> unless keys are guaranteed unique—a single key collision throws <code>IllegalStateException</code>.</li>
-            <li><strong>How it breaks:</strong> Adding <code>.parallel()</code> to a pipeline whose <code>forEach</code> mutates a shared <code>HashMap</code> triggers race conditions, lost updates, or <code>ConcurrentModificationException</code>. Also note <code>joining(",")</code> produces ambiguous CSV if elements themselves contain commas.</li>
-          </ul>
-        </section>
-
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Given a stream of <code>Album</code> records (<code>artist()</code>, <code>sales()</code>) and a frequency map <code>Map&lt;String, Long&gt; freq</code>, write: (1) a collector building <code>Map&lt;Artist, Album&gt; topHits</code> mapping each artist to their best-selling album, and (2) a pipeline returning the top 10 most frequent words from <code>freq</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>// (1) 3-arg toMap with BinaryOperator.maxBy merge function
-Map&lt;Artist, Album&gt; topHits = albums.collect(
-  toMap(Album::artist, a -&gt; a, maxBy(comparing(Album::sales))));
-
-// (2) Top-10 words using bound method ref freq::get
-List&lt;String&gt; topTen = freq.keySet().stream()
-  .sorted(comparing(freq::get).reversed())
-  .limit(10)
-  .collect(toList());</code></pre>
-            </div>
-          </details>
-        </section>
-
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario 1: You pass a stream with two items sharing the same key to <code>collect(toMap(Item::key, Item::val))</code>. What happens at runtime, and how do you make it keep the latest value?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Two-argument <code>toMap</code> throws <code>IllegalStateException</code> on duplicate keys. Use the 3-argument overload with a last-write-wins merge function: <code>toMap(Item::key, Item::val, (v1, v2) -&gt; v2)</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario 2: Why does <code>groupingBy(classifier, TreeMap::new, toSet())</code> put <code>TreeMap::new</code> as the <em>second</em> argument while <code>toMap(k, v, merge, TreeMap::new)</code> puts it <em>last</em>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>Collectors.groupingBy</code> intentionally breaks the standard telescoping parameter pattern by placing <code>mapFactory</code> before the <code>downstream</code> collector—a well-known API quirk to watch out for.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- ITEM 47 -->
-    <article id="item-47" class="item-card">
-      <div class="item-header">
-        <h3>Item 47: Prefer Collection to Stream as a return type</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=237" target="_blank" rel="noopener">PDF p. 237</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p><code>Stream</code> does not extend <code>Iterable</code>, so returning a <code>Stream</code> from a public method breaks callers who want a simple <code>for-each</code> loop—forcing an ugly, non-obvious cast on a method reference.</p>
-        </section>
-
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine shipping a gadget that only fits a streaming-only power socket when half your customers still use standard <code>for-each</code> wall outlets. Because every Java <code>Collection</code> (<code>List</code>, <code>Set</code>) extends <code>Iterable</code> <em>and</em> has a <code>.stream()</code> method, returning a <code>Collection</code> gives customers a universal dual-plug adapter out of the box—and even for massive virtual sequences like a power set, you can return a tiny lazy <code>AbstractList</code> view instead of blowing up memory.</p>
-        </section>
-
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Default to returning <code>Collection</code> (or a subtype like <code>List</code> / <code>Set</code>) for public sequence-returning methods so callers can use both <code>for-each</code> and <code>.stream()</code>.</li>
-            <li>Never materialize an exponentially or quadratically huge sequence into a standard collection just to return <code>Collection</code>; if it has a concise representation (e.g., <code>PowerSet</code> of size 2<sup>n</sup>), implement a custom <code>AbstractList</code>.</li>
-            <li>When a custom collection is too tedious (e.g., <code>SubLists.of(list)</code>) or the sequence is infinite, return a <code>Stream</code> or <code>Iterable</code>—whichever is more natural (or provide both).</li>
-            <li>Use tiny adapter helpers <code>iterableOf(Stream&lt;E&gt;)</code> (<code>return stream::iterator;</code>) and <code>streamOf(Iterable&lt;E&gt;)</code> when bridging APIs you don't control.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Won't compile! Stream isn't Iterable:
-for (ProcessHandle ph : ProcessHandle.allProcesses()::iterator) { ... }
-
-// Hideous client cast workaround:
-for (ProcessHandle ph : (Iterable&lt;ProcessHandle&gt;)
-    ProcessHandle.allProcesses()::iterator) { ... }</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Public API: return Collection (supports both loop &amp; .stream())
-public Collection&lt;Widget&gt; widgets() { ... }
-
-// Adapter when consuming an external Stream in a for-each loop:
-public static &lt;E&gt; Iterable&lt;E&gt; iterableOf(Stream&lt;E&gt; stream) {
-  return stream::iterator;
-}</code></pre>
-            </div>
-          </div>
-        </section>
-
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> <code>Collection.size()</code> returns an <code>int</code>, capping custom collections at <code>Integer.MAX_VALUE</code> (2<sup>31</sup> &minus; 1) elements (which is why <code>PowerSet.of(s)</code> throws <code>IllegalArgumentException</code> if <code>s.size() &gt; 30</code>).</li>
-            <li><strong>When NOT to use:</strong> When a sequence cannot fit in memory and has no clean <code>size()</code>/<code>contains()</code> implementation (such as infinite streams or lazy sublists), returning <code>Stream</code> or <code>Iterable</code> is better than forcing a slow or broken <code>Collection</code>.</li>
-            <li><strong>How it breaks:</strong> Wrapping a <code>Stream</code> in the <code>iterableOf</code> adapter slows iteration down (about 2.3&times; slower in Bloch's sublist benchmark compared to a direct stream, and ~3.2&times; slower than a dedicated <code>Collection</code>).</li>
-          </ul>
-        </section>
-
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write both static adapter methods—<code>iterableOf(Stream&lt;E&gt;)</code> and <code>streamOf(Iterable&lt;E&gt;)</code>—and explain why <code>stream::iterator</code> compiles inside <code>iterableOf</code> without a cast even though it fails inside a <code>for-each</code> loop header.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public static &lt;E&gt; Iterable&lt;E&gt; iterableOf(Stream&lt;E&gt; stream) {
-  return stream::iterator;
-}
-
-public static &lt;E&gt; Stream&lt;E&gt; streamOf(Iterable&lt;E&gt; iterable) {
-  return StreamSupport.stream(iterable.spliterator(), false);
-}</code></pre>
-              <p>In the <code>for-each</code> header, Java's type inference cannot determine the target functional interface for <code>stream::iterator</code>; inside <code>iterableOf</code>, the explicit return type <code>Iterable&lt;E&gt;</code> supplies the target type so inference succeeds cleanly.</p>
-            </div>
-          </details>
-        </section>
-
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario 1: Why does <code>PowerSet.of(Set&lt;E&gt; s)</code> reject any set with more than 30 elements?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> A power set of <code>n</code> elements has 2<sup>n</sup> subsets, and <code>Collection.size()</code> returns a signed 32-bit <code>int</code> (max 2<sup>31</sup> &minus; 1). At <code>n = 31</code>, <code>1 &lt;&lt; 31</code> overflows into <code>Integer.MIN_VALUE</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario 2: Why is <code>SubLists.of(list)</code> implemented as a <code>Stream&lt;List&lt;E&gt;&gt;</code> using <code>prefixes(list).flatMap(SubLists::suffixes)</code> rather than a custom <code>AbstractList</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Storing all contiguous sublists takes quadratic memory, and implementing a custom <code>Collection</code>/<code>Iterator</code> from scratch is tedious because the JDK lacks a skeletal <code>Iterator</code>—whereas the prefix/suffix stream is concise and lazy.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <!-- ITEM 48 -->
-    <article id="item-48" class="item-card">
-      <div class="item-header">
-        <h3>Item 48: Use caution when making streams parallel</h3>
-        <a class="page-link" href="01-effective-java.pdf#page=243" target="_blank" rel="noopener">PDF p. 243</a>
-      </div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Slapping <code>.parallel()</code> onto the wrong stream pipeline can cause <strong>liveness failures</strong> (hanging at 90%+ CPU on <code>Stream.iterate</code> + <code>limit</code>) or <strong>safety failures</strong> (corrupt results from non-associative or stateful lambdas), while offering zero speedup.</p>
-        </section>
-
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of <code>.parallel()</code> as hiring 8 movers to unpack boxes at once. If the boxes are neatly lined up on a driveway with clear labels (<code>ArrayList</code>, primitive arrays, <code>IntStream.range</code>), 8 movers finish almost 4&ndash;8&times; faster. But if all the boxes are locked inside one single-file chain where you must open box #1 to find the key to box #2 (<code>Stream.iterate</code> or <code>LinkedList</code>) and you tell the movers "stop after finding 20 gold coins" (<code>limit</code>), extra movers speculatively dig into catastrophically huge boxes further down the line—turning a 12-second job into a permanent freeze.</p>
-        </section>
-
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Only parallelize streams over data structures with cheap, accurate splitting (<code>Spliterator</code>) and high locality of reference: <code>ArrayList</code>, <code>HashMap</code>, <code>HashSet</code>, <code>ConcurrentHashMap</code>, arrays, and <code>IntStream</code>/<code>LongStream.range</code>.</li>
-            <li>Ensure the terminal operation parallelizes well: reductions (<code>reduce</code>, <code>min</code>, <code>max</code>, <code>count</code>, <code>sum</code>) and short-circuiting matchers (<code>anyMatch</code>, <code>allMatch</code>, <code>noneMatch</code>) scale far better than mutable reductions (<code>collect</code>).</li>
-            <li>Verify all stream functions are stateless, non-interfering, and associative (using <code>forEachOrdered</code> if encounter order matters), and use <code>SplittableRandom</code> for parallel random streams.</li>
-            <li>Ensure enough total work exists (rough heuristic: elements &times; lines per element &ge; 100,000) and always benchmark before and after under realistic conditions.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// LIVENESS FAILURE: hangs indefinitely at ~90% CPU!
-Stream.iterate(TWO, BigInteger::nextProbablePrime)
-  .parallel()
-  .map(p -&gt; TWO.pow(p.intValueExact()).subtract(ONE))
-  .filter(m -&gt; m.isProbablePrime(50))
-  .limit(20)
-  .forEach(System.out::println);</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Cheaply splittable LongStream.rangeClosed + count() + CPU-heavy filter
-static long pi(long n) {
-  return LongStream.rangeClosed(2, n)
-    .parallel()
-    .mapToObj(BigInteger::valueOf)
-    .filter(i -&gt; i.isProbablePrime(50))
-    .count();
-}</code></pre>
-            </div>
-          </div>
-        </section>
-
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> All parallel streams share the JVM's common fork-join pool by default, so one poorly behaved parallel pipeline can starve unrelated concurrent tasks in the same application.</li>
-            <li><strong>When NOT to use:</strong> Never parallelize streams backed by <code>Stream.iterate</code>, <code>LinkedList</code>, or pipelines using <code>limit()</code> unless you have verified splitting behavior; avoid on small workloads where fork-join coordination exceeds the work saved.</li>
-            <li><strong>How it breaks:</strong> In the Mersenne primes pipeline, <code>limit(20)</code> causes parallel heuristics to speculatively evaluate a few extra primes past #20—each taking roughly twice as long as all prior ones combined, locking up CPU indefinitely. Also, using <code>Random</code> instead of <code>SplittableRandom</code> synchronizes every call and kills parallel scaling.</li>
-          </ul>
-        </section>
-
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Identify the 3 things wrong with this parallel pipeline and explain how to fix each: <code>Stream.iterate(0, i -&gt; i + 1).parallel().limit(500).forEach(System.out::println);</code></p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <ol>
-                <li><code>Stream.iterate</code> + <code>limit(500)</code> splits terribly for parallelism; replace with <code>IntStream.range(0, 500)</code>.</li>
-                <li><code>forEach</code> on a parallel stream does not preserve encounter order; use <code>forEachOrdered</code> if order matters.</li>
-                <li>500 trivial prints have far too little work to offset fork-join overhead (needs ~100k+ operations); drop <code>.parallel()</code> completely.</li>
-              </ol>
-            </div>
-          </details>
-        </section>
-
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario 1: Why did <code>LongStream.rangeClosed(2, 100_000_000).parallel()...count()</code> speed up by 3.7&times;, while <code>primes().parallel()...limit(20)</code> froze indefinitely?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> <code>LongStream.rangeClosed</code> splits cleanly in O(1) into contiguous subranges and uses a pure <code>count()</code> reduction on expensive <code>isProbablePrime</code> checks. <code>Stream.iterate</code> cannot split without sequential evaluation, and <code>limit(20)</code> speculatively computes exponentially harder extra Mersenne candidates.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario 2: Why do primitive arrays (<code>int[]</code>, <code>long[]</code>) outperform <code>LinkedList</code> or even <code>ArrayList&lt;Integer&gt;</code> for parallel stream pipelines?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Beyond cheap splitting, primitive arrays store values contiguously in memory—giving the best possible CPU cache <em>locality of reference</em>. Pointer-chasing structures like <code>LinkedList</code> or boxed object references stall parallel worker threads waiting on memory fetches.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Items in Chapter 7 (7 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="ej-item-42">
+          <span class="hub-num">Item 42</span>
+          <a href="items/item-42.html">Prefer lambdas to anonymous classes</a>
+          <span class="hub-meta">PDF p. 214</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-43">
+          <span class="hub-num">Item 43</span>
+          <a href="items/item-43.html">Prefer method references to lambdas</a>
+          <span class="hub-meta">PDF p. 218</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-44">
+          <span class="hub-num">Item 44</span>
+          <a href="items/item-44.html">Favor the use of standard functional interfaces</a>
+          <span class="hub-meta">PDF p. 220</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-45">
+          <span class="hub-num">Item 45</span>
+          <a href="items/item-45.html">Use streams judiciously</a>
+          <span class="hub-meta">PDF p. 224</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-46">
+          <span class="hub-num">Item 46</span>
+          <a href="items/item-46.html">Prefer side-effect-free functions in streams</a>
+          <span class="hub-meta">PDF p. 231</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-47">
+          <span class="hub-num">Item 47</span>
+          <a href="items/item-47.html">Prefer Collection to Stream as a return type</a>
+          <span class="hub-meta">PDF p. 237</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-48">
+          <span class="hub-num">Item 48</span>
+          <a href="items/item-48.html">Use caution when making streams parallel</a>
+          <span class="hub-meta">PDF p. 243</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
-      <a class="btn" href="05-enums-and-annotations.html">&larr; Ch 6 (Enums &amp; Annotations)</a>
-      <a class="btn" href="index.html">Hub</a>
-      <a class="btn btn-primary" href="07-methods.html">Next: Ch 8 (Methods) &rarr;</a>
+      <a class="btn" href="05-enums-and-annotations.html">&larr; Ch 6 (Enums and Annotations)</a>
+      <a class="btn" href="index.html">Effective Java Hub</a>
+      <a class="btn btn-primary" href="items/item-42.html">Start Item 42 &rarr;</a>
+      <a class="btn" href="07-methods.html">Next: Ch 8 (Methods) &rarr;</a>
     </div>
   </main>
 

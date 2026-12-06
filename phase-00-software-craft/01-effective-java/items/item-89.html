@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 89: For instance control, prefer enum types to readResolve — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../11-serialization.html">Ch 12</a>
+        <span>/</span>
+        <strong>Item 89</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=380" target="_blank" rel="noopener">Open PDF (p. 380)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-89">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Serialization &middot; Item 89 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-89" class="item-card">
+      <div class="item-header"><h3>Item 89: For instance control, prefer enum types to readResolve</h3><a class="page-link" href="../01-effective-java.pdf#page=380" target="_blank" rel="noopener">PDF p. 380</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Adding <code>implements Serializable</code> to an instance-controlled class (such as a singleton) silently destroys the single-instance guarantee because every <code>readObject</code> call allocates a brand-new instance. Relying on <code>readResolve()</code> to swap in the canonical instance is surprisingly fragile: any non-transient object-reference field lets an attacker steal the temporary pre-resolved instance during deserialization.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Using <code>readResolve()</code> on a regular class is like letting a photocopy machine print a fake Elvis impersonator and then hoping a bouncer swaps him for the real Elvis at the exit door. If the impersonator is carrying a suitcase (a non-transient reference field) with a spy hidden inside, the spy pops out mid-deserialization and snaps a selfie with the fake Elvis before the bouncer arrives. Declaring Elvis as a single-element <code>enum</code> tells the JVM itself never to print a duplicate in the first place.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Whenever instances are known at compile time (like singletons or typesafe enums), implement instance control as an <code>enum</code>—the JVM gives an ironclad deserialization and reflection guarantee with zero boilerplate.</li>
+            <li>Only fall back to <code>readResolve()</code> when instances are not known at compile time.</li>
+            <li>When using <code>readResolve()</code> for instance control, mark <strong>every</strong> instance field with an object reference type <code>transient</code> (or primitive), and set accessibility carefully on nonfinal classes.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to ElvisStealer attack: non-transient reference field!
+public class Elvis implements Serializable {
+    public static final Elvis INSTANCE = new Elvis();
+    private String[] favoriteSongs = { "Hound Dog" };
+    private Object readResolve() { return INSTANCE; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Ironclad instance control even with non-transient fields
+public enum Elvis {
+    INSTANCE;
+    private final String[] favoriteSongs = { "Hound Dog" };
+    public void printFavorites() {
+        System.out.println(Arrays.toString(favoriteSongs));
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> An <code>enum</code> cannot extend a custom superclass other than <code>java.lang.Enum</code> (though it can implement any interfaces).</li>
+            <li><strong>When NOT to use:</strong> If your instance-controlled class creates its canonical instances dynamically at runtime (not known at compile time), an <code>enum</code> cannot represent them—you must use <code>readResolve()</code> with all object-reference fields marked <code>transient</code>.</li>
+            <li><strong>How it breaks:</strong> On a nonfinal class, a <code>private readResolve()</code> does not apply to subclasses, while a <code>protected</code>/<code>public</code> <code>readResolve()</code> not overridden by a subclass returns a superclass instance—triggering a <code>ClassCastException</code> when assigned to a subclass variable.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Convert a serializable <code>SettingsManager</code> singleton with a non-transient <code>Map&lt;String, String&gt; defaults</code> field into the safest possible instance-controlled implementation.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public enum SettingsManager {
+    INSTANCE;
+
+    private final Map&lt;String, String&gt; defaults = Map.of("timeoutMs", "1000");
+
+    public String getDefault(String key) {
+        return defaults.get(key);
+    }
+}</code></pre>
+              <strong>Check:</strong> Converting to a single-element <code>enum</code> makes instance control airtight without needing <code>transient</code> hacks or <code>readResolve()</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does the <code>ElvisStealer</code> attack defeat a singleton that defines <code>private Object readResolve() { return INSTANCE; }</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> If the singleton has a non-transient object-reference field, an attacker replaces that field in the byte stream with a stealer object holding a back-reference to the singleton. Because fields are deserialized before the enclosing singleton's <code>readResolve()</code> runs, the stealer's own <code>readResolve()</code> saves a static reference to the unresolved singleton impersonator.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You place a <code>protected Object readResolve()</code> on a nonfinal class, and a serializable subclass forgets to override it. What happens when a serialized subclass instance is deserialized?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The superclass's <code>readResolve()</code> executes and returns a superclass instance instead of the subclass instance, causing a <code>ClassCastException</code> when the caller expects the subclass type.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-88.html">&larr; Item 88</a>
+      <a class="btn" href="../11-serialization.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="item-90.html">Next: Item 90 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

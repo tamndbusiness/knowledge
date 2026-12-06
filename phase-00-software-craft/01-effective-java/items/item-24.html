@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 24: Favor static member classes over nonstatic — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../03-classes-and-interfaces.html">Ch 4</a>
+        <span>/</span>
+        <strong>Item 24</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=133" target="_blank" rel="noopener">Open PDF (p. 133)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-24">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Classes and Interfaces &middot; Item 24 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-24" class="item-card">
+      <div class="item-header">
+        <h3>Item 24: Favor static member classes over nonstatic</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=133" target="_blank" rel="noopener">PDF p. 133</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Every instance of a nonstatic member class secretly stores an invisible reference to its enclosing outer instance—costing extra memory and construction time and, far worse, silently pinning the entire outer object in memory as a hidden memory leak even after callers discard the outer object. Making a member class <code>static</code> whenever it doesn't need an enclosing instance eliminates that hidden pointer completely.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine every sticky note inside a giant filing cabinet (a nested <code>Map.Entry</code> inside a <code>Map</code>) had a heavy steel chain permanently bolted to the entire cabinet. Even if you only carry one sticky note across the room, you drag the whole filing cabinet behind you—so the garbage crew can never throw away the cabinet! Making the nested class <code>static</code> cuts off the invisible chain when the note doesn't need to reach back into the cabinet. Keep the chain (nonstatic) only for true adapters like an <code>Iterator</code> or <code>keySet()</code> view that genuinely need to inspect the enclosing object.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Choose top-level if the class is useful outside its outer class; otherwise pick among the four nested kinds: <strong>static member</strong>, <strong>nonstatic member</strong>, <strong>anonymous</strong>, or <strong>local</strong>.</li>
+            <li>Use a <strong>static member class</strong> for public helper types (e.g., <code>Calculator.Operation</code>) and private internal components (e.g., <code>Map</code>'s <code>Entry</code> nodes) that do not invoke outer instance methods or access outer instance fields.</li>
+            <li>Use a <strong>nonstatic member class</strong> only when each inner instance genuinely requires an enclosing instance (e.g., collection <code>Iterator</code>s or <code>Map.keySet()</code> adapters).</li>
+            <li>Inside a method, prefer lambdas (Item 42) over anonymous classes for small functional objects; use short anonymous classes for multi-method factory objects (like <code>AbstractList</code> in Item 20) and local classes only when a named, repeatedly instantiated type is needed inside one method.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Missing 'static': every Entry holds a hidden pointer
+// to the entire outer MyMap instance (memory &amp; GC leak)!
+public class MyMap&lt;K, V&gt; {
+  private class Entry {
+    final K key; V value;
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Static member class when enclosing 'this' is unneeded;
+// nonstatic only for true adapters like Iterator!
+public class MyMap&lt;K, V&gt; {
+  private static class Entry&lt;K, V&gt; {
+    final K key; V value;
+  }
+  private class KeyIterator implements Iterator&lt;K&gt; { ... }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> A <code>static</code> member class cannot access nonstatic fields or call instance methods of the outer class without an explicit outer reference parameter; conversely, changing a <code>public</code>/<code>protected</code> member class between nonstatic and static later breaks binary/source backward compatibility.</li>
+            <li><strong>When NOT to use:</strong> When implementing an Adapter view of an enclosing instance (like <code>Set.iterator()</code> or <code>Map.entrySet()</code>), a nonstatic member class is the idiomatic, right tool.</li>
+            <li><strong>How it breaks:</strong> Omitting <code>static</code> on a <code>public</code> helper class forces callers into the awkward syntax <code>outer.new Helper()</code> and makes it impossible to construct a <code>Helper</code> independently; omitting <code>static</code> on cached internal entries or callbacks leaks the entire outer object (Item 7).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Walk through the decision tree for the 4 nested class kinds: (a) needs visibility outside a single method + no outer instance needed; (b) needs outer instance; (c) inside one method, one use site, preexisting supertype; (d) inside one method, needs a name/multiple instantiations.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              (a) <strong>Static member class</strong>. (b) <strong>Nonstatic member class</strong>. (c) <strong>Anonymous class</strong> (or lambda if it's a single-method functional interface, Item 42). (d) <strong>Local class</strong>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You declare <code>public class Outer { public class Builder { ... } }</code> (forgetting <code>static</code> on <code>Builder</code>). Six months later, callers complain they cannot write <code>new Outer.Builder()</code>, so you add <code>static</code>. Who breaks?</summary>
+            <div class="qa-answer">
+              Any existing caller that constructed it via <code>outerInstance.new Builder()</code> or relied on the nonstatic member-class binary signature! Choosing static vs. nonstatic on an exported <code>public</code> or <code>protected</code> member class is a permanent API commitment.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Remember Item 8's <code>Room</code> with a <code>Cleaner</code>: why did <code>State implements Runnable</code> HAVE to be a <code>static</code> nested class (not nonstatic and not an anonymous class inside <code>Room</code>'s constructor)?</summary>
+            <div class="qa-answer">
+              Both a nonstatic member class and an anonymous class inside an instance constructor/method automatically capture a hidden reference to the enclosing <code>Room</code> instance—which would keep <code>Room</code> reachable from the cleaner registration forever and prevent GC from ever triggering cleanup!
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-23.html">&larr; Item 23</a>
+      <a class="btn" href="../03-classes-and-interfaces.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="item-25.html">Next: Item 25 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 90: Consider serialization proxies instead of serialized instances — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../11-serialization.html">Ch 12</a>
+        <span>/</span>
+        <strong>Item 90</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=384" target="_blank" rel="noopener">Open PDF (p. 384)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-90">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 12: Serialization &middot; Item 90 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-90" class="item-card">
+      <div class="item-header"><h3>Item 90: Consider serialization proxies instead of serialized instances</h3><a class="page-link" href="../01-effective-java.pdf#page=384" target="_blank" rel="noopener">PDF p. 384</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Hardening <code>readObject</code> directly with defensive copying and invariant checks is error-prone and forces you to drop <code>final</code> from private fields, sacrificing true immutability. The serialization proxy pattern eliminates extralinguistic object construction altogether by routing deserialization straight through your normal public constructor or static factory.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Instead of mailing a fully assembled luxury watch through the post where someone might tamper with the gears in transit, you mail a sealed claim ticket (<code>SerializationProxy</code>) listing the watch's exact model and serial parameters. When the ticket arrives, the factory's front desk refuses any direct watch shipments (<code>readObject</code> throws) and builds a brand-new watch through the normal assembly line (<code>readResolve</code> calling the public constructor)—guaranteeing every quality check runs and even letting the factory upgrade the internal implementation.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Create a <code>private static class SerializationProxy implements Serializable</code> with an explicit <code>serialVersionUID</code> whose fields capture the enclosing class's logical state via a constructor taking the enclosing class.</li>
+            <li>On the enclosing class, add <code>private Object writeReplace() { return new SerializationProxy(this); }</code> so serialization emits the proxy instead of the outer instance.</li>
+            <li>On the enclosing class, add <code>private void readObject(ObjectInputStream s) throws InvalidObjectException</code> that unconditionally throws, blocking forged outer byte streams.</li>
+            <li>On <code>SerializationProxy</code>, add <code>private Object readResolve()</code> that constructs and returns the enclosing object via its normal public constructor or static factory.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Forced to make fields non-final &amp; hand-verify invariants in readObject
+public final class Period implements Serializable {
+    private Date start; // Can't be final if readObject defensively copies!
+    private Date end;
+    private void readObject(ObjectInputStream s) { /* fragile */ }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public final class Period implements Serializable {
+    private final Date start, end; // Truly final &amp; immutable!
+    private Object writeReplace() { return new SerializationProxy(this); }
+    private void readObject(ObjectInputStream s) throws InvalidObjectException {
+        throw new InvalidObjectException("Proxy required");
+    }
+    private static class SerializationProxy implements Serializable {
+        private static final long serialVersionUID = 234098243823485285L;
+        private final Date start, end;
+        SerializationProxy(Period p) { this.start = p.start; this.end = p.end; }
+        private Object readResolve() { return new Period(start, end); }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Serialization proxies carry a modest CPU overhead (~14% slower on <code>Period</code> than defensive copying in <code>readObject</code>), in exchange for ironclad invariant safety, <code>final</code> fields, and the power to deserialize as a different subclass (like <code>EnumSet</code> switching from <code>RegularEnumSet</code> to <code>JumboEnumSet</code>).</li>
+            <li><strong>When NOT to use:</strong> Incompatible with classes designed to be extended by clients (Item 19), and incompatible with classes containing circular object graphs where methods are invoked on the object inside <code>readResolve</code>.</li>
+            <li><strong>How it breaks:</strong> Invoking a method on a circularly referenced object inside its proxy's <code>readResolve()</code> throws <code>ClassCastException</code> because the object hasn't replaced its proxy yet—and forgetting the throwing <code>readObject()</code> on the outer class leaves the door open to forged non-proxy byte streams.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Implement the full Serialization Proxy pattern for an immutable class <code>Range(int low, int high)</code> (invariant: <code>low &lt;= high</code>) that has a static factory <code>Range.of(int low, int high)</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public final class Range implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private final int low, high;
+
+    private Range(int low, int high) {
+        if (low &gt; high) throw new IllegalArgumentException(low + " &gt; " + high);
+        this.low = low;
+        this.high = high;
+    }
+
+    public static Range of(int low, int high) { return new Range(low, high); }
+
+    private Object writeReplace() { return new SerializationProxy(this); }
+
+    private void readObject(ObjectInputStream s) throws InvalidObjectException {
+        throw new InvalidObjectException("Proxy required");
+    }
+
+    private static class SerializationProxy implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final int low, high;
+        SerializationProxy(Range r) { this.low = r.low; this.high = r.high; }
+        private Object readResolve() { return Range.of(low, high); }
+    }
+}</code></pre>
+              <strong>Check:</strong> Enclosing <code>Range</code> keeps <code>final</code> fields, blocks direct deserialization in <code>readObject</code>, and reconstructs via <code>Range.of(low, high)</code> in <code>SerializationProxy.readResolve()</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You serialize an <code>EnumSet</code> when its enum has 60 constants (backed by <code>RegularEnumSet</code>), later add 5 enum constants (total 65), and deserialize it. How does <code>EnumSet</code> seamlessly become a <code>JumboEnumSet</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>EnumSet</code> uses a <code>SerializationProxy</code> storing <code>elementType</code> and <code>elements</code>. Upon deserialization, <code>readResolve()</code> calls <code>EnumSet.noneOf(elementType)</code>—which inspects the current 65-element enum and automatically returns a <code>JumboEnumSet</code>!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In a class using the Serialization Proxy pattern, why must the outer class STILL implement <code>private void readObject(ObjectInputStream s)</code> to throw <code>InvalidObjectException</code> even though <code>writeReplace()</code> only ever writes proxies?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> An attacker doesn't have to use your <code>writeReplace()</code>—they can hand-craft a malicious byte stream encoded directly as the outer class to bypass the proxy and violate invariants unless outer <code>readObject()</code> rejects it outright.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-89.html">&larr; Item 89</a>
+      <a class="btn" href="../11-serialization.html">Ch 12 Hub</a>
+      <a class="btn btn-primary" href="../index.html">Effective Java Hub &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

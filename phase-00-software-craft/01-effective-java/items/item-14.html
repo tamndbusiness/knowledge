@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 14: Consider implementing Comparable — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../02-methods-common-to-all-objects.html">Ch 3</a>
+        <span>/</span>
+        <strong>Item 14</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=87" target="_blank" rel="noopener">Open PDF (p. 87)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-14">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 3: Methods Common to All Objects &middot; Item 14 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-14" class="item-card">
+      <div class="item-header">
+        <h3>Item 14: Consider implementing Comparable</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=87" target="_blank" rel="noopener">PDF p. 87</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Value classes with an obvious natural order (alphabetical, numerical, chronological) cannot work with <code>Arrays.sort</code>, <code>Collections.binarySearch</code>, <code>TreeSet</code>, or <code>TreeMap</code> unless they implement <code>Comparable&lt;T&gt;</code>. Worse, naive implementations using subtraction (<code>a - b</code>) or relational <code>&lt;</code>/<code>&gt;</code> break transitivity via integer overflow and IEEE 754 floating-point quirks.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>If <code>equals()</code> checks whether two playing cards are identical, <code>Comparable</code> is the ranking rule that tells a dealer how to sort the whole deck from lowest to highest. Once your class teaches Java how to compare two instances ("negative if smaller, zero if tied, positive if larger"), every sorting algorithm and ordered tree in the standard library immediately knows how to file, search, and rank them. Just never rank numbers by subtracting them—if one number is huge and negative and the other is positive, subtraction wraps around the speedometer and claims the smallest card beats the largest!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Implement <code>Comparable&lt;MyClass&gt;</code> and obey the contract: antisymmetry (<code>sgn(x.compareTo(y)) == -sgn(y.compareTo(x))</code>), transitivity, and congruence (<code>compareTo == 0</code> implies identical comparisons against any <code>z</code>).</li>
+            <li>Compare fields from most significant to least significant: use static boxed methods (<code>Short.compare</code>, <code>Integer.compare</code>, <code>Double.compare</code>) or recursive <code>compareTo</code> / <code>Comparator</code>, returning immediately on the first non-zero result.</li>
+            <li>Or build a static fluent <code>Comparator</code> with Java 8's <code>comparingInt</code> / <code>comparing</code> / <code>thenComparingInt</code> / <code>thenComparing</code> and delegate <code>COMPARATOR.compare(this, other)</code>.</li>
+            <li>Make <code>compareTo == 0</code> consistent with <code>equals</code> whenever possible (or explicitly document any inconsistency in Javadoc).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// BROKEN: integer overflow violates transitivity!
+public int compare(Object o1, Object o2) {
+  return o1.hashCode() - o2.hashCode();
+}
+// Also avoid verbose &lt; and &gt; operators on primitives.</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>private static final Comparator&lt;PhoneNumber&gt; COMPARATOR =
+    Comparator.comparingInt((PhoneNumber pn) -&gt; pn.areaCode)
+        .thenComparingInt(pn -&gt; pn.prefix)
+        .thenComparingInt(pn -&gt; pn.lineNum);
+
+@Override public int compareTo(PhoneNumber pn) {
+  return COMPARATOR.compare(this, pn);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Fluent Java 8 comparator construction methods (<code>comparingInt</code> / <code>thenComparingInt</code>) are concise and readable, but add roughly ~10% runtime overhead in tight sorting loops compared to direct <code>Short.compare</code> chains.</li>
+            <li><strong>When NOT to use:</strong> Classes without an obvious single natural ordering (provide external <code>Comparator</code>s instead), or subclasses adding a new value component to an instantiable <code>Comparable</code> class (use composition + view method, just like Item 10).</li>
+            <li><strong>How it breaks:</strong> Subtraction-based comparators (<code>a.val - b.val</code>) overflow on large <code>int</code>s (<code>Integer.MIN_VALUE - 1 &gt; 0</code>) and fail on IEEE 754 <code>NaN</code>s; writing <code>compareTo</code> inconsistent with <code>equals</code> makes <code>HashSet</code> and <code>TreeSet</code> disagree on duplicates.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why is the explicit parameter type <code>(PhoneNumber pn)</code> needed in <code>comparingInt((PhoneNumber pn) -&gt; pn.areaCode)</code> while subsequent <code>thenComparingInt(pn -&gt; pn.prefix)</code> calls omit it? And rewrite that comparator using zero-overhead static <code>Short.compare</code> calls.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Java's type inference isn't strong enough to infer the type of the first lambda inside chained <code>comparingInt(...).thenComparingInt(...)</code> calls, so the explicit <code>(PhoneNumber pn)</code> hint anchors the chain; downstream <code>thenComparingInt</code> calls then inherit <code>PhoneNumber</code> automatically. Zero-overhead version:
+              <pre><code>@Override public int compareTo(PhoneNumber pn) {
+  int result = Short.compare(areaCode, pn.areaCode);
+  if (result == 0) {
+    result = Short.compare(prefix, pn.prefix);
+    if (result == 0)
+      result = Short.compare(lineNum, pn.lineNum);
+  }
+  return result;
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You add <code>new BigDecimal("1.0")</code> and <code>new BigDecimal("1.00")</code> to an empty <code>HashSet</code>, and separately to an empty <code>TreeSet</code>. How many elements end up in each set, and why?</summary>
+            <div class="qa-answer">
+              <code>HashSet</code> ends up with <strong>2 elements</strong> because <code>BigDecimal.equals</code> compares scale as well as value (<code>1.0 != 1.00</code>). <code>TreeSet</code> ends up with <strong>1 element</strong> because sorted collections test equality via <code>compareTo</code>, and <code>BigDecimal.compareTo</code> is inconsistent with <code>equals</code> (returning <code>0</code>).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Someone passes <code>null</code> to <code>x.compareTo(null)</code>. Should it return <code>1</code>, <code>false</code>, or throw an exception?</summary>
+            <div class="qa-answer">
+              Unlike <code>x.equals(null)</code> (which must return <code>false</code>), <code>x.compareTo(null)</code> must throw a <code>NullPointerException</code> (which normally happens naturally on first field access of the argument).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-13.html">&larr; Item 13</a>
+      <a class="btn" href="../02-methods-common-to-all-objects.html">Ch 3 Hub</a>
+      <a class="btn btn-primary" href="item-15.html">Next: Item 15 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

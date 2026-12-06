@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 59: Know and use the libraries — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 59</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=288" target="_blank" rel="noopener">Open PDF (p. 288)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-59">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 59 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-59" class="item-card">
+      <div class="item-header">
+        <h3>Item 59: Know and use the libraries</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=288" target="_blank" rel="noopener">PDF p. 288</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Rolling ad-hoc solutions for common problems (like bounded random integers or stream copying) introduces subtle edge-case bugs that experts already solved in standard libraries—such as modulo bias and <code>Math.abs(Integer.MIN_VALUE)</code> remaining negative.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Why forge your own mechanical watch gears when Swiss-engineered movements sit in the toolbox? Standard library utilities were designed by specialists, peer-reviewed, and battle-tested by millions of programs, and every JDK upgrade makes them faster and richer for free—keeping your codebase in the mainstream any developer can read instantly.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Check <code>java.lang</code>, <code>java.util</code> (Collections, Streams, <code>java.util.concurrent</code>), and <code>java.io</code> (e.g., Java 9's <code>InputStream.transferTo</code>) before writing utility plumbing.</li>
+            <li>For random numbers since Java 7, use <code>ThreadLocalRandom.current().nextInt(n)</code> instead of <code>Random</code> (and use <code>SplittableRandom</code> for fork-join pools and parallel streams).</li>
+            <li>Keep up with major JDK release notes so you spot new built-in methods (like <code>transferTo</code>) instead of writing manual loops.</li>
+            <li>If the JDK lacks a feature, check trusted third-party libraries like Google Guava before writing your own.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 3 flaws: short period, modulo bias, negative on MIN_VALUE!
+static Random rnd = new Random();
+static int random(int n) {
+    return Math.abs(rnd.nextInt()) % n;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Fast, thread-safe, uniform distribution
+int value = ThreadLocalRandom.current().nextInt(n);
+
+// Java 9 URL-to-stdout without manual byte[] buffer loop:
+try (InputStream in = new URL(args[0]).openStream()) {
+    in.transferTo(System.out);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Relying on well-known standard libraries has zero runtime downside and improves maintainability, though adding heavy external dependencies for one tiny helper can bloat builds.</li>
+            <li><strong>When NOT to use:</strong> If you have specialized domain constraints that standard libraries genuinely do not satisfy (after checking JDK and Guava), write a focused custom implementation.</li>
+            <li><strong>How it breaks:</strong> Hand-rolled <code>Math.abs(rnd.nextInt()) % n</code> has three bugs: (1) short period if <code>n</code> is a small power of 2, (2) severe bias (~66.7% in lower half when <code>n = 2 * (Integer.MAX_VALUE / 3)</code>), and (3) returning a negative number when <code>nextInt()</code> yields <code>Integer.MIN_VALUE</code> (since <code>Math.abs(Integer.MIN_VALUE) == Integer.MIN_VALUE</code>).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>State all three bugs in <code>Math.abs(rnd.nextInt()) % n</code>, and name the right JDK class to use for random numbers in (a) normal/concurrent threads and (b) parallel streams.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Three bugs: (1) short repeating period when <code>n</code> is a small power of two; (2) modulo bias toward lower numbers when <code>n</code> is not a power of two; (3) returns a negative number if <code>rnd.nextInt()</code> returns <code>Integer.MIN_VALUE</code> (and <code>n</code> is not a power of two).</p>
+              <p>Use <code>ThreadLocalRandom</code> for general/concurrent code (3.6&times; faster than <code>Random</code> in the book's benchmark) and <code>SplittableRandom</code> for fork-join pools and parallel streams.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A service generates 1M random indices with <code>n = 2 * (Integer.MAX_VALUE / 3)</code> using <code>Math.abs(rnd.nextInt()) % n</code>. Roughly what fraction lands in <code>[0, n/2)</code>, and why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Roughly two-thirds (~666,666 out of 1,000,000), because the remaining non-negative integers above <code>n</code> wrap modulo <code>n</code> into the lower half of the range. <code>ThreadLocalRandom.current().nextInt(n)</code> avoids this bias via rejection sampling.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Why does <code>new Random()</code> shared across threads hurt throughput compared to <code>ThreadLocalRandom</code>, and what should parallel streams use instead?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>java.util.Random</code> uses atomic compare-and-set synchronization on every call, causing thread contention. <code>ThreadLocalRandom</code> keeps per-thread state (zero contention), while parallel streams and fork-join tasks should use <code>SplittableRandom</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-58.html">&larr; Item 58</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-60.html">Next: Item 60 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

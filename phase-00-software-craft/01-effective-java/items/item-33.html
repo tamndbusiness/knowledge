@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 33: Consider typesafe heterogeneous containers — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 33</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=172" target="_blank" rel="noopener">Open PDF (p. 172)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-33">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 33 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-33" class="item-card">
+      <div class="item-header">
+        <h3>Item 33: Consider typesafe heterogeneous containers</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=172" target="_blank" rel="noopener">PDF p. 172</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Standard generic containers like <code>Map&lt;K, V&gt;</code> parameterize the container itself, locking you into a fixed number of type parameters—making it impossible to store a database row or preferences registry with arbitrarily many differently typed columns in a typesafe way.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A normal <code>Map&lt;K, V&gt;</code> is a coat-check room where every single hook can only hold the same type of item (say, hats). A <strong>typesafe heterogeneous container</strong> flips the design: the room itself holds generic <code>Object</code>s, and instead you parameterize the <em>claim ticket</em> (a <code>Class&lt;T&gt;</code> token like <code>String.class</code> or <code>Integer.class</code>). When you drop off <code>"Java"</code> with ticket <code>String.class</code>, later presenting <code>String.class</code> uses <code>type.cast(...)</code> to hand you back a guaranteed <code>String</code>—so one container safely stores favorites of infinitely many types.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Back the container with a private map whose wildcard is on the <em>key</em>, not the map: <code>private Map&lt;Class&lt;?&gt;, Object&gt; favorites = new HashMap&lt;&gt;();</code>.</li>
+            <li>Accept a <strong>type token</strong> (<code>Class&lt;T&gt;</code>) on both insertion and retrieval: <code>&lt;T&gt; void putFavorite(Class&lt;T&gt; type, T instance)</code> and <code>&lt;T&gt; T getFavorite(Class&lt;T&gt; type)</code>.</li>
+            <li>Defend against raw <code>Class</code> clients at runtime by calling <code>type.cast(instance)</code> in <code>putFavorite</code> (just like <code>Collections.checkedMap</code>), and re-establish the type link on retrieval via <code>return type.cast(favorites.get(type));</code>.</li>
+            <li>When keys must be restricted (e.g., annotations), use a <strong>bounded type token</strong> (<code>Class&lt;? extends Annotation&gt;</code>) and <code>Class.asSubclass</code> to cast an unknown <code>Class&lt;?&gt;</code> safely without unchecked warnings.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to raw Class corruption &amp; unchecked cast:
+public &lt;T&gt; void putFavorite(Class&lt;T&gt; type, T instance) {
+  favorites.put(Objects.requireNonNull(type), instance);
+}
+public &lt;T&gt; T getFavorite(Class&lt;T&gt; type) {
+  return (T) favorites.get(type); // Unchecked cast!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class Favorites {
+  private Map&lt;Class&lt;?&gt;, Object&gt; favorites = new HashMap&lt;&gt;();
+  public &lt;T&gt; void putFavorite(Class&lt;T&gt; type, T instance) {
+    favorites.put(Objects.requireNonNull(type), type.cast(instance));
+  }
+  public &lt;T&gt; T getFavorite(Class&lt;T&gt; type) {
+    return type.cast(favorites.get(type));
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Adding <code>type.cast(instance)</code> in <code>putFavorite</code> costs a tiny runtime dynamic check in exchange for failing immediately if a client passes a raw <code>Class</code>.</li>
+            <li><strong>When NOT to use:</strong> Cannot key on non-reifiable parameterized types like <code>List&lt;String&gt;</code>, because <code>List&lt;String&gt;.class</code> does not exist—<code>List&lt;String&gt;</code> and <code>List&lt;Integer&gt;</code> share the single <code>List.class</code> object.</li>
+            <li><strong>How it breaks:</strong> Without <code>type.cast(instance)</code> in <code>putFavorite</code>, calling <code>f.putFavorite((Class) Integer.class, "not an int")</code> succeeds silently and only crashes later when someone calls <code>f.getFavorite(Integer.class)</code>.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a static helper <code>getAnnotation(AnnotatedElement el, String annotationClassName)</code> that dynamically loads an annotation class by name and invokes <code>el.getAnnotation(Class&lt;T&gt;)</code> with zero compiler warnings and no unchecked cast.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>static Annotation getAnnotation(AnnotatedElement element,
+                                String annotationTypeName) {
+  Class&lt;?&gt; annotationType;
+  try {
+    annotationType = Class.forName(annotationTypeName);
+  } catch (Exception ex) {
+    throw new IllegalArgumentException(ex);
+  }
+  return element.getAnnotation(
+    annotationType.asSubclass(Annotation.class));
+}</code></pre>
+              <p><code>Class.asSubclass(Annotation.class)</code> dynamically verifies that the loaded class is a subtype of <code>Annotation</code> and returns <code>Class&lt;? extends Annotation&gt;</code> cleanly without any unchecked cast warning.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: In Item 26 you learned you can't put anything except <code>null</code> into a <code>Collection&lt;?&gt;</code>. Why does <code>favorites.put(type, instance)</code> work on <code>Map&lt;Class&lt;?&gt;, Object&gt;</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> The wildcard is nested inside the key type (<code>Class&lt;?&gt;</code>), not on the map itself. That means the map's keys can be different parameterized <code>Class</code> tokens (<code>Class&lt;String&gt;</code>, <code>Class&lt;Integer&gt;</code>), while the map's value type is simply <code>Object</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: A developer wants to store both a favorite <code>List&lt;String&gt;</code> and a favorite <code>List&lt;Integer&gt;</code> in <code>Favorites</code>. Why is this impossible with standard <code>Class&lt;T&gt;</code> tokens?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Non-reifiable types like <code>List&lt;String&gt;</code> and <code>List&lt;Integer&gt;</code> have no distinct class literals—both erase to the single <code>List.class</code> token, so <code>List&lt;String&gt;.class</code> is a syntax error.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-32.html">&larr; Item 32</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-34.html">Next: Item 34 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

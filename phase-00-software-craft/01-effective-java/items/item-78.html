@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 78: Synchronize access to shared mutable data — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../10-concurrency.html">Ch 11</a>
+        <span>/</span>
+        <strong>Item 78</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=332" target="_blank" rel="noopener">Open PDF (p. 332)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-78">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Concurrency &middot; Item 78 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-78" class="item-card">
+      <div class="item-header"><h3>Item 78: Synchronize access to shared mutable data</h3><a class="page-link" href="../01-effective-java.pdf#page=332" target="_blank" rel="noopener">PDF p. 332</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Even when reading or writing a variable (other than <code>long</code> or <code>double</code>) is atomic under the Java Memory Model, there is no guarantee that one thread's write ever becomes visible to another thread without synchronization. Without synchronization on both reads and writes, the JIT compiler can hoist a flag check out of a loop (causing infinite hangs/liveness failures) or interleave read-modify-write steps like <code>++</code> (causing silent data corruption/safety failures).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of every CPU core as working on its own private scratchpad at a desk, only syncing with the shared whiteboard in the hallway when told to. If Thread A writes "STOP" on its private scratchpad without walking out to the whiteboard, Thread B reads its own scratchpad forever and never stops. Synchronization has two jobs: putting up a "One person at the whiteboard" sign (mutual exclusion) and forcing everyone to sync their scratchpad with the whiteboard (visibility). <code>volatile</code> forces the whiteboard sync without locking the door—great for a simple flag, fatal for <code>count++</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Best option: do not share mutable data—confine mutable state to one thread, share immutable objects, or safely publish effectively immutable objects.</li>
+            <li>When multiple threads read and write shared mutable data, synchronize <strong>both</strong> read and write operations on the same monitor lock (synchronizing only writes does not work).</li>
+            <li>If only visibility is needed (e.g., a single <code>boolean stopRequested</code> flag with no compound read-modify-write), <code>volatile</code> suffices.</li>
+            <li>For compound updates like serial number generation, use <code>synchronized</code> (removing <code>volatile</code>) or lock-free classes in <code>java.util.concurrent.atomic</code> such as <code>AtomicLong</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// volatile gives visibility ONLY, NOT atomicity for ++
+private static volatile int nextSerialNumber = 0;
+
+public static int generateSerialNumber() {
+    return nextSerialNumber++; // Broken: read + add + write race!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Lock-free atomicity + visibility via AtomicLong
+private static final AtomicLong nextSerialNum = new AtomicLong();
+
+public static long generateSerialNumber() {
+    return nextSerialNum.getAndIncrement();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Monitor locking adds contention under heavy concurrency, while <code>volatile</code> avoids locking overhead but cannot protect multi-step invariants or compound operations.</li>
+            <li><strong>When NOT to use:</strong> Never use <code>Thread.stop()</code> (inherently unsafe/corrupts data), and never use <code>volatile</code> when the update depends on the variable's previous value (e.g., <code>x++</code> or check-then-act).</li>
+            <li><strong>How it breaks:</strong> Synchronizing only the setter (<code>requestStop()</code>) while leaving the getter (<code>stopRequested()</code>) unsynchronized still allows the VM to hoist <code>while (!stopRequested)</code> into an infinite loop.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Fix this broken background worker loop using cooperative termination with <code>synchronized</code> accessors (without <code>volatile</code>), ensuring both reads and writes participate in synchronization.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public class StopThread {
+    private static boolean stopRequested;
+
+    private static synchronized void requestStop() {
+        stopRequested = true;
+    }
+
+    private static synchronized boolean stopRequested() {
+        return stopRequested;
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread bg = new Thread(() -&gt; {
+            int i = 0;
+            while (!stopRequested())
+                i++;
+        });
+        bg.start();
+        TimeUnit.SECONDS.sleep(1);
+        requestStop();
+    }
+}</code></pre>
+              <strong>Check:</strong> Both <code>requestStop()</code> and <code>stopRequested()</code> are <code>synchronized</code> on the same class monitor, guaranteeing visibility and preventing JIT hoisting.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why does the HotSpot Server VM turn <code>while (!stopRequested) i++;</code> into an infinite loop when <code>stopRequested</code> is a plain <code>boolean</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Without synchronization or <code>volatile</code>, the VM is allowed to hoist the loop-invariant read out of the loop into <code>if (!stopRequested) while (true) i++;</code>, causing a liveness failure.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Thread A populates a mutable <code>ConfigMap</code>, then stores its reference into a <code>final</code> or <code>volatile</code> field read by Thread B, and never mutates it again. Why doesn't Thread B need locking on every read?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> This is <em>safe publication</em> of an <em>effectively immutable</em> object: synchronizing only the act of transferring the reference (via <code>final</code>, <code>volatile</code>, static initializer, lock, or concurrent collection) establishes visibility so other threads can safely read it without further locking, provided it is never modified again.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-77.html">&larr; Item 77</a>
+      <a class="btn" href="../10-concurrency.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="item-79.html">Next: Item 79 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

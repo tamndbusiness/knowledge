@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 61: Prefer primitive types to boxed primitives — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 61</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=294" target="_blank" rel="noopener">Open PDF (p. 294)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-61">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 61 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-61" class="item-card">
+      <div class="item-header">
+        <h3>Item 61: Prefer primitive types to boxed primitives</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=294" target="_blank" rel="noopener">PDF p. 294</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Primitives hold only values, whereas boxed primitives (<code>Integer</code>, <code>Long</code>, <code>Boolean</code>) have object identity distinct from value, allow <code>null</code>, and allocate heap objects—causing broken <code>==</code> comparisons, surprise <code>NullPointerException</code>s on auto-unboxing, and severe slowdowns.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A primitive <code>int</code> is a plain $20 bill: two $20 bills always equal each other. A boxed <code>Integer</code> is a locked briefcase containing either a bill or nothing at all (<code>null</code>). Asking if two briefcases are <code>==</code> asks whether they are the <em>exact same briefcase</em> in memory, not whether they hold the same $20—and opening an empty briefcase (auto-unboxing <code>null</code>) explodes with a <code>NullPointerException</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Default to primitive types (<code>int</code>, <code>long</code>, <code>double</code>, <code>boolean</code>) everywhere unless a language constraint forces boxing.</li>
+            <li>Never compare two boxed primitives with <code>==</code>; unbox into local primitive variables first or use <code>Comparator.naturalOrder()</code> / <code>Integer.compare</code>.</li>
+            <li>Watch for mixed primitive/boxed expressions (like <code>i == 42</code> where <code>i</code> is <code>Integer</code>): the boxed operand auto-unboxes and throws <code>NullPointerException</code> if <code>null</code>.</li>
+            <li>Use boxed primitives only where required: elements/keys/values in collections, type parameters (e.g., <code>ThreadLocal&lt;Integer&gt;</code>), and reflective method invocations.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 1) Broken == on boxed Integer (returns 1 for two new Integer(42)s!)
+Comparator&lt;Integer&gt; bad = (i, j) -&gt; (i &lt; j) ? -1 : (i == j ? 0 : 1);
+
+// 2) Unboxes &amp; reboxes 2^31 times:
+Long sum = 0L;
+for (long i = 0; i &lt; Integer.MAX_VALUE; i++) sum += i;</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// 1) Unbox to primitives (or use Comparator.naturalOrder())
+Comparator&lt;Integer&gt; good = (iBoxed, jBoxed) -&gt; {
+    int i = iBoxed, j = jBoxed;
+    return i &lt; j ? -1 : (i == j ? 0 : 1);
+};
+// 2) Primitive accumulator:
+long sum = 0L;
+for (long i = 0; i &lt; Integer.MAX_VALUE; i++) sum += i;</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Primitives are faster and take far less memory; boxed primitives require heap headers and pointer indirection, though generics and collections require them.</li>
+            <li><strong>When NOT to use:</strong> Primitives cannot be used as collection elements, generic type arguments (<code>ThreadLocal&lt;int&gt;</code> is illegal), or reflective arguments/returns—boxed primitives are mandatory there.</li>
+            <li><strong>How it breaks:</strong> In <code>(i &lt; j) ? -1 : (i == j ? 0 : 1)</code>, <code>i &lt; j</code> unboxes both operands, whereas <code>i == j</code> compares object identities and returns <code>false</code> for <code>new Integer(42)</code> vs. <code>new Integer(42)</code> (and <code>Integer</code> caching for <code>-128..127</code> hides this bug in small tests!). Meanwhile, an uninitialized <code>static Integer i; if (i == 42)</code> throws <code>NullPointerException</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>Unbelievable</code> below throw a <code>NullPointerException</code> instead of evaluating to <code>false</code>? <code>static Integer i; public static void main(String[] args) { if (i == 42) System.out.println("Unbelievable"); }</code></p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>Because <code>i</code> is a reference field whose default value is <code>null</code>, and mixing a boxed <code>Integer</code> with primitive <code>42</code> in <code>i == 42</code> triggers auto-unboxing of <code>i</code>, throwing <code>NullPointerException</code>.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A unit test sorts a million random <code>Integer</code>s using <code>(i, j) -&gt; (i &lt; j) ? -1 : (i == j ? 0 : 1)</code> and passes, yet fails in production. Why did small tests hide the bug?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Values from <code>Integer.valueOf</code> in <code>[-128, 127]</code> are cached as identical instances, and <code>Collections.sort</code> only needs consistent ordering—when two distinct <code>Integer(42)</code> objects are compared directly, <code>i == j</code> performs reference comparison and returns <code>1</code> instead of <code>0</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>What are the only three legitimate situations in Java where you must use boxed primitives instead of primitives?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) As elements, keys, and values in collections; (2) as type parameters in parameterized types and methods (e.g., <code>ThreadLocal&lt;Integer&gt;</code>); and (3) when making reflective method invocations.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-60.html">&larr; Item 60</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-62.html">Next: Item 62 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

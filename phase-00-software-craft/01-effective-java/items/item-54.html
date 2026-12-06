@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 54: Return empty collections or arrays, not nulls — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 54</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=268" target="_blank" rel="noopener">Open PDF (p. 268)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-54">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 54 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-54" class="item-card">
+      <div class="item-header">
+        <h3>Item 54: Return empty collections or arrays, not nulls</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=268" target="_blank" rel="noopener">PDF p. 268</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Returning <code>null</code> instead of an empty collection or zero-length array forces every caller to write defensive null checks forever; any single caller who forgets triggers a <code>NullPointerException</code>—often years later when an uncommon empty case first happens.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine asking a cheese shop for its current stock list and the clerk throws a missing-slip error at you instead of handing back a blank sheet of paper. A blank list still works seamlessly with "for each item on the list" or "does the list contain Stilton?"—zero extra special cases needed. And if you worry about wasting paper on blank sheets, you can hand out the same laminated, read-only blank sheet (<code>Collections.emptyList()</code> or a shared <code>new Cheese[0]</code>) every time.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>By default, return a copy or collection directly: <code>return new ArrayList&lt;&gt;(cheesesInStock);</code> (or <code>cheesesInStock.toArray(new Cheese[0])</code> for arrays).</li>
+            <li>If profiling proves empty-container allocations hurt performance, return a shared immutable empty collection via <code>Collections.emptyList()</code>, <code>Collections.emptySet()</code>, or <code>Collections.emptyMap()</code>.</li>
+            <li>For optimized array returns, reuse a single <code>private static final Cheese[] EMPTY_CHEESE_ARRAY = new Cheese[0];</code> constant passed to <code>toArray(EMPTY_CHEESE_ARRAY)</code>—zero-length arrays are immutable.</li>
+            <li>Never pre-size the array passed to <code>toArray(new Cheese[cheesesInStock.size()])</code>; passing a zero-length array is actually faster on modern JVMs.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public List&lt;Cheese&gt; getCheeses() {
+    return cheesesInStock.isEmpty() ? null
+        : new ArrayList&lt;&gt;(cheesesInStock);
+}
+// Also avoid preallocating toArray size:
+// return cheesesInStock.toArray(new Cheese[cheesesInStock.size()]);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Collections (or Collections.emptyList() if proven hot):
+public List&lt;Cheese&gt; getCheeses() {
+    return cheesesInStock.isEmpty() ? Collections.emptyList()
+        : new ArrayList&lt;&gt;(cheesesInStock);
+}
+// Arrays:
+private static final Cheese[] EMPTY_CHEESE_ARRAY = new Cheese[0];
+public Cheese[] getCheeseArray() {
+    return cheesesInStock.toArray(EMPTY_CHEESE_ARRAY);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Returning <code>new ArrayList&lt;&gt;(cheesesInStock)</code> allocates a small empty object when empty; sharing <code>Collections.emptyList()</code> or <code>EMPTY_CHEESE_ARRAY</code> eliminates even that tiny allocation.</li>
+            <li><strong>When NOT to use:</strong> Do not jump straight to the <code>Collections.emptyList()</code> or <code>EMPTY_CHEESE_ARRAY</code> micro-optimization unless measurements prove allocation matters—and never try to "optimize" by returning <code>null</code>.</li>
+            <li><strong>How it breaks:</strong> Callers expecting an iterable or list omit <code>if (list != null)</code> checks and crash with <code>NullPointerException</code> in production only on rare empty results; also, <code>Collections.emptyList()</code> is immutable, so document if callers must not mutate the returned list.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write both the standard and allocation-free array-returning versions of <code>getCheeses()</code> from a <code>List&lt;Cheese&gt; cheesesInStock</code> field, and explain why <code>new Cheese[cheesesInStock.size()]</code> should NOT be passed to <code>toArray</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>// Standard:
+public Cheese[] getCheeses() {
+    return cheesesInStock.toArray(new Cheese[0]);
+}
+// Zero-allocation empty case:
+private static final Cheese[] EMPTY_CHEESE_ARRAY = new Cheese[0];
+public Cheese[] getCheesesOpt() {
+    return cheesesInStock.toArray(EMPTY_CHEESE_ARRAY);
+}</code></pre>
+              <p>Benchmarking (Shipilëv) shows preallocating <code>new Cheese[cheesesInStock.size()]</code> is slower than passing a zero-length array <code>new Cheese[0]</code> because the JVM optimizes zero-length <code>toArray</code> directly.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A teammate returns <code>null</code> when a search finds zero items to "avoid allocating an empty <code>ArrayList</code>." Why are both premises flawed?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Premature micro-optimization without profiling violates Item 67; (2) you can return <code>Collections.emptyList()</code> (or a shared <code>new T[0]</code> array) with zero per-call allocation anyway, without forcing null checks on callers.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>You switch <code>getCheeses()</code> from <code>return new ArrayList&lt;&gt;(cheesesInStock)</code> to returning <code>Collections.emptyList()</code> when empty. What subtle caller assumption could break?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>Collections.emptyList()</code> is immutable, whereas <code>new ArrayList&lt;&gt;()</code> is mutable. If callers previously mutated the returned list (e.g., <code>cheeses.add(...)</code>), they will now get <code>UnsupportedOperationException</code> on empty results unless the API already specified an unmodifiable or copy-on-write return contract.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-53.html">&larr; Item 53</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-55.html">Next: Item 55 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

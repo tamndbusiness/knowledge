@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 18: Favor composition over inheritance — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../03-classes-and-interfaces.html">Ch 4</a>
+        <span>/</span>
+        <strong>Item 18</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=108" target="_blank" rel="noopener">Open PDF (p. 108)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-18">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Classes and Interfaces &middot; Item 18 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-18" class="item-card">
+      <div class="item-header">
+        <h3>Item 18: Favor composition over inheritance</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=108" target="_blank" rel="noopener">PDF p. 108</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Implementation inheritance (<code>extends</code> across package boundaries) violates encapsulation: a subclass depends on undocumented self-use details of its superclass (like <code>HashSet.addAll</code> calling <code>add</code>) and breaks silently whenever the superclass evolves or adds new methods in future releases. Composition + forwarding completely decouples your wrapper from superclass internals.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Extending an ordinary concrete class like <code>HashSet</code> is like welding your custom odometer directly onto the internal gears of someone else's car transmission: if the manufacturer quietly updates how 2nd gear engages 1st gear (self-use in <code>addAll</code>), your odometer suddenly counts every mile twice! Composition is like putting the car inside a clean protective shell (a wrapper implementing the <code>Set</code> interface): every pedal press enters your shell first, increments your counter once, and then forwards the exact call to whatever car sits inside—whether it's a <code>HashSet</code> or a <code>TreeSet</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Instead of extending a concrete class, give your new class a <code>private final</code> field holding an instance of the existing interface (e.g., <code>Set&lt;E&gt;</code>).</li>
+            <li>Write a reusable forwarding class (like <code>ForwardingSet&lt;E&gt; implements Set&lt;E&gt;</code>) whose methods simply delegate to the wrapped instance.</li>
+            <li>Extend the reusable forwarding class in your wrapper (e.g., <code>InstrumentedSet&lt;E&gt; extends ForwardingSet&lt;E&gt;</code>—the Decorator pattern) and override only the behaviors you want to instrument or transform.</li>
+            <li>Only use implementation inheritance when a genuine <strong>is-a</strong> subtype relationship exists <em>and</em> either both classes live in the same package or the superclass is explicitly designed for inheritance (Item 19).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Double-counts addAll(List.of("a","b","c")) -&gt; 6!
+public class InstrumentedHashSet&lt;E&gt; extends HashSet&lt;E&gt; {
+  private int addCount = 0;
+  @Override public boolean add(E e) {
+    addCount++; return super.add(e);
+  }
+  @Override public boolean addAll(Collection&lt;? extends E&gt; c) {
+    addCount += c.size(); return super.addAll(c);
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Wrapper + reusable ForwardingSet: works on ANY Set!
+public class InstrumentedSet&lt;E&gt; extends ForwardingSet&lt;E&gt; {
+  private int addCount = 0;
+  public InstrumentedSet(Set&lt;E&gt; s) { super(s); }
+  @Override public boolean add(E e) {
+    addCount++; return super.add(e);
+  }
+  @Override public boolean addAll(Collection&lt;? extends E&gt; c) {
+    addCount += c.size(); return super.addAll(c);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Writing the initial forwarding class for an interface is slightly tedious (though only done once per interface, and libraries like Guava provide them); performance/footprint overhead of forwarding is negligible in practice.</li>
+            <li><strong>When NOT to use:</strong> Wrapper classes are unsuitable inside callback frameworks where the wrapped inner object passes <code>this</code> to callbacks—because the inner object doesn't know about its outer wrapper, callbacks bypass the wrapper (the <strong>SELF problem</strong>).</li>
+            <li><strong>How it breaks:</strong> Using inheritance where there is no true is-a relationship (like JDK's <code>Stack extends Vector</code> or <code>Properties extends Hashtable</code>) exposes dangerous superclass mutators—allowing callers to put non-String keys into <code>Properties</code> via <code>Hashtable.put()</code> and break <code>load</code>/<code>store</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Suppose you "fix" <code>InstrumentedHashSet extends HashSet</code> by deleting your override of <code>addAll</code>, or by overriding <code>addAll</code> to loop and call <code>this.add()</code> without calling <code>super.addAll()</code>. Explain why both fixes are still flawed compared to <code>InstrumentedSet</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Deleting <code>addAll</code> relies on an undocumented implementation detail (<code>HashSet.addAll</code> calling <code>add</code>) that could change in any JDK release. Reimplementing <code>addAll</code> yourself wastes effort, may lose superclass bulk optimizations or access to private fields, still fails if the superclass adds a new insertion method in a future release, and locks you to <code>HashSet</code> instead of decorating any <code>Set</code> (like <code>TreeSet</code> or an existing <code>Set</code>).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You build a security-filtered collection by extending <code>ArrayList</code> and overriding <code>add</code> and <code>addAll</code> (never adding new methods). In Java N+1, <code>ArrayList</code> introduces a new bulk insertion method <code>insertBatch</code>. What happens?</summary>
+            <div class="qa-answer">
+              Callers can invoke the new inherited <code>insertBatch</code> method and insert illegal elements straight past your validation—creating a security hole (exactly what happened historically with <code>Hashtable</code> and <code>Vector</code>). Even if you never overrode anything and only added helper methods, a future superclass method with the same signature and different return type breaks compilation!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You wrap a listener-emitting service inside a logging Decorator wrapper. Why might the wrapper miss events when the inner service registers <code>this</code> with an event bus?</summary>
+            <div class="qa-answer">
+              This is the <strong>SELF problem</strong>: the wrapped object holds no reference to its outer wrapper, so when it passes <code>this</code> to a callback/listener registry, future callbacks invoke methods directly on the inner object, bypassing the wrapper.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-17.html">&larr; Item 17</a>
+      <a class="btn" href="../03-classes-and-interfaces.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="item-19.html">Next: Item 19 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

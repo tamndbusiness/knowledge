@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 79: Avoid excessive synchronization — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../10-concurrency.html">Ch 11</a>
+        <span>/</span>
+        <strong>Item 79</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=338" target="_blank" rel="noopener">Open PDF (p. 338)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-79">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 11: Concurrency &middot; Item 79 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-79" class="item-card">
+      <div class="item-header"><h3>Item 79: Avoid excessive synchronization</h3><a class="page-link" href="../01-effective-java.pdf#page=338" target="_blank" rel="noopener">PDF p. 338</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Holding a lock while invoking an "alien" method (an overridable method or caller-supplied callback) surrenders control to unknown code, causing <code>ConcurrentModificationException</code>, cross-thread deadlocks, or silent data corruption via Java's reentrant locks. Meanwhile, oversynchronizing entire classes creates multicore lock contention and blocks JIT optimizations.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Calling an alien callback inside a <code>synchronized</code> block is like locking the only key to the vault, opening the ledger halfway, and then telephoning an outside contractor who refuses to hang up until an assistant walks into the vault with the key you're holding. Nobody moves—deadlock! Instead, quickly snapshot the list of people to notify, put the key back on the hook, and make all phone calls from the hallway (an <em>open call</em>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Keep synchronized regions tiny: acquire the lock, read or update shared state, and release the lock immediately.</li>
+            <li>Never invoke overridable methods or client-supplied function objects/callbacks inside a synchronized block; take a defensive snapshot under the lock and invoke them outside (an <strong>open call</strong>).</li>
+            <li>For rarely modified, frequently traversed observer lists, replace explicit locking + copying with <code>CopyOnWriteArrayList</code>.</li>
+            <li>Do not synchronize a mutable class internally unless internal locking yields significantly higher concurrency than external locking (always synchronize mutable <code>static</code> fields internally, though).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Alien observer.added() runs while holding observers lock!
+private void notifyElementAdded(E element) {
+    synchronized (observers) {
+        for (SetObserver&lt;E&gt; observer : observers)
+            observer.added(this, element);
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Open call via CopyOnWriteArrayList (or snapshot outside lock)
+private final List&lt;SetObserver&lt;E&gt;&gt; observers =
+    new CopyOnWriteArrayList&lt;&gt;();
+
+private void notifyElementAdded(E element) {
+    for (SetObserver&lt;E&gt; observer : observers)
+        observer.added(this, element);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Snapshotting or using <code>CopyOnWriteArrayList</code> allocates a fresh array on every write, which is terrible for write-heavy lists but ideal for observer registries.</li>
+            <li><strong>When NOT to use:</strong> Do not use <code>CopyOnWriteArrayList</code> when mutations are frequent; use an explicit snapshot inside a brief synchronized block or a different concurrent collection instead.</li>
+            <li><strong>How it breaks:</strong> Because Java locks are <em>reentrant</em>, if an alien callback re-enters your object on the same thread while invariants are temporarily broken, it acquires the lock without deadlocking and corrupts the data (turning a liveness failure into a safety failure).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Fix <code>notifyElementAdded(E element)</code> using a plain <code>ArrayList&lt;SetObserver&lt;E&gt;&gt; observers</code> and the snapshot open-call idiom (without <code>CopyOnWriteArrayList</code>) so an observer can safely call <code>removeObserver(this)</code> either directly or from an executor thread.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>private void notifyElementAdded(E element) {
+    List&lt;SetObserver&lt;E&gt;&gt; snapshot;
+    synchronized (observers) {
+        snapshot = new ArrayList&lt;&gt;(observers);
+    }
+    for (SetObserver&lt;E&gt; observer : snapshot) {
+        observer.added(this, element);
+    }
+}</code></pre>
+              <strong>Check:</strong> The lock is released before iterating <code>snapshot</code>, preventing both <code>ConcurrentModificationException</code> and cross-thread deadlock.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An <code>ObservableSet</code> observer checks <code>if (e == 23) s.removeObserver(this);</code> inside a synchronized <code>notifyElementAdded</code> loop. Why doesn't synchronization protect it, and what exception is thrown?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Java monitors are reentrant, so the same thread re-acquires the lock on <code>observers</code> inside <code>removeObserver</code> and mutates the <code>ArrayList</code> mid-iteration—throwing <code>ConcurrentModificationException</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did Java replace <code>StringBuffer</code> and <code>Random</code> with <code>StringBuilder</code> and <code>ThreadLocalRandom</code>, yet still require internal synchronization on mutable <code>static</code> fields?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Instance classes like builders are almost always confined to one thread, so internal locking wastes contention and blocks optimization; by contrast, a mutable <code>static</code> field acts like a global variable where unrelated callers cannot coordinate external locking.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-78.html">&larr; Item 78</a>
+      <a class="btn" href="../10-concurrency.html">Ch 11 Hub</a>
+      <a class="btn btn-primary" href="item-80.html">Next: Item 80 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

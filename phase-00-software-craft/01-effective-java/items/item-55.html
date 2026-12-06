@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 55: Return optionals judiciously — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 55</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=270" target="_blank" rel="noopener">Open PDF (p. 270)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-55">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 55 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-55" class="item-card">
+      <div class="item-header">
+        <h3>Item 55: Return optionals judiciously</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=270" target="_blank" rel="noopener">PDF p. 270</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a method cannot always return a value, throwing an exception is costly and meant only for exceptional conditions, while returning <code>null</code> lets callers ignore absence and trigger delayed <code>NullPointerException</code>s; <code>Optional&lt;T&gt;</code> forces callers to confront possible absence explicitly without checked-exception boilerplate.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an <code>Optional&lt;T&gt;</code> as a small sealed gift box that either holds one non-null item or is visibly empty. Unlike handing someone a bare reference that might secretly be a landmine (<code>null</code>), the sealed box makes the caller consciously decide at unboxing time: substitute a fallback (<code>orElse</code> / <code>orElseGet</code>), raise a custom alarm (<code>orElseThrow</code>), or transform what is inside (<code>map</code>). You do not put a shipping crate (<code>List</code>) inside a gift box—an empty crate already says "nothing inside."</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Return <code>Optional.empty()</code> when no result exists and <code>Optional.of(value)</code> (for guaranteed non-null) or <code>Optional.ofNullable(value)</code> when present; <strong>never return <code>null</code></strong> from an <code>Optional</code>-returning method.</li>
+            <li>On the caller side, prefer fluent methods—<code>orElse(defaultVal)</code>, <code>orElseGet(supplier)</code> (when computing the default is expensive), <code>orElseThrow(Exception::new)</code>, <code>map</code>, <code>filter</code>, <code>flatMap</code>, and Java 9's <code>or</code>, <code>ifPresentOrElse</code>, and <code>Optional::stream</code>—over manual <code>isPresent()</code> + <code>get()</code> chains.</li>
+            <li>For <code>int</code>, <code>long</code>, and <code>double</code>, return <code>OptionalInt</code>, <code>OptionalLong</code>, and <code>OptionalDouble</code> instead of double-boxed <code>Optional&lt;Integer&gt;</code>.</li>
+            <li>Never wrap container types (collections, maps, streams, arrays, optionals) in an <code>Optional</code>, and avoid <code>Optional</code> as map values, collection elements, or method parameters.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Wrapping collections, boxed primitives, or returning null
+Optional&lt;List&lt;Item&gt;&gt; findItems() { return null; }
+Optional&lt;Integer&gt; findCount() { ... }
+
+// Clunky isPresent() + get()
+Optional&lt;ProcessHandle&gt; p = ph.parent();
+String pid = p.isPresent() ? String.valueOf(p.get().pid()) : "N/A";</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Empty list directly; OptionalInt for int; fluent map/orElse
+List&lt;Item&gt; findItems() { return Collections.emptyList(); }
+OptionalInt findCount() { ... }
+
+String pid = ph.parent()
+    .map(h -&gt; String.valueOf(h.pid()))
+    .orElse("N/A");</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> An <code>Optional</code> is a heap object that adds allocation and an extra pointer indirection; in tight performance-critical loops (verified by measurement), returning <code>null</code> or throwing may be faster.</li>
+            <li><strong>When NOT to use:</strong> Never wrap collections/arrays/streams (return empty containers per Item 54), never return <code>Optional&lt;Integer&gt;</code>/<code>Long</code>/<code>Double</code> (use primitive optionals), and never use <code>Optional</code> as a map value (creates two confusing ways to mean "absent": missing key vs. key mapped to empty <code>Optional</code>).</li>
+            <li><strong>How it breaks:</strong> Passing <code>null</code> to <code>Optional.of(val)</code> throws <code>NullPointerException</code>; calling <code>.get()</code> without proving presence throws <code>NoSuchElementException</code>; calling <code>orElse(expensiveDefault())</code> eagerly evaluates the argument even when the optional is present (use <code>orElseGet</code> instead).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Convert a <code>Stream&lt;Optional&lt;String&gt;&gt;</code> into a <code>Stream&lt;String&gt;</code> containing only present values using both the Java 8 idiom and the Java 9 idiom.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>// Java 8:
+streamOfOptionals
+    .filter(Optional::isPresent)
+    .map(Optional::get);
+
+// Java 9+:
+streamOfOptionals
+    .flatMap(Optional::stream);</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>In <code>userOpt.orElse(fetchDefaultUserFromDb())</code>, the DB query still runs even when <code>userOpt</code> is present. Why, and how do you fix it?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Java evaluates method arguments eagerly before calling <code>orElse</code>. Pass a <code>Supplier</code> to <code>orElseGet(() -&gt; fetchDefaultUserFromDb())</code> so the fallback is computed only when the <code>Optional</code> is empty.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>When can storing an <code>Optional</code> in an instance field be justified despite generally being a bad smell?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> In classes with many optional primitive fields (like <code>NutritionFacts</code>) where subclassing every combination is impossible and primitive types cannot directly represent absence, storing <code>Optional</code>s (or <code>OptionalInt</code>) aligns cleanly with getters that return <code>Optional</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-54.html">&larr; Item 54</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-56.html">Next: Item 56 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

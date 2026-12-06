@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 2: Consider a builder when faced with many constructor parameters — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../01-creating-and-destroying-objects.html">Ch 2</a>
+        <span>/</span>
+        <strong>Item 2</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=31" target="_blank" rel="noopener">Open PDF (p. 31)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-02">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Creating and Destroying Objects &middot; Item 2 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-2" class="item-card">
+      <div class="item-header">
+        <h3>Item 2: Consider a builder when faced with many constructor parameters</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=31" target="_blank" rel="noopener">PDF p. 31</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Telescoping constructors with many parameters of the same type are unreadable and invite silent argument-swapping bugs, while the JavaBeans setter pattern splits construction across multiple calls—leaving objects in inconsistent half-built states and forcing mutability. A Builder combines constructor-time invariant checking with readable named optional parameters and an immutable result.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Ordering a custom pizza via a telescoping constructor is like shouting six numbers in order across a noisy counter ("240, 8, 100, 0, 35, 27!")—swap two numbers and you get extra sodium instead of fat with no warning. Using JavaBeans setters is like receiving an empty crust on your table and adding toppings yourself while people are already trying to eat slices. A Builder is a printed paper order slip: you check off only the optional toppings you want by name, hand the slip to the kitchen (<code>build()</code>), and the kitchen validates the whole order before handing back one finished, immutable pizza.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Make the target class constructor <code>private</code> taking a <code>Builder</code>, and keep all target fields <code>private final</code>.</li>
+            <li>Define a <code>public static class Builder</code> whose constructor accepts only the <em>required</em> parameters, and initialize optional fields to defaults.</li>
+            <li>Provide fluent setter-like methods on <code>Builder</code> that set each optional parameter and return <code>this</code> (or <code>self()</code> via the simulated self-type idiom <code>Builder&lt;T extends Builder&lt;T&gt;&gt;</code> for class hierarchies with covariant <code>build()</code> return types).</li>
+            <li>In <code>build()</code>, invoke the private constructor, copy fields from the builder first, and validate multi-parameter invariants on the object's fields (throwing <code>IllegalStateException</code> or <code>IllegalArgumentException</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Telescoping or mutable JavaBean:
+NutritionFacts f = new NutritionFacts(240, 8, 100, 0, 35, 27);
+
+// Or JavaBean (half-constructed, non-final fields):
+NutritionFacts bean = new NutritionFacts();
+bean.setServingSize(240);
+bean.setServings(8); // easy to forget required fields!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public class NutritionFacts {
+  private final int servingSize, servings, calories, sodium;
+  public static class Builder {
+    private final int servingSize, servings;
+    private int calories = 0, sodium = 0;
+    public Builder(int servingSize, int servings) {
+      this.servingSize = servingSize; this.servings = servings;
+    }
+    public Builder calories(int val) { calories = val; return this; }
+    public Builder sodium(int val)   { sodium = val;   return this; }
+    public NutritionFacts build()    { return new NutritionFacts(this); }
+  }
+  private NutritionFacts(Builder b) {
+    servingSize = b.servingSize; servings = b.servings;
+    calories = b.calories; sodium = b.sodium;
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Constructing an object requires first allocating its intermediate <code>Builder</code> object and writing more boilerplate code than a simple constructor.</li>
+            <li><strong>When NOT to use:</strong> Classes with fewer than four parameters (unless you expect more optional parameters later) or ultra-hot allocation loops where creating the builder instance measurably hurts performance.</li>
+            <li><strong>How it breaks:</strong> Validating invariants on the <em>builder's</em> fields before copying into the target object creates a TOCTOU race if another thread mutates the builder concurrently—always copy first, then validate the target object's own fields.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write the abstract root builder signature and <code>self()</code> trick for an abstract <code>Pizza</code> hierarchy so <code>new NyPizza.Builder(SMALL).addTopping(ONION).build()</code> compiles with return type <code>NyPizza</code> and zero casts.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Declare <code>abstract static class Builder&lt;T extends Builder&lt;T&gt;&gt;</code> with <code>public T addTopping(Topping t) { toppings.add(Objects.requireNonNull(t)); return self(); }</code>, <code>abstract Pizza build();</code>, and <code>protected abstract T self();</code>. In <code>NyPizza.Builder extends Pizza.Builder&lt;Builder&gt;</code>, override <code>@Override public NyPizza build()</code> (covariant return type) and <code>@Override protected Builder self() { return this; }</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer starts with 3 constructors for a config class, then adds 5 optional parameters over a year and finally introduces a Builder—while keeping the old constructors for backward compatibility. Why did Bloch warn to start with a Builder early if growth is likely?</summary>
+            <div class="qa-answer">
+              If you add a Builder later while retaining legacy constructors/static factories, those obsolete constructors stick out like a sore thumb in the public API and perpetuate error-prone positional calls. Also, builders naturally support multiple varargs parameters (one per setter method) and repeated aggregation calls like <code>addTopping()</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>Pizza(Builder&lt;?&gt; builder)</code>, you write <code>this.toppings = builder.toppings;</code> instead of cloning, and validate <code>!toppings.isEmpty()</code> inside <code>Builder.build()</code> before calling <code>new Pizza(this)</code>. What two bugs can occur?</summary>
+            <div class="qa-answer">
+              First, the caller can keep calling <code>builder.addTopping(...)</code> after <code>build()</code> and mutate the supposedly immutable <code>Pizza</code>'s internal set. Second, another thread could clear <code>builder.toppings</code> between the check in <code>build()</code> and the assignment in the constructor. Always defensively copy (<code>builder.toppings.clone()</code>) into the target object and validate invariants on the target object's copied fields.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-01.html">&larr; Item 1</a>
+      <a class="btn" href="../01-creating-and-destroying-objects.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="item-03.html">Next: Item 3 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

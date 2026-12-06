@@ -20,7 +20,7 @@
 
   var state = loadState();
 
-  /* Lesson page: mark chapter complete checkbox */
+  /* Lesson / item page: mark complete checkbox */
   var lessonCheckboxes = Array.prototype.slice.call(
     document.querySelectorAll('input[type="checkbox"][data-lesson-id]')
   );
@@ -38,7 +38,7 @@
     });
   });
 
-  /* Lesson page: Expand / Collapse all Active Recall Q&A blocks */
+  /* Lesson / item page: Expand / Collapse all Active Recall Q&A blocks */
   var expandBtns = Array.prototype.slice.call(
     document.querySelectorAll("[data-expand-all]")
   );
@@ -62,14 +62,65 @@
     });
   });
 
-  /* Hub page: sync chapter statuses & hub progress bar */
+  /* Hub page: sync individual lesson statuses or grouped item roll-ups */
+  var hubGroupRows = Array.prototype.slice.call(
+    document.querySelectorAll("[data-hub-group-ids]")
+  );
   var hubItems = Array.prototype.slice.call(
     document.querySelectorAll("[data-hub-lesson-id]")
   );
   var hubFill = document.getElementById("hubProgressFill");
   var hubText = document.getElementById("hubProgressText");
+  var progressUnit =
+    (hubText && hubText.getAttribute("data-progress-unit")) || "chapters";
 
-  if (hubItems.length > 0) {
+  if (hubGroupRows.length > 0) {
+    var groupDoneTotal = 0;
+    var groupAllTotal = 0;
+
+    hubGroupRows.forEach(function (row) {
+      var rawIds = row.getAttribute("data-hub-group-ids") || "";
+      var ids = rawIds
+        .split(",")
+        .map(function (s) {
+          return s.trim();
+        })
+        .filter(Boolean);
+      var groupDone = 0;
+      ids.forEach(function (id) {
+        if (state[id]) {
+          groupDone += 1;
+        }
+      });
+
+      var isGroupDone = ids.length > 0 && groupDone === ids.length;
+      row.classList.toggle("is-done", isGroupDone);
+      var pill = row.querySelector("[data-status-pill]");
+      if (pill) {
+        pill.textContent = groupDone + " / " + ids.length;
+      }
+
+      groupDoneTotal += groupDone;
+      groupAllTotal += ids.length;
+    });
+
+    if (hubFill && hubText) {
+      var gPct =
+        groupAllTotal > 0
+          ? Math.round((groupDoneTotal / groupAllTotal) * 100)
+          : 0;
+      hubFill.style.width = gPct + "%";
+      hubText.textContent =
+        groupDoneTotal +
+        " / " +
+        groupAllTotal +
+        " " +
+        progressUnit +
+        " completed (" +
+        gPct +
+        "%)";
+    }
+  } else if (hubItems.length > 0) {
     var doneCount = 0;
     hubItems.forEach(function (row) {
       var id = row.getAttribute("data-hub-lesson-id");
@@ -88,7 +139,14 @@
       var pct = Math.round((doneCount / hubItems.length) * 100);
       hubFill.style.width = pct + "%";
       hubText.textContent =
-        doneCount + " / " + hubItems.length + " chapters completed (" + pct + "%)";
+        doneCount +
+        " / " +
+        hubItems.length +
+        " " +
+        progressUnit +
+        " completed (" +
+        pct +
+        "%)";
     }
   }
 })();

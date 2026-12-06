@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 76: Strive for failure atomicity — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../09-exceptions.html">Ch 10</a>
+        <span>/</span>
+        <strong>Item 76</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=329" target="_blank" rel="noopener">Open PDF (p. 329)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-76">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 10: Exceptions &middot; Item 76 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-76" class="item-card">
+      <div class="item-header"><h3>Item 76: Strive for failure atomicity</h3><a class="page-link" href="../01-effective-java.pdf#page=329" target="_blank" rel="noopener">PDF p. 329</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>If a method mutates fields partway through and then throws an exception, the object is left in a half-baked, corrupted state. Even when a caller catches a recoverable checked exception, any subsequent method call on that corrupted object will silently misbehave or crash elsewhere.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine editing a tax spreadsheet directly in your only saved copy, then hitting a missing receipt halfway through and closing the program. Your file now has half of last year's numbers and half of this year's—completely ruined. Instead, either work on immutable documents, verify all receipts before touching a cell, or compute everything on a scratch sheet and swap it in only once every check passes.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Design immutable objects:</strong> Failures may prevent creating a new object, but existing objects can never become corrupted.</li>
+            <li><strong>Check parameters before mutating:</strong> Validate preconditions upfront (e.g., checking <code>size == 0</code> before decrementing <code>size</code> in <code>Stack.pop()</code>).</li>
+            <li><strong>Order failure-prone steps before mutation:</strong> Perform type/comparison checks (like <code>TreeMap</code> searching for an insertion point) before altering internal links.</li>
+            <li><strong>Operate on a temporary copy:</strong> Copy inputs, mutate the copy (e.g., sorting an array copy), and replace the original only on success; or write rollback code for disk-backed state.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Leaves size == -1 and throws wrong exception if empty
+public Object pop() {
+    Object result = elements[--size];
+    elements[size] = null;
+    return result;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Validate precondition before any mutation
+public Object pop() {
+    if (size == 0)
+        throw new EmptyStackException();
+    Object result = elements[--size];
+    elements[size] = null;
+    return result;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Copying large structures or maintaining rollback logs costs memory and CPU; however, checking parameters and ordering operations is usually free.</li>
+            <li><strong>When NOT to use:</strong> Failure atomicity is impossible after unsynchronized concurrent modification (<code>ConcurrentModificationException</code>) and unnecessary for unrecoverable <code>Error</code>s (like <code>AssertionError</code>), or where cost is prohibitive (in which case document the post-failure state clearly).</li>
+            <li><strong>How it breaks:</strong> Catching a <code>ConcurrentModificationException</code> and continuing to use the mutated collection assumes failure atomicity where none exists—the internal data structure may already be torn.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a failure-atomic <code>bulkAdd(Collection&lt;T&gt; items, Predicate&lt;T&gt; validator)</code> method on a mutable list wrapper so that if any element fails <code>validator</code> (throwing <code>IllegalArgumentException</code>), zero elements are added to <code>this.store</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public void bulkAdd(Collection&lt;? extends T&gt; items, Predicate&lt;? super T&gt; validator) {
+    List&lt;T&gt; staged = new ArrayList&lt;&gt;(items.size());
+    for (T item : items) {
+        if (!validator.test(item)) {
+            throw new IllegalArgumentException("Invalid item: " + item);
+        }
+        staged.add(item);
+    }
+    this.store.addAll(staged); // Mutates store only after all checks pass
+}</code></pre>
+              <strong>Check:</strong> Validates and stages into a temporary list before mutating <code>this.store</code>, preserving failure atomicity.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does <code>TreeMap.put</code> achieve failure atomicity when inserting an uncomparable key without copying the whole tree?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> It orders failure-prone computation before mutation: searching the tree to find where the new key belongs invokes <code>compareTo</code>/<code>compare</code> and throws <code>ClassCastException</code> before any tree nodes or links are modified.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A thread catches <code>ConcurrentModificationException</code> on an unsynchronized <code>HashMap</code> and retries reading it. Why is this unsafe?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Unsynchronized concurrent modification can corrupt internal state partway through, so failure atomicity does not hold after <code>ConcurrentModificationException</code>; the map cannot be assumed usable.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-75.html">&larr; Item 75</a>
+      <a class="btn" href="../09-exceptions.html">Ch 10 Hub</a>
+      <a class="btn btn-primary" href="item-77.html">Next: Item 77 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

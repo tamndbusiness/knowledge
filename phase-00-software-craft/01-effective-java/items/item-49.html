@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 49: Check parameters for validity — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 49</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=248" target="_blank" rel="noopener">Open PDF (p. 248)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-49">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 49 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-49" class="item-card">
+      <div class="item-header">
+        <h3>Item 49: Check parameters for validity</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=248" target="_blank" rel="noopener">PDF p. 248</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>If a method or constructor accepts invalid inputs without checking at entry, it can fail mid-computation with a cryptic error, silently return a wrong value, or leave an object corrupted and violate failure atomicity far from the bug's origin.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an airport security checkpoint at the terminal entrance. You inspect boarding passes and luggage before letting anyone near the planes, because catching a problem at the gate is instant and clear. Letting an invalid passenger wander onto the tarmac and only noticing mid-flight makes the root cause almost impossible to trace and damages everything along the way. For internal staff rooms that only your own crew enters, quick badge spot-checks (assertions) suffice, while public doors need enforced turnstiles.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Document all parameter restrictions on public and protected methods using Javadoc <code>@throws</code> tags (typically <code>IllegalArgumentException</code>, <code>IndexOutOfBoundsException</code>, or <code>NullPointerException</code>).</li>
+            <li>Enforce null checks inline or upfront with <code>Objects.requireNonNull(arg, "message")</code> and array/list bounds with Java 9's <code>Objects.checkIndex</code>, <code>checkFromToIndex</code>, or <code>checkFromIndexSize</code>.</li>
+            <li>Pay special attention to constructors and factories that store parameters for later use, because deferred failures are notoriously hard to debug.</li>
+            <li>Use <code>assert</code> statements in unexported private/package-private helper methods where you control all call sites.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public PeriodConfig(Strategy strategy, int retries) {
+    // Stores bad inputs silently; fails much later
+    this.strategy = strategy;
+    this.retries = retries;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public PeriodConfig(Strategy strategy, int retries) {
+    this.strategy = Objects.requireNonNull(strategy, "strategy");
+    if (retries &lt; 0)
+        throw new IllegalArgumentException("retries &lt; 0: " + retries);
+    this.retries = retries;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Upfront checks add minimal runtime overhead (and <code>assert</code> costs nothing unless <code>-ea</code> is enabled), while saving hours of debugging delayed failures.</li>
+            <li><strong>When NOT to use:</strong> Skip expensive pre-checks when the computation itself implicitly validates the input and throws the exact documented exception—for example, <code>Collections.sort(List)</code> compares elements during sorting and naturally throws <code>ClassCastException</code> if they are not mutually comparable.</li>
+            <li><strong>How it breaks:</strong> Relying blindly on implicit checks can mutate part of an object before throwing (destroying failure atomicity) or throw the wrong exception type unless you use exception translation; also, placing arbitrary parameter restrictions unnecessarily limits callers.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a <code>public BigInteger mod(BigInteger m)</code> signature with proper Javadoc and parameter validation, plus a <code>private static void sort(long[] a, int offset, int length)</code> helper using assertions.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>/**
+ * @param  m the modulus, which must be positive
+ * @return this mod m
+ * @throws ArithmeticException if m is less than or equal to 0
+ */
+public BigInteger mod(BigInteger m) {
+    if (m.signum() &lt;= 0)
+        throw new ArithmeticException("Modulus &lt;= 0: " + m);
+    return ...;
+}
+
+private static void sort(long[] a, int offset, int length) {
+    assert a != null;
+    assert offset &gt;= 0 &amp;&amp; offset &lt;= a.length;
+    assert length &gt;= 0 &amp;&amp; length &lt;= a.length - offset;
+    // Do the computation
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A static factory wraps an <code>int[]</code> into a <code>List</code> view without calling <code>Objects.requireNonNull</code>. Why is this worse than failing immediately?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Passing <code>null</code> succeeds at factory return time and only throws <code>NullPointerException</code> later when a caller reads from the <code>List</code>, hiding the origin of the bad reference and complicating debugging.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>You add <code>assert index &gt;= 0;</code> to a <code>public</code> API method to validate user input. What happens in production?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Assertions are disabled by default unless the JVM runs with <code>-ea</code>, so the check silently disappears in production. Public/protected methods must use explicit runtime checks, reserving <code>assert</code> for unexported methods.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-48.html">&larr; Item 48</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-50.html">Next: Item 50 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

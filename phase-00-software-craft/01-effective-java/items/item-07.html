@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 7: Eliminate obsolete object references — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../01-creating-and-destroying-objects.html">Ch 2</a>
+        <span>/</span>
+        <strong>Item 7</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=47" target="_blank" rel="noopener">Open PDF (p. 47)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-07">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 2: Creating and Destroying Objects &middot; Item 7 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-7" class="item-card">
+      <div class="item-header">
+        <h3>Item 7: Eliminate obsolete object references</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=47" target="_blank" rel="noopener">PDF p. 47</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Java's garbage collector reclaims only <em>unreachable</em> objects, so any class that manages its own memory pool (like a backing array) or holds unbounded caches/callbacks keeps "obsolete references" that will never be dereferenced again. Those dead references silently pin entire object graphs in memory until GC thrashing or <code>OutOfMemoryError</code> occurs.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Picture a coat-check rack with 100 numbered hooks and a whiteboard showing "active coats: 0 to 4." When guest #5 picks up their coat, you erase "5" from the whiteboard—but if you leave a photograph of their luggage (a pointer) taped to hook #5, the warehouse cleanup crew (the GC) still sees hook #5 as claimed and never throws away the giant trunk connected to it. Nulling out <code>elements[size] = null</code> is tearing off that leftover claim ticket the moment the slot leaves the active zone.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Identify the three primary leak sources: self-managed memory arrays/pools, unbounded caches, and registered listeners/callbacks.</li>
+            <li>For self-managed arrays (like <code>Stack.pop()</code>), null out the freed array slot immediately once it moves outside the active <code>size</code> boundary.</li>
+            <li>For caches whose entry lifetime is tied strictly to external references to the key, use <code>WeakHashMap</code>; for time/size-bounded caches, use <code>LinkedHashMap.removeEldestEntry</code> or periodic cleanup.</li>
+            <li>For listeners/callbacks, store weak references (e.g., as keys in a <code>WeakHashMap</code>) or enforce explicit deregistration.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Memory leak: popped slots &gt;= size retain object references!
+public Object pop() {
+  if (size == 0) throw new EmptyStackException();
+  return elements[--size];
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Null out obsolete reference once outside active portion
+public Object pop() {
+  if (size == 0) throw new EmptyStackException();
+  Object result = elements[--size];
+  elements[size] = null; // Eliminate obsolete reference
+  return result;
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> An extra assignment on element removal; nulling out ordinary local variables everywhere clutters code unnecessarily.</li>
+            <li><strong>When NOT to use:</strong> Do <strong>not</strong> manually null out normal local variables after use—let them fall out of scope naturally by declaring variables in the narrowest possible scope (Item 57).</li>
+            <li><strong>How it breaks:</strong> Using <code>WeakHashMap</code> when the cache lifetime depends on the <em>value</em> (or when keys are interned Strings/constants held strongly elsewhere) leaks anyway; forgetting to null out freed slots in custom buffers leaks slowly until discovered only via a heap profiler.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>elements[size] = null;</code> in <code>Stack.pop()</code> provide a debugging benefit in addition to fixing the memory leak, and what are the other two classic sources of unintentional object retention?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Debugging benefit: if a bug in <code>Stack</code> ever dereferences an inactive slot by mistake, it fails fast with a <code>NullPointerException</code> instead of silently operating on stale data. The other two classic sources are <strong>caches</strong> (forgotten entries) and <strong>listeners/callbacks</strong> that are registered without being deregistered.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You wrap a user-session cache in <code>new WeakHashMap&lt;String, Session&gt;()</code> keyed by user ID strings loaded from config/constants, expecting old sessions to vanish automatically. Why don't they get collected?</summary>
+            <div class="qa-answer">
+              <code>WeakHashMap</code> removes an entry only when there are no strong references to its <strong>key</strong> outside the map. If keys are string literals/interned strings or referenced elsewhere—or if the caller really meant to bound by time/capacity rather than key reachability—entries stay pinned. Use <code>LinkedHashMap.removeEldestEntry</code> or a scheduled eviction policy instead.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A junior developer adds <code>user = null; list = null;</code> at the end of every method "to help the GC." How should you coach them?</summary>
+            <div class="qa-answer">
+              Nulling out local references should be the exception, not the norm—it clutters code with zero benefit once the method returns or the block exits. Only classes that manage their own memory (arrays/pools), caches, or listener registries need explicit clearing or weak references; otherwise, simply keep variable scopes as narrow as possible.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-06.html">&larr; Item 6</a>
+      <a class="btn" href="../01-creating-and-destroying-objects.html">Ch 2 Hub</a>
+      <a class="btn btn-primary" href="item-08.html">Next: Item 8 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 67: Optimize judiciously — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 67</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=307" target="_blank" rel="noopener">Open PDF (p. 307)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-67">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 67 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-67" class="item-card">
+      <div class="item-header">
+        <h3>Item 67: Optimize judiciously</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=307" target="_blank" rel="noopener">PDF p. 307</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Optimizing blindly before writing clean code produces convoluted software that is neither fast nor correct, while ignoring architectural performance traps (mutable API types, leaky inheritance, wire protocols) locks in permanent overhead that low-level micro-tweaks can never fix.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of building a factory: you design clean, modular assembly lines first instead of welding awkward shortcuts everywhere, while still placing loading docks wide enough so trucks aren't forced to unpack boxes one by one at the gate (good API design). Only if output misses the target do you walk the floor with a stopwatch (a profiler) and benchmark before and after—because 90% of time is spent in 10% of the code, and guessing where without a metal detector wastes effort.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Write clear, modular, well-encapsulated code first (Jackson's rules: "Don't do it," and "for experts only: Don't do it yet").</li>
+            <li>During design, avoid irreversible performance traps in <strong>APIs, wire-level protocols, and persistent data formats</strong> (e.g., mutable return types like <code>java.awt.Component.getSize()</code> returning mutable <code>Dimension</code> forced an allocation per call).</li>
+            <li>Measure end-to-end performance; if it is already fast enough, stop.</li>
+            <li>If not, locate the bottleneck with a profiler (and validate micro-changes with <strong>JMH</strong>), check algorithmic complexity first (no tuning saves a quadratic algorithm), and measure before and after every change across target JVMs/hardware.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// API trap: returning mutable Dimension forces defensive copy every call
+public Dimension getSize() {
+    return new Dimension(width, height);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Return immutable value object OR zero-alloc primitive getters
+public int getWidth()  { return width; }
+public int getHeight() { return height; }
+// Then profile + JMH-benchmark before tuning internals!</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Clean information-hiding design makes future optimization localized and safe; warping an API for a temporary JVM quirk saddled you with an ugly API forever even after future JVMs fix the quirk.</li>
+            <li><strong>When NOT to use:</strong> Do not postpone thinking about <em>architectural</em> performance of public APIs, protocols, or storage formats—only postpone local micro-optimizations until after profiling.</li>
+            <li><strong>How it breaks:</strong> Java has a weak, shifting performance model across JVM releases and CPUs; unmeasured "optimizations" frequently have zero effect or make code slower, and micro-tuning an O(n&sup2;) loop cannot fix an algorithmic flaw.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Recall the 3 architectural artifacts hardest to change later for performance, and explain what went wrong with <code>java.awt.Component.getSize()</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>The 3 artifacts: <strong>APIs</strong>, <strong>wire-level protocols</strong>, and <strong>persistent data formats</strong>.</p>
+              <p><code>Component.getSize()</code> returned a mutable <code>Dimension</code> object, forcing every call to allocate a fresh <code>Dimension</code> copy to protect internal state—later requiring Java 2 to add primitive <code>getWidth()</code>/<code>getHeight()</code> (and <code>getX</code>/<code>getY</code>) workarounds while legacy callers stayed stuck.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why is measuring optimization effects before and after even more critical in Java than in C or C++?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Java has a weaker performance model with a large abstraction gap between source code and JIT-compiled machine code, and relative costs vary widely across JVM implementations, releases, and processors. Tools like profilers and JMH prevent optimizing on myths.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Give three API design choices from earlier items that silently limit future performance even before a single benchmark runs.</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Making a public type mutable (forces defensive copies); (2) using inheritance instead of composition in a public class (ties it to superclass forever); (3) exposing concrete implementation classes instead of interfaces in signatures (blocks swapping in faster implementations).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-66.html">&larr; Item 66</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-68.html">Next: Item 68 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

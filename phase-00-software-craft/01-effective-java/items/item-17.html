@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 17: Minimize mutability — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../03-classes-and-interfaces.html">Ch 4</a>
+        <span>/</span>
+        <strong>Item 17</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=101" target="_blank" rel="noopener">Open PDF (p. 101)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-17">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Classes and Interfaces &middot; Item 17 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-17" class="item-card">
+      <div class="item-header">
+        <h3>Item 17: Minimize mutability</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=101" target="_blank" rel="noopener">PDF p. 101</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Mutable objects can drift through arbitrary state transitions, corrupting <code>HashMap</code> keys/<code>HashSet</code> elements, failing mid-operation (broken failure atomicity), and requiring complex locking or defensive copies across threads. Immutable objects exist in a single guaranteed-valid state forever, making them inherently thread-safe, freely shareable, and simple to reason about.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A mutable object is like a whiteboard left in a busy hallway: anyone passing by can erase a number while you're halfway through reading it, so you constantly have to photocopy the board (defensive copying) or lock the room (synchronization). An immutable object is like a number engraved in stone—once carved in the constructor, it can never change. Any number of threads can read it at once with zero locks, you can store it safely in any map or set, and "adding" two complex numbers simply carves a new stone rather than chiseling over the old one.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Obey the <strong>5 rules of immutability</strong>: (1) no mutator methods; (2) prevent subclassing (<code>final</code> class, or better, private/package-private constructors with public static factories); (3) all fields <code>final</code>; (4) all fields <code>private</code>; (5) exclusive access to any mutable components via defensive copies in constructors, accessors, and <code>readObject</code>.</li>
+            <li>Use the <strong>functional approach</strong>: operations return a new instance using preposition names (<code>plus</code>, <code>minus</code>) rather than mutating verbs (<code>add</code>).</li>
+            <li>Share common constants (<code>Complex.ZERO</code>, <code>ONE</code>, <code>I</code>) and cache instances via static factories; immutable classes never need <code>clone()</code> or copy constructors.</li>
+            <li>For expensive multi-step transformations, provide a package-private or public mutable companion class (like <code>StringBuilder</code> for <code>String</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Mutable or subclassable (like BigInteger):
+public class Complex {
+  private double re, im;
+  public void add(Complex c) { re += c.re; im += c.im; }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Effectively final via private constructor + static factory
+public class Complex {
+  private final double re, im;
+  private Complex(double re, double im) {
+    this.re = re; this.im = im;
+  }
+  public static Complex valueOf(double re, double im) {
+    return new Complex(re, im);
+  }
+  public Complex plus(Complex c) {
+    return new Complex(re + c.re, im + c.im);
+  }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Every distinct value requires allocating a separate object, which becomes costly for large objects changed in small steps (e.g., flipping 1 bit on a million-bit <code>BigInteger</code> vs. mutable <code>BitSet.flip(0)</code>) or multi-step loops without a mutable companion class.</li>
+            <li><strong>When NOT to use:</strong> Truly mutable abstractions or large structures mutated bit-by-bit; even then, minimize mutability—make every field <code>private final</code> unless there is a compelling reason not to, and keep state spaces small (like single-use <code>CountDownLatch</code>).</li>
+            <li><strong>How it breaks:</strong> Failing to prevent subclassing (as happened with <code>BigInteger</code> and <code>BigDecimal</code>) lets an untrusted subclass override methods to fake mutability—requiring callers to verify <code>val.getClass() == BigInteger.class</code> and defensively copy; failing to defend mutable fields in <code>Serializable</code> immutable classes lets forged byte streams mutate instances.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List all 5 rules of immutability from memory, and write the static helper <code>safeInstance(BigInteger val)</code> that protects a security-sensitive class from an untrusted mutable subclass of <code>BigInteger</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              5 rules: (1) No mutators; (2) Class cannot be extended; (3) All fields <code>final</code>; (4) All fields <code>private</code>; (5) Exclusive access to any mutable components via defensive copies.<br>
+              <pre><code>public static BigInteger safeInstance(BigInteger val) {
+  return val.getClass() == BigInteger.class
+      ? val : new BigInteger(val.toByteArray());
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Rule 3 says "make all fields <code>final</code>," yet <code>String</code> and <code>PhoneNumber</code> have a non-<code>final</code> <code>private int hashCode</code> field for lazy caching. Why doesn't that violate immutability?</summary>
+            <div class="qa-answer">
+              The true requirement is that <strong>no method may produce an externally visible change in the object's state</strong>. Because the object's logical fields are immutable, caching a deterministic derived computation (<code>hashCode</code>) in a nonfinal field on first request never changes observable behavior—and <code>final</code> on the logical fields still guarantees safe publication under the Java Memory Model.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why is making constructors <code>private</code>/package-private with <code>public static</code> factories often better than making an immutable class <code>final</code>?</summary>
+            <div class="qa-answer">
+              To outside packages, the class is <em>effectively final</em> (cannot be subclassed without an accessible constructor), yet within your package you retain flexibility to use multiple package-private implementation subclasses and add instance caching in future releases without changing the public API.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-16.html">&larr; Item 16</a>
+      <a class="btn" href="../03-classes-and-interfaces.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="item-18.html">Next: Item 18 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

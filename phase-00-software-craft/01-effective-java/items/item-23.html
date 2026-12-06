@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 23: Prefer class hierarchies to tagged classes — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../03-classes-and-interfaces.html">Ch 4</a>
+        <span>/</span>
+        <strong>Item 23</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=130" target="_blank" rel="noopener">Open PDF (p. 130)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-23">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 4: Classes and Interfaces &middot; Item 23 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-23" class="item-card">
+      <div class="item-header">
+        <h3>Item 23: Prefer class hierarchies to tagged classes</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=130" target="_blank" rel="noopener">PDF p. 130</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>A "tagged class" that uses an <code>enum</code> tag field plus <code>switch</code> statements to mimic multiple object flavors inside one class bloats memory with irrelevant fields, prevents making variant fields <code>final</code>, forces every flavor into one source file, and defers missing-variant or uninitialized-field errors to runtime crashes. Subtyping pushes all those checks into the compiler.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A tagged <code>Figure</code> class is like a Swiss Army toolbox where every single hammer carries empty slots for a circular saw blade and a paintbrush, plus a sticky label saying "I am currently a Hammer" and a giant instruction manual full of <code>if/switch</code> rules. If you forget to check the label, you try to measure the "radius" of a rectangle and crash at runtime. A class hierarchy splits it into clean, dedicated tools—an abstract <code>Figure</code> contract with concrete <code>Circle</code> and <code>Rectangle</code> classes—so each object stores only its own measurements and the compiler guarantees every shape knows how to compute its own <code>area()</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Define an <code>abstract</code> root class containing only shared tag-independent fields/methods and declaring an <code>abstract</code> method for every operation that depends on flavor (e.g., <code>abstract double area();</code>).</li>
+            <li>Create one concrete subclass per flavor (<code>Circle</code>, <code>Rectangle</code>), placing only that flavor's fields inside it—all marked <code>final</code> (and accessed cleanly via accessors if public, Item 16).</li>
+            <li>Implement the abstract methods via <code>@Override</code> in each subclass; the compiler enforces both field initialization and method implementation for every flavor.</li>
+            <li>Model natural subtype relationships directly in the hierarchy (e.g., immutable <code>Square extends Rectangle</code> calling <code>super(side, side)</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Tagged class: bloated, non-final fields, runtime switch failures
+class Figure {
+  enum Shape { RECTANGLE, CIRCLE };
+  final Shape shape;
+  double length, width; // unused when CIRCLE
+  double radius;        // unused when RECTANGLE
+  double area() {
+    switch (shape) {
+      case RECTANGLE: return length * width;
+      case CIRCLE: return Math.PI * (radius * radius);
+      default: throw new AssertionError(shape);
+    }
+  }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>abstract class Figure {
+  abstract double area();
+}
+class Circle extends Figure {
+  final double radius;
+  Circle(double radius) { this.radius = radius; }
+  @Override double area() { return Math.PI * (radius * radius); }
+}
+class Rectangle extends Figure {
+  final double length, width;
+  Rectangle(double length, double width) {
+    this.length = length; this.width = width;
+  }
+  @Override double area() { return length * width; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Produces multiple small classes instead of a single file, and if the hierarchy is <code>public</code>, remember to make fields <code>private</code> with accessors (Item 16).</li>
+            <li><strong>When NOT to use:</strong> Rare cases where an object must legitimately mutate its flavor dynamically at runtime after construction (tagged/state pattern can wrap an internal polymorphic state object instead), or flat DTOs mapped strictly to an external wire schema.</li>
+            <li><strong>How it breaks:</strong> In a tagged class, adding a new enum constant without updating every <code>switch</code> block compiles cleanly (hitting <code>default: throw new AssertionError</code> only at runtime), and constructors can forget to initialize the flavor's fields with zero compiler warning.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Refactor a tagged <code>Payment { enum Kind { CARD, BANK }; Kind kind; String cardLast4; String routingNo; String accountNo; double fee(); }</code> into a clean class hierarchy with <code>final</code> fields.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>abstract class Payment { abstract double fee(); }
+class CardPayment extends Payment {
+  private final String cardLast4;
+  CardPayment(String cardLast4) { this.cardLast4 = cardLast4; }
+  @Override double fee() { ... }
+}
+class BankPayment extends Payment {
+  private final String routingNo, accountNo;
+  BankPayment(String routingNo, String accountNo) {
+    this.routingNo = routingNo; this.accountNo = accountNo;
+  }
+  @Override double fee() { ... }
+}</code></pre>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An API method should accept only rectangles, not circles, so callers get compile-time rejection if they pass a circle. Why can't a tagged <code>Figure</code> class enforce this at compile time?</summary>
+            <div class="qa-answer">
+              In a tagged class, both circles and rectangles share the exact same Java type (<code>Figure</code>). A class hierarchy gives each flavor its own distinct static type (<code>Rectangle</code> vs. <code>Circle</code>), enabling parameter type restrictions at compile time.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Recall Item 10 (<code>equals</code> contract): why is adding a value field like <code>radius</code> to <code>Circle extends Figure</code> safe for <code>equals</code>, whereas adding <code>color</code> to <code>ColorPoint extends Point</code> broke <code>equals</code>?</summary>
+            <div class="qa-answer">
+              Because <code>Figure</code> is an <strong>abstract</strong> superclass with no instances of its own—so you can never mix a raw <code>Figure</code> instance with a <code>Circle</code> instance to trigger symmetry/transitivity violations!
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-22.html">&larr; Item 22</a>
+      <a class="btn" href="../03-classes-and-interfaces.html">Ch 4 Hub</a>
+      <a class="btn btn-primary" href="item-24.html">Next: Item 24 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

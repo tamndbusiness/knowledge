@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 71: Avoid unnecessary use of checked exceptions — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../09-exceptions.html">Ch 10</a>
+        <span>/</span>
+        <strong>Item 71</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=319" target="_blank" rel="noopener">Open PDF (p. 319)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-71">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 10: Exceptions &middot; Item 71 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-71" class="item-card">
+      <div class="item-header"><h3>Item 71: Avoid unnecessary use of checked exceptions</h3><a class="page-link" href="../01-effective-java.pdf#page=319" target="_blank" rel="noopener">PDF p. 319</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Every checked exception forces callers into a <code>try-catch</code> block or a <code>throws</code> declaration and prevents calling the method directly inside Java Streams. When callers cannot prevent the error or take meaningful recovery action, checked exceptions cause developers to write sloppy catch blocks that swallow errors or exit abruptly.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Making a method throw a checked exception is like requiring a signed waiver at a coffee shop before every sip. If there is a real risk of a peanut allergy you can avoid by picking oat milk, the waiver helps; if the only thing the customer can do when handed a broken cup is throw their hands up and leave, the waiver just clogs the line. Worse, in an assembly line (Java Streams), every single worker has to stop and process paperwork for one rare defect.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Apply the litmus test: can the caller prevent the condition by proper API use, or take meaningful recovery action once caught? If the best catch block is <code>throw new AssertionError()</code> or <code>System.exit(1)</code>, use an unchecked exception.</li>
+            <li>To eliminate a sole checked exception, first consider returning an <code>Optional&lt;T&gt;</code> when failure needs no rich diagnostic payload.</li>
+            <li>Alternatively, split the method into a boolean state-testing method (<code>actionPermitted</code>) and an action method throwing an unchecked exception on invalid calls.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Sole checked exception blocks clean usage &amp; streams
+try {
+    obj.action(args);
+} catch (TheCheckedException e) {
+    throw new AssertionError(e); // Caller can't recover
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// State-testing + unchecked exception (when safe)
+if (obj.actionPermitted(args)) {
+    obj.action(args);
+} else {
+    // Handle gracefully without forced try-catch
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Returning <code>Optional&lt;T&gt;</code> removes <code>try-catch</code> boilerplate and works smoothly in Streams, but discards the exception type and detailed failure metadata.</li>
+            <li><strong>When NOT to use:</strong> Do not split into <code>actionPermitted</code> + <code>action</code> if the object is accessed concurrently without external synchronization (race condition between check and action) or if <code>actionPermitted</code> duplicates the expensive work of <code>action</code>.</li>
+            <li><strong>How it breaks:</strong> Overusing checked exceptions on unrecoverable operations trains callers to write empty catch blocks or wrap everything in <code>RuntimeException</code> inside lambdas, defeating checked exceptions altogether.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Refactor <code>User parseConfig(Path path) throws InvalidConfigException</code> so callers processing a <code>Stream&lt;Path&gt;</code> can filter/map cleanly without checked exception wrappers, assuming callers only care whether a valid config was produced.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>Optional&lt;User&gt; parseConfig(Path path) { ... }
+
+// Clean usage in Java Streams:
+List&lt;User&gt; users = paths.stream()
+    .map(this::parseConfig)
+    .flatMap(Optional::stream)
+    .toList();</code></pre>
+              <strong>Check:</strong> Returning <code>Optional&lt;User&gt;</code> eliminates the sole checked exception when the caller needs no extra diagnostic details on failure.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A method already throws two checked exceptions (<code>IOException</code>, <code>TimeoutException</code>). Why is adding a third checked exception far less painful than adding the first checked exception to a method that throws none?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Callers of a method with existing checked exceptions already have to wrap the call in a <code>try</code> block and cannot use it directly in streams; a third checked exception only adds a <code>catch</code> clause, whereas a sole checked exception forces the entire <code>try</code> structure and blocks stream usage.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You refactor <code>withdraw(Money) throws InsufficientFundsException</code> on a shared concurrent bank account into <code>canWithdraw(Money)</code> + unchecked <code>withdraw(Money)</code>. What subtle bug did you introduce?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> A check-then-act race condition: another thread can drain the account between <code>canWithdraw</code> and <code>withdraw</code>. On concurrently accessed objects, use <code>Optional</code> or a checked/atomic result object instead of splitting into a state-testing method.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-70.html">&larr; Item 70</a>
+      <a class="btn" href="../09-exceptions.html">Ch 10 Hub</a>
+      <a class="btn btn-primary" href="item-72.html">Next: Item 72 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

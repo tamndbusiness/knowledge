@@ -451,9 +451,9 @@ details.qa summary {
   cursor: pointer;
   font-weight: 600;
   list-style: none;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
+  display: block;
+  position: relative;
+  padding-left: 1.2rem;
 }
 
 details.qa summary::-webkit-details-marker {
@@ -462,8 +462,10 @@ details.qa summary::-webkit-details-marker {
 
 details.qa summary::before {
   content: "▸";
+  position: absolute;
+  left: 0;
+  top: 0;
   color: var(--accent);
-  flex-shrink: 0;
   transition: transform 0.15s ease;
 }
 
@@ -769,8 +771,11 @@ article.item-card {
   }
 
   details.qa summary {
-    min-height: 44px;
-    align-items: center;
+    padding: 0.45rem 0 0.45rem 1.25rem;
+  }
+
+  details.qa summary::before {
+    top: 0.45rem;
   }
 
   .hub-item {

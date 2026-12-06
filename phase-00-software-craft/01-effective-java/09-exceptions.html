@@ -17,797 +17,89 @@
         <strong>Ch 10 (Items 69–77)</strong>
       </nav>
       <div class="topbar-actions">
-        <a class="btn" href="01-effective-java.pdf#page=314" target="_blank" rel="noopener">Open PDF (p. 314)</a>
-        <label class="complete-toggle">
-          <input type="checkbox" data-lesson-id="ej-ch09">
-          Mark Chapter Complete
-        </label>
+        <a class="btn btn-primary" href="01-effective-java.pdf#page=314" target="_blank" rel="noopener">Open PDF (p. 314)</a>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Chapter 10 · Items 69–77</span>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Chapter 10 &middot; Items 69–77</span>
       <h1>Exceptions</h1>
       <p>Master exception discipline in Java: reserve exceptions for genuinely exceptional conditions, match abstractions cleanly, preserve object state on failure, and never silence errors.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text" data-progress-unit="items">0 / 9 items completed (0%)</div>
+      </div>
     </section>
 
-    <div class="toc-bar">
-      <div class="toc-bar-top">
-        <span class="toc-label">Jump to Item</span>
-        <div class="qa-controls">
-          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
-          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
-        </div>
-      </div>
-      <nav class="item-toc" aria-label="Jump to item">
-        <a href="#item-69">Item 69</a>
-        <a href="#item-70">Item 70</a>
-        <a href="#item-71">Item 71</a>
-        <a href="#item-72">Item 72</a>
-        <a href="#item-73">Item 73</a>
-        <a href="#item-74">Item 74</a>
-        <a href="#item-75">Item 75</a>
-        <a href="#item-76">Item 76</a>
-        <a href="#item-77">Item 77</a>
-      </nav>
-    </div>
-
-    <article id="item-69" class="item-card">
-      <div class="item-header"><h3>Item 69: Use exceptions only for exceptional conditions</h3><a class="page-link" href="01-effective-java.pdf#page=314" target="_blank" rel="noopener">PDF p. 314</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Using exceptions for ordinary control flow (such as terminating a loop with <code>ArrayIndexOutOfBoundsException</code>) obscures program intent, inhibits JVM loop optimizations, and runs slower than standard bounds checks. Worse, catching a broad runtime exception around a loop body silently swallows real bugs triggered inside the loop, turning an immediate crash with a stack trace into a false normal exit.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Think of an exception like pulling a building's fire alarm, whereas a loop check or <code>hasNext()</code> is checking the "Open/Closed" sign on a shop door. You do not walk blindly into a glass wall until the alarm rings just to find out the hallway ended. Worse, if you wire the alarm to quietly end your walk, you will ignore it when an actual fire breaks out in the kitchen next door. Use normal signposts for normal endings and keep alarms strictly for emergencies.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Use standard language idioms (for-each loops, explicit bounds, or <code>hasNext()</code>) for predictable termination.</li>
-            <li>For APIs with state-dependent methods (like <code>Iterator.next()</code>), expose a state-testing method (<code>hasNext()</code>) so callers never need a <code>try-catch</code> to stop.</li>
-            <li>If the object is accessed concurrently without external locking or state testing duplicates work, return an empty <code>Optional</code> or a distinguished value instead of forcing a state-testing call.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Abuses exception for loop termination &amp; hides bugs
-try {
-    int i = 0;
-    while (true)
-        range[i++].climb();
-} catch (ArrayIndexOutOfBoundsException e) {
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Standard idiom: clear, fast, JVM-optimizable
-for (Mountain m : range) {
-    m.climb();
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Adding a separate state-testing method slightly increases API surface area and adds one extra check per iteration (though modern JVMs often hoist or eliminate redundant bounds checks).</li>
-            <li><strong>When NOT to use:</strong> Do not rely on a separate state-testing method when the object is shared across threads without external synchronization, or when testing state duplicates expensive work done by the action itself—return <code>Optional&lt;T&gt;</code> or a distinguished value instead.</li>
-            <li><strong>How it breaks:</strong> If <code>m.climb()</code> inside the <code>try</code> loop throws an unrelated <code>ArrayIndexOutOfBoundsException</code> due to a bug, the outer <code>catch</code> mistakes it for the end of <code>range</code> and silently masks the defect.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>You are designing a thread-safe <code>JobQueue</code> interface with a method <code>Job takeNext()</code> that may find the queue empty. Should you expose <code>hasNext()</code> + throwing <code>takeNext()</code>, or return <code>Optional&lt;Job&gt;</code>? Write the method signature and explain why.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public interface JobQueue {
-    Optional&lt;Job&gt; pollNext(); // Avoids TOCTOU race between check &amp; take
-}</code></pre>
-              <strong>Check:</strong> Because <code>JobQueue</code> is accessed concurrently, another thread can drain the last job between <code>hasNext()</code> and <code>takeNext()</code>. Returning <code>Optional&lt;Job&gt;</code> performs the check and removal atomically without forcing callers to catch <code>NoSuchElementException</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A teammate replaces a <code>for-each</code> loop with <code>try { while (true) ... } catch (ArrayIndexOutOfBoundsException e)</code> claiming it saves one bounds check per iteration. What three things are wrong with that claim?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> (1) JVMs do not optimize exception throwing/catching to be as fast as explicit tests (it is roughly 2x slower), (2) placing code inside <code>try-catch</code> inhibits JVM optimizations, and (3) modern JVMs already eliminate redundant bounds checks in standard loops—plus the <code>catch</code> masks real out-of-bounds bugs inside the loop body.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: When comparing a state-testing method vs. a distinguished return value (e.g., <code>null</code>) in a single-threaded class where state testing is cheap, which is safer and why?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> A state-testing method is mildly preferable (when <code>Optional</code> is not used) because forgetting to call it fails loudly with an exception on the state-dependent method, whereas forgetting to check a distinguished return value like <code>null</code> can cause subtle downstream bugs.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-70" class="item-card">
-      <div class="item-header"><h3>Item 70: Use checked exceptions for recoverable conditions and runtime exceptions for programming errors</h3><a class="page-link" href="01-effective-java.pdf#page=317" target="_blank" rel="noopener">PDF p. 317</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Mixing checked exceptions, runtime exceptions, and errors blurs whether a caller is supposed to recover from a failure or fix a bug in their own code. Forcing callers to catch unrecoverable precondition bugs pollutes every call site with dead boilerplate, while throwing unchecked exceptions for recoverable failures lets callers accidentally ignore conditions they could have handled.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine driving a car: a "Low Fuel" dashboard light is a <strong>checked exception</strong>—it is a normal road hazard you are expected to recover from by pulling into a gas station. Putting diesel into a gasoline engine is a <strong>runtime exception</strong>—a violation of the rules that breaks the engine and requires fixing the driver's mistake, not retrying. A snapped timing belt on the highway is an <strong>Error</strong>—the hardware itself failed and the car must stop immediately.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Throw a checked exception (subclass of <code>Exception</code>, not <code>RuntimeException</code>) only when the caller can reasonably recover (e.g., insufficient gift card balance, transient I/O timeout).</li>
-            <li>Throw a <code>RuntimeException</code> subclass for programming errors and precondition violations (e.g., negative index or <code>null</code> argument).</li>
-            <li>Never define or throw custom <code>Error</code> subclasses (reserve <code>Error</code> for JVM failures, aside from <code>AssertionError</code>), and never subclass <code>Throwable</code> directly.</li>
-            <li>Add accessor methods to checked exceptions so callers can inspect failure details programmatically without parsing <code>toString()</code>.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Caller forced to parse message string, or subclassing Error
-public class InsufficientFundsError extends Error {
-    public InsufficientFundsError(String msg) { super(msg); }
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Checked exception with recovery accessor
-public class InsufficientFundsException extends Exception {
-    private final BigDecimal shortfall;
-    public InsufficientFundsException(BigDecimal shortfall) {
-        super("Shortfall: " + shortfall);
-        this.shortfall = shortfall;
-    }
-    public BigDecimal getShortfall() { return shortfall; }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Checked exceptions enforce handling at compile time, increasing reliability at the cost of caller verbosity (<code>try-catch</code> or <code>throws</code> propagation).</li>
-            <li><strong>When NOT to use:</strong> When it is ambiguous whether a condition (such as resource exhaustion) is recoverable or a programming bug, favor an unchecked <code>RuntimeException</code> (Item 71).</li>
-            <li><strong>How it breaks:</strong> Omitting recovery accessors on a checked exception forces callers to regex-parse <code>e.getMessage()</code>, which breaks whenever exception wording changes across releases or locales.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Design a checked exception <code>RateLimitExceededException</code> thrown by an API client that lets the caller know how many milliseconds to wait before retrying, without parsing any string message.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public class RateLimitExceededException extends Exception {
-    private final long retryAfterMillis;
-
-    public RateLimitExceededException(long retryAfterMillis) {
-        super("Rate limit exceeded; retry after " + retryAfterMillis + " ms");
-        this.retryAfterMillis = retryAfterMillis;
-    }
-
-    public long getRetryAfterMillis() {
-        return retryAfterMillis;
-    }
-}</code></pre>
-              <strong>Check:</strong> Extends <code>Exception</code> (checked, recoverable), captures failure state in the message, and exposes <code>getRetryAfterMillis()</code> for programmatic backoff.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A colleague creates <code>class ConfigMissingError extends Error</code> so callers don't have to declare <code>throws</code>. Why does Effective Java forbid this?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> By strong convention, <code>Error</code> is reserved for the JVM to signal unrecoverable resource deficiencies or invariant failures. Custom unchecked exceptions must subclass <code>RuntimeException</code>; the only <code>Error</code> user code should throw is <code>AssertionError</code>.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Someone defines <code>class WeirdFailure extends Throwable {}</code> directly (not extending <code>Exception</code>, <code>RuntimeException</code>, or <code>Error</code>). How does Java treat it, and should you ever do this?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Java treats direct <code>Throwable</code> subclasses as ordinary checked exceptions (must be caught or declared), but you should never define them because they offer zero advantages over <code>Exception</code> and confuse API users.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-71" class="item-card">
-      <div class="item-header"><h3>Item 71: Avoid unnecessary use of checked exceptions</h3><a class="page-link" href="01-effective-java.pdf#page=319" target="_blank" rel="noopener">PDF p. 319</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Every checked exception forces callers into a <code>try-catch</code> block or a <code>throws</code> declaration and prevents calling the method directly inside Java Streams. When callers cannot prevent the error or take meaningful recovery action, checked exceptions cause developers to write sloppy catch blocks that swallow errors or exit abruptly.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Making a method throw a checked exception is like requiring a signed waiver at a coffee shop before every sip. If there is a real risk of a peanut allergy you can avoid by picking oat milk, the waiver helps; if the only thing the customer can do when handed a broken cup is throw their hands up and leave, the waiver just clogs the line. Worse, in an assembly line (Java Streams), every single worker has to stop and process paperwork for one rare defect.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Apply the litmus test: can the caller prevent the condition by proper API use, or take meaningful recovery action once caught? If the best catch block is <code>throw new AssertionError()</code> or <code>System.exit(1)</code>, use an unchecked exception.</li>
-            <li>To eliminate a sole checked exception, first consider returning an <code>Optional&lt;T&gt;</code> when failure needs no rich diagnostic payload.</li>
-            <li>Alternatively, split the method into a boolean state-testing method (<code>actionPermitted</code>) and an action method throwing an unchecked exception on invalid calls.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Sole checked exception blocks clean usage &amp; streams
-try {
-    obj.action(args);
-} catch (TheCheckedException e) {
-    throw new AssertionError(e); // Caller can't recover
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// State-testing + unchecked exception (when safe)
-if (obj.actionPermitted(args)) {
-    obj.action(args);
-} else {
-    // Handle gracefully without forced try-catch
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Returning <code>Optional&lt;T&gt;</code> removes <code>try-catch</code> boilerplate and works smoothly in Streams, but discards the exception type and detailed failure metadata.</li>
-            <li><strong>When NOT to use:</strong> Do not split into <code>actionPermitted</code> + <code>action</code> if the object is accessed concurrently without external synchronization (race condition between check and action) or if <code>actionPermitted</code> duplicates the expensive work of <code>action</code>.</li>
-            <li><strong>How it breaks:</strong> Overusing checked exceptions on unrecoverable operations trains callers to write empty catch blocks or wrap everything in <code>RuntimeException</code> inside lambdas, defeating checked exceptions altogether.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Refactor <code>User parseConfig(Path path) throws InvalidConfigException</code> so callers processing a <code>Stream&lt;Path&gt;</code> can filter/map cleanly without checked exception wrappers, assuming callers only care whether a valid config was produced.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>Optional&lt;User&gt; parseConfig(Path path) { ... }
-
-// Clean usage in Java Streams:
-List&lt;User&gt; users = paths.stream()
-    .map(this::parseConfig)
-    .flatMap(Optional::stream)
-    .toList();</code></pre>
-              <strong>Check:</strong> Returning <code>Optional&lt;User&gt;</code> eliminates the sole checked exception when the caller needs no extra diagnostic details on failure.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A method already throws two checked exceptions (<code>IOException</code>, <code>TimeoutException</code>). Why is adding a third checked exception far less painful than adding the first checked exception to a method that throws none?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Callers of a method with existing checked exceptions already have to wrap the call in a <code>try</code> block and cannot use it directly in streams; a third checked exception only adds a <code>catch</code> clause, whereas a sole checked exception forces the entire <code>try</code> structure and blocks stream usage.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You refactor <code>withdraw(Money) throws InsufficientFundsException</code> on a shared concurrent bank account into <code>canWithdraw(Money)</code> + unchecked <code>withdraw(Money)</code>. What subtle bug did you introduce?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> A check-then-act race condition: another thread can drain the account between <code>canWithdraw</code> and <code>withdraw</code>. On concurrently accessed objects, use <code>Optional</code> or a checked/atomic result object instead of splitting into a state-testing method.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-72" class="item-card">
-      <div class="item-header"><h3>Item 72: Favor the use of standard exceptions</h3><a class="page-link" href="01-effective-java.pdf#page=321" target="_blank" rel="noopener">PDF p. 321</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Inventing bespoke exception classes for common preconditions forces every developer to learn unfamiliar types, clutters codebases, increases class-loading memory overhead, and brings hidden serialization compatibility burdens because every <code>Throwable</code> implements <code>Serializable</code>.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Standard exceptions are like international road signs—a red octagon always means "Stop," and a yellow yield triangle always means "Yield." If every town invented its own purple hexagon for "Bad Driver Input," drivers would constantly pull over to look up the manual. Using Java's built-in signs lets every reader instantly understand what went wrong without reading custom class definitions.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Match the failure mode to the standard JDK exception: <code>IllegalArgumentException</code> (bad non-null arg), <code>IllegalStateException</code> (bad receiver state), <code>NullPointerException</code> (forbidden <code>null</code>), <code>IndexOutOfBoundsException</code> (bad index), <code>ConcurrentModificationException</code>, or <code>UnsupportedOperationException</code>.</li>
-            <li>When an error could be seen as either bad argument or bad state (e.g., dealing more cards than remain in a deck), throw <code>IllegalStateException</code> if <em>no</em> argument value would have worked; otherwise throw <code>IllegalArgumentException</code>.</li>
-            <li>Never throw <code>Exception</code>, <code>RuntimeException</code>, <code>Throwable</code>, or <code>Error</code> directly—treat them as abstract base classes.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Custom exception or generic RuntimeException for bad arg
-if (repeat &lt; 0)
-    throw new RuntimeException("Negative repeat");
-if (name == null)
-    throw new InvalidNameException("Name null");</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Standard JDK exceptions matching documented semantics
-if (repeat &lt; 0)
-    throw new IllegalArgumentException("repeat &lt; 0: " + repeat);
-Objects.requireNonNull(name, "name must not be null");</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Reusing standard exceptions limits your ability to attach custom structured fields or recovery methods unless you subclass them.</li>
-            <li><strong>When NOT to use:</strong> Do not reuse a standard exception merely because its name sounds right—only reuse it when your failure condition matches the exception's documented Javadoc semantics (e.g., <code>ArithmeticException</code> for divide-by-zero, not invalid SQL).</li>
-            <li><strong>How it breaks:</strong> Throwing raw <code>RuntimeException</code> or <code>Exception</code> prevents callers from catching specific failure types without catching unrelated exceptions from deeper calls.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>In a <code>Deck.deal(int handSize)</code> method, suppose the deck currently has 0 cards left and a caller calls <code>deal(5)</code>. Should it throw <code>IllegalArgumentException</code> or <code>IllegalStateException</code>? What if the deck has 3 cards and they call <code>deal(5)</code>?</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <strong>Check:</strong> If the deck has 0 cards left (or if <em>no</em> valid positive hand size could succeed in the current state), throw <code>IllegalStateException</code>. If the deck has 3 cards and the caller asked for 5 (so smaller arguments like 2 would have worked), throw <code>IllegalArgumentException</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A parameter is passed as <code>null</code> where null is prohibited. Should you throw <code>IllegalArgumentException</code> or <code>NullPointerException</code>?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Always throw <code>NullPointerException</code> (e.g., via <code>Objects.requireNonNull</code>). Even though a null is technically an illegal argument, strong Java convention reserves <code>NullPointerException</code> for prohibited nulls and <code>IndexOutOfBoundsException</code> for out-of-range indices.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You are tempted to create a custom subclass of <code>IllegalArgumentException</code> just to add one convenience field, even though callers won't catch it programmatically. What hidden long-term cost does every custom exception carry?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Every <code>Throwable</code> implements <code>Serializable</code>, meaning any custom exception class locks in serialization compatibility obligations (Item 86) across releases, in addition to adding class-loading footprint and unfamiliar API surface.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-73" class="item-card">
-      <div class="item-header"><h3>Item 73: Throw exceptions appropriate to the abstraction</h3><a class="page-link" href="01-effective-java.pdf#page=323" target="_blank" rel="noopener">PDF p. 323</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>Letting a low-level exception (like <code>SQLException</code> or <code>NoSuchElementException</code>) leak out of a high-level API pollutes the upper abstraction with internal implementation details. When you later swap the storage layer or underlying collection, the thrown exceptions change too, breaking existing callers that caught or declared the leaked type.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine ordering a pizza from a restaurant waiter, and instead of saying "Sorry, we are out of dough," the waiter yells raw factory error codes from the flour supplier's truck engine. As a diner, you should hear problems in restaurant terms ("OrderUnavailable"), while the kitchen manager keeps the supplier's truck diagnostic ticket clipped to the back of the slip (exception chaining) for debugging.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>First, try to prevent lower-level exceptions entirely (e.g., validate inputs before delegating) or handle/log them silently in the higher layer when safe.</li>
-            <li>If propagation is required and the low-level exception does not match the higher abstraction, catch it and throw a higher-level exception (<strong>exception translation</strong>).</li>
-            <li>When the underlying failure helps debugging, pass the caught exception to the higher-level exception's cause constructor or <code>initCause()</code> (<strong>exception chaining</strong>) so <code>getCause()</code> and stack traces preserve both layers.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Leaks iterator's NoSuchElementException from List.get()
-public E get(int index) {
-    ListIterator&lt;E&gt; i = listIterator(index);
-    return i.next(); // Wrong abstraction if index == size()
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Exception translation + chaining when debugging cause helps
-try {
-    return i.next();
-} catch (NoSuchElementException cause) {
-    var ex = new IndexOutOfBoundsException("Index: " + index);
-    ex.initCause(cause);
-    throw ex;
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Exception translation requires defining or reusing domain-appropriate exceptions and adds a <code>try-catch</code> wrapper around low-level calls.</li>
-            <li><strong>When NOT to use:</strong> Do not blindly translate exceptions if you can avoid the lower-level failure by validating arguments upfront, or if the lower layer already guarantees exceptions appropriate to the upper layer (e.g., both speak <code>IllegalArgumentException</code>).</li>
-            <li><strong>How it breaks:</strong> Translating an exception <em>without</em> chaining the original cause (<code>super(cause)</code> or <code>initCause</code>) erases the root stack trace—leaving SREs with a generic wrapper and no clue which database query or socket call actually failed.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a <code>UserRepository.findById(String id)</code> method that queries JDBC (throwing <code>SQLException</code>) and translates it into a domain exception <code>RepositoryException</code> while preserving the original cause for debugging.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public class RepositoryException extends RuntimeException {
-    public RepositoryException(String message, Throwable cause) {
-        super(message, cause);
-    }
-}
-
-public Optional&lt;User&gt; findById(String id) {
-    try {
-        return jdbcQueryUser(id);
-    } catch (SQLException cause) {
-        throw new RepositoryException("Failed to load user id=" + id, cause);
-    }
-}</code></pre>
-              <strong>Check:</strong> The constructor chains <code>cause</code> to <code>Throwable</code> so <code>getCause()</code> and printed stack traces integrate the <code>SQLException</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Before reaching for exception translation around every call, what two better options should you consider first?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> (1) Prevent the lower-level exception from happening by validating parameters in the higher layer before calling down, and (2) if unpreventable, silently work around and log the failure at the higher layer when callers shouldn't be exposed to it.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: You translate a low-level exception into a standard JDK exception like <code>IndexOutOfBoundsException</code> whose constructor doesn't accept a <code>Throwable cause</code>. How do you still chain the cause?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Call <code>ex.initCause(cause)</code> on the newly constructed exception before throwing it. This integrates the cause's stack trace and enables <code>ex.getCause()</code>.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-74" class="item-card">
-      <div class="item-header"><h3>Item 74: Document all exceptions thrown by each method</h3><a class="page-link" href="01-effective-java.pdf#page=325" target="_blank" rel="noopener">PDF p. 325</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>If a method omits or collapses its exception contract (e.g., writing <code>throws Exception</code> or leaving unchecked exceptions undocumented), callers cannot tell what preconditions exist or what failures they must recover from. Undocumented interface exceptions also make different implementations behave unpredictably.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Method documentation is the safety label on a power tool. Checked exceptions in the <code>throws</code> clause are mandatory safety locks you must click before the saw turns on, while unchecked exceptions in Javadoc <code>@throws</code> tags are the warning stickers ("Do not insert wet wood—kickback will occur"). Writing <code>throws Exception</code> is like slapping one giant sticker saying "Something bad might happen"—completely useless to the operator.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Declare each checked exception individually in the method's <code>throws</code> clause (never declare <code>throws Exception</code> or <code>throws Throwable</code>, except on <code>main</code>).</li>
-            <li>Document the exact conditions under which <strong>both</strong> checked and unchecked exceptions are thrown using Javadoc <code>@throws</code> tags, especially on interfaces.</li>
-            <li>Never put unchecked exceptions in the method signature's <code>throws</code> clause—using <code>@throws</code> without <code>throws</code> visually signals to callers that the exception is unchecked.</li>
-            <li>If many methods in a class throw the same unchecked exception for the same reason (e.g., <code>NullPointerException</code> on any <code>null</code> arg), document it once in the class-level Javadoc.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Obscures all checked exceptions &amp; mixes unchecked into signature
-public void transfer(Account dst, int cents)
-        throws Exception, IllegalArgumentException { ... }</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>/**
- * @throws InsufficientFundsException if balance is below {@code cents}
- * @throws IllegalArgumentException if {@code cents &lt;= 0}
- * @throws NullPointerException if {@code dst} is null
- */
-public void transfer(Account dst, int cents)
-        throws InsufficientFundsException { ... }</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Exhaustively documenting every propagated unchecked exception is an ideal that can drift if an underlying third-party dependency adds a new unchecked exception in a later release.</li>
-            <li><strong>When NOT to use:</strong> Do not repeat <code>@throws NullPointerException</code> on every single method of a class when a single class-level Javadoc statement covers all methods uniformly; <code>main(String[] args)</code> is the sole method allowed to declare <code>throws Exception</code>.</li>
-            <li><strong>How it breaks:</strong> Putting <code>throws Exception</code> on a public method forces every caller into broad catch-all blocks and hides every specific checked exception thrown in the same context.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write the Javadoc and signature for a method <code>readSlice(int offset, int length)</code> that throws checked <code>IOException</code> on disk errors and unchecked <code>IndexOutOfBoundsException</code> when <code>offset &lt; 0</code> or <code>length &lt; 0</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>/**
- * Reads a byte slice from the backing store.
- *
- * @throws IOException if an I/O error occurs while reading
- * @throws IndexOutOfBoundsException if {@code offset &lt; 0} or {@code length &lt; 0}
- */
-public byte[] readSlice(int offset, int length) throws IOException { ... }</code></pre>
-              <strong>Check:</strong> Only checked <code>IOException</code> appears in <code>throws</code>; unchecked <code>IndexOutOfBoundsException</code> appears only in <code>@throws</code>.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: A developer puts <code>throws IllegalArgumentException</code> in the method signature "so callers see it in autocomplete." Why does Effective Java advise against this?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Callers rely on the presence or absence of an exception in the <code>throws</code> clause to distinguish checked from unchecked exceptions. Documenting unchecked exceptions with Javadoc <code>@throws</code> (without <code>throws</code>) preserves that critical visual distinction.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Why is documenting unchecked exceptions in <code>@throws</code> especially critical for <code>interface</code> methods?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Unchecked exceptions document the method's preconditions, forming part of the interface's general contract so multiple independent implementations fail consistently on invalid inputs.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-75" class="item-card">
-      <div class="item-header"><h3>Item 75: Include failure-capture information in detail messages</h3><a class="page-link" href="01-effective-java.pdf#page=327" target="_blank" rel="noopener">PDF p. 327</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>When a rare production bug triggers an uncaught exception, the stack trace's <code>toString()</code> output—class name plus detail message—is often the only evidence engineers ever see. A generic message like <code>"Index out of bounds"</code> omits the exact values that failed, making fencepost errors and rare race conditions nearly impossible to diagnose.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>An exception's detail message is an aircraft black-box flight recorder, not a passenger announcement. When a plane runs into trouble, investigators don't want a polite sentence saying "Something went wrong with the altitude"—they want exact instrument numbers: target altitude, minimum floor, and actual sensor reading. Just remember not to print classified passwords onto a crash report that every mechanic will read.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Include the exact values of every parameter and field that contributed to the failure (e.g., lower bound, upper bound, and actual index).</li>
-            <li>Skip lengthy prose; the stack trace already provides file names and line numbers, and SREs read the code alongside the message.</li>
-            <li>Enforce failure capture structurally by accepting the contributing values in the exception's constructor instead of an arbitrary <code>String</code>, generating the detail message internally and saving fields for accessors.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Loses offending values; or worse, leaks secrets
-if (index &lt; 0 || index &gt;= size)
-    throw new IndexOutOfBoundsException("Bad index");
-// NEVER: "Invalid password: " + rawPassword</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>public class IndexOutOfBoundsException extends RuntimeException {
-    private final int lowerBound, upperBound, index;
-    public IndexOutOfBoundsException(int lowerBound, int upperBound, int index) {
-        super(String.format("Lower bound: %d, Upper bound: %d, Index: %d",
-                            lowerBound, upperBound, index));
-        this.lowerBound = lowerBound;
-        this.upperBound = upperBound;
-        this.index = index;
-    }
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Typed exception constructors centralize formatting and guarantee useful logs, but require designing dedicated constructors rather than ad-hoc strings.</li>
-            <li><strong>When NOT to use:</strong> Never include sensitive credentials, tokens, PII, or encryption keys in exception detail messages, and never confuse internal programmer detail messages with localized end-user UI messages.</li>
-            <li><strong>How it breaks:</strong> Logging only the offending index without bounds hides whether the bug was an off-by-one fencepost error (<code>index == upperBound</code>), a negative index, or a corrupted bound invariant (<code>lowerBound &gt; upperBound</code>).</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a constructor for <code>PortOutOfRangeException extends IllegalArgumentException</code> that enforces failure-capture data for <code>minPort</code>, <code>maxPort</code>, and <code>actualPort</code>, and exposes accessors.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public class PortOutOfRangeException extends IllegalArgumentException {
-    private final int minPort, maxPort, actualPort;
-
-    public PortOutOfRangeException(int minPort, int maxPort, int actualPort) {
-        super(String.format("Min port: %d, Max port: %d, Actual: %d",
-                            minPort, maxPort, actualPort));
-        this.minPort = minPort;
-        this.maxPort = maxPort;
-        this.actualPort = actualPort;
-    }
-
-    public int getMinPort() { return minPort; }
-    public int getMaxPort() { return maxPort; }
-    public int getActualPort() { return actualPort; }
-}</code></pre>
-              <strong>Check:</strong> Forces every throw site to capture all three boundary values without repeating formatting logic.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: An API throws <code>AuthenticationException("Login failed for token=" + apiKey)</code> to help engineers debug. Why is this a severe production bug?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Stack traces and logs are widely readable by developers, SREs, and log aggregators. Including passwords, API keys, or encryption keys in detail messages leaks secrets across monitoring systems.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: Your teammate asks whether exception detail messages should be translated to the user's locale like UI banners. How do you respond?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> No. Exception detail messages are diagnostic payloads for programmers and SREs (prioritizing concise failure-capture values), whereas user-facing UI messages are separate, localized, and safe for end users.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-76" class="item-card">
-      <div class="item-header"><h3>Item 76: Strive for failure atomicity</h3><a class="page-link" href="01-effective-java.pdf#page=329" target="_blank" rel="noopener">PDF p. 329</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>If a method mutates fields partway through and then throws an exception, the object is left in a half-baked, corrupted state. Even when a caller catches a recoverable checked exception, any subsequent method call on that corrupted object will silently misbehave or crash elsewhere.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Imagine editing a tax spreadsheet directly in your only saved copy, then hitting a missing receipt halfway through and closing the program. Your file now has half of last year's numbers and half of this year's—completely ruined. Instead, either work on immutable documents, verify all receipts before touching a cell, or compute everything on a scratch sheet and swap it in only once every check passes.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li><strong>Design immutable objects:</strong> Failures may prevent creating a new object, but existing objects can never become corrupted.</li>
-            <li><strong>Check parameters before mutating:</strong> Validate preconditions upfront (e.g., checking <code>size == 0</code> before decrementing <code>size</code> in <code>Stack.pop()</code>).</li>
-            <li><strong>Order failure-prone steps before mutation:</strong> Perform type/comparison checks (like <code>TreeMap</code> searching for an insertion point) before altering internal links.</li>
-            <li><strong>Operate on a temporary copy:</strong> Copy inputs, mutate the copy (e.g., sorting an array copy), and replace the original only on success; or write rollback code for disk-backed state.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Leaves size == -1 and throws wrong exception if empty
-public Object pop() {
-    Object result = elements[--size];
-    elements[size] = null;
-    return result;
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>// Validate precondition before any mutation
-public Object pop() {
-    if (size == 0)
-        throw new EmptyStackException();
-    Object result = elements[--size];
-    elements[size] = null;
-    return result;
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Copying large structures or maintaining rollback logs costs memory and CPU; however, checking parameters and ordering operations is usually free.</li>
-            <li><strong>When NOT to use:</strong> Failure atomicity is impossible after unsynchronized concurrent modification (<code>ConcurrentModificationException</code>) and unnecessary for unrecoverable <code>Error</code>s (like <code>AssertionError</code>), or where cost is prohibitive (in which case document the post-failure state clearly).</li>
-            <li><strong>How it breaks:</strong> Catching a <code>ConcurrentModificationException</code> and continuing to use the mutated collection assumes failure atomicity where none exists—the internal data structure may already be torn.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>Write a failure-atomic <code>bulkAdd(Collection&lt;T&gt; items, Predicate&lt;T&gt; validator)</code> method on a mutable list wrapper so that if any element fails <code>validator</code> (throwing <code>IllegalArgumentException</code>), zero elements are added to <code>this.store</code>.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>public void bulkAdd(Collection&lt;? extends T&gt; items, Predicate&lt;? super T&gt; validator) {
-    List&lt;T&gt; staged = new ArrayList&lt;&gt;(items.size());
-    for (T item : items) {
-        if (!validator.test(item)) {
-            throw new IllegalArgumentException("Invalid item: " + item);
-        }
-        staged.add(item);
-    }
-    this.store.addAll(staged); // Mutates store only after all checks pass
-}</code></pre>
-              <strong>Check:</strong> Validates and stages into a temporary list before mutating <code>this.store</code>, preserving failure atomicity.
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: How does <code>TreeMap.put</code> achieve failure atomicity when inserting an uncomparable key without copying the whole tree?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> It orders failure-prone computation before mutation: searching the tree to find where the new key belongs invokes <code>compareTo</code>/<code>compare</code> and throws <code>ClassCastException</code> before any tree nodes or links are modified.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A thread catches <code>ConcurrentModificationException</code> on an unsynchronized <code>HashMap</code> and retries reading it. Why is this unsafe?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Unsynchronized concurrent modification can corrupt internal state partway through, so failure atomicity does not hold after <code>ConcurrentModificationException</code>; the map cannot be assumed usable.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
-
-    <article id="item-77" class="item-card">
-      <div class="item-header"><h3>Item 77: Don’t ignore exceptions</h3><a class="page-link" href="01-effective-java.pdf#page=331" target="_blank" rel="noopener">PDF p. 331</a></div>
-      <div class="deep-steps">
-        <section class="step-block step-fp">
-          <h4>1. First Principles — Why It Exists</h4>
-          <p>An empty <code>catch</code> block defeats the entire purpose of Java's exception mechanism—forcing callers to handle exceptional conditions. Silently swallowing either checked or unchecked exceptions lets a broken program limp along until it fails much later in an unrelated module with no trace of the original cause.</p>
-        </section>
-        <section class="step-block step-feynman">
-          <h4>2. Feynman &amp; Mental Model</h4>
-          <p>Writing an empty <code>catch</code> block is like hearing a fire alarm in an office building, walking over with duct tape to silence the bell, and telling no one. You might get lucky if it was burnt toast, or the building could burn down twenty minutes later with everyone wondering why nobody evacuated. Letting an exception propagate at least fails fast and points directly to the fire.</p>
-        </section>
-        <section class="step-block step-mech">
-          <h4>3. Core Mechanism</h4>
-          <ol>
-            <li>Handle the exception with genuine recovery logic, translate and rethrow it, or let it propagate so the program fails fast with a clean stack trace.</li>
-            <li>Only ignore an exception in rare, provably safe cases (such as closing a read-only <code>FileInputStream</code> or falling back to a safe default on <code>Future.get</code> timeout).</li>
-            <li>Whenever ignoring is intentionally justified, name the catch parameter <code>ignored</code> and add a comment explaining <em>why</em> ignoring it is safe.</li>
-          </ol>
-          <div class="code-grid">
-            <div class="code-pane avoid">
-              <span class="code-label">Avoid</span>
-              <pre><code>// Empty catch block silently hides bugs &amp; failures
-try {
-    numColors = future.get(1L, TimeUnit.SECONDS);
-} catch (TimeoutException | ExecutionException e) {
-}</code></pre>
-            </div>
-            <div class="code-pane prefer">
-              <span class="code-label">Prefer</span>
-              <pre><code>int numColors = 4; // Default; guaranteed sufficient for any map
-try {
-    numColors = future.get(1L, TimeUnit.SECONDS);
-} catch (TimeoutException | ExecutionException ignored) {
-    // Use default: minimal coloring is desirable, not required
-}</code></pre>
-            </div>
-          </div>
-        </section>
-        <section class="step-block step-tradeoff">
-          <h4>4. Trade-offs &amp; Failure Modes</h4>
-          <ul>
-            <li><strong>Cost / Trade-off:</strong> Propagating or logging exceptions may require wrapping or adjusting method signatures, whereas empty catches seem like a quick shortcut.</li>
-            <li><strong>When NOT to use:</strong> Even in the valid <code>FileInputStream.close()</code> or fallback-default cases, ignoring is only acceptable if the state was unmodified or a sound invariant fallback already exists—otherwise log or propagate.</li>
-            <li><strong>How it breaks:</strong> Swallowing an unexpected <code>NullPointerException</code> or <code>IllegalStateException</code> inside a broad <code>catch (Exception e) {}</code> causes silent data corruption that surfaces hours later far from the real bug.</li>
-          </ul>
-        </section>
-        <section class="step-block step-recall">
-          <h4>5. Active Recall &amp; Micro-PoC</h4>
-          <p>You have a non-critical optimization cache lookup wrapped in a <code>Future&lt;Integer&gt;</code> with a 50ms timeout; if it times out or fails, falling back to a direct computation is completely safe. Write the clean <code>try-catch</code> block following Item 77's exact convention.</p>
-          <details class="qa">
-            <summary>Reveal Reference Solution / Check</summary>
-            <div class="qa-answer">
-              <pre><code>int result = computeDirectly();
-try {
-    result = cacheFuture.get(50L, TimeUnit.MILLISECONDS);
-} catch (TimeoutException | ExecutionException ignored) {
-    // Safe to ignore: computeDirectly() already provides the exact fallback value
-}</code></pre>
-              <strong>Check:</strong> Catch variable is named <code>ignored</code> and accompanied by a clear comment explaining why ignoring is safe (and <code>InterruptedException</code> is handled/propagated separately rather than swallowed).
-            </div>
-          </details>
-        </section>
-        <section class="step-block step-sr">
-          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
-          <details class="qa">
-            <summary>Scenario: Why is ignoring an exception while closing a read-only <code>FileInputStream</code> generally safe, whereas ignoring an exception while closing a <code>FileOutputStream</code> is dangerous?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> For a read-only input stream, you haven't modified the file and already read the data you needed. For an output stream, <code>close()</code> flushes buffered writes to disk—ignoring an exception there can silently lose written data.
-            </div>
-          </details>
-          <details class="qa">
-            <summary>Scenario: A developer writes <code>catch (InterruptedException ignored) {}</code> inside a <code>Future.get()</code> fallback block. What is wrong with ignoring <code>InterruptedException</code> here?</summary>
-            <div class="qa-answer">
-              <strong>Answer:</strong> Swallowing <code>InterruptedException</code> erases the thread's interrupt status and prevents graceful cancellation/shutdown. Either propagate it, or restore the interrupt flag via <code>Thread.currentThread().interrupt()</code>.
-            </div>
-          </details>
-        </section>
-      </div>
-    </article>
+    <section class="section-card">
+      <h2>Items in Chapter 10 (9 Lessons)</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="ej-item-69">
+          <span class="hub-num">Item 69</span>
+          <a href="items/item-69.html">Use exceptions only for exceptional conditions</a>
+          <span class="hub-meta">PDF p. 314</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-70">
+          <span class="hub-num">Item 70</span>
+          <a href="items/item-70.html">Use checked exceptions for recoverable conditions and runtime exceptions for programming errors</a>
+          <span class="hub-meta">PDF p. 317</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-71">
+          <span class="hub-num">Item 71</span>
+          <a href="items/item-71.html">Avoid unnecessary use of checked exceptions</a>
+          <span class="hub-meta">PDF p. 319</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-72">
+          <span class="hub-num">Item 72</span>
+          <a href="items/item-72.html">Favor the use of standard exceptions</a>
+          <span class="hub-meta">PDF p. 321</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-73">
+          <span class="hub-num">Item 73</span>
+          <a href="items/item-73.html">Throw exceptions appropriate to the abstraction</a>
+          <span class="hub-meta">PDF p. 323</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-74">
+          <span class="hub-num">Item 74</span>
+          <a href="items/item-74.html">Document all exceptions thrown by each method</a>
+          <span class="hub-meta">PDF p. 325</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-75">
+          <span class="hub-num">Item 75</span>
+          <a href="items/item-75.html">Include failure-capture information in detail messages</a>
+          <span class="hub-meta">PDF p. 327</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-76">
+          <span class="hub-num">Item 76</span>
+          <a href="items/item-76.html">Strive for failure atomicity</a>
+          <span class="hub-meta">PDF p. 329</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="ej-item-77">
+          <span class="hub-num">Item 77</span>
+          <a href="items/item-77.html">Don’t ignore exceptions</a>
+          <span class="hub-meta">PDF p. 331</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
 
     <div class="footer-nav">
       <a class="btn" href="08-general-programming.html">&larr; Ch 9 (General Programming)</a>
-      <a class="btn" href="index.html">Hub</a>
-      <a class="btn btn-primary" href="10-concurrency.html">Next: Ch 11 (Concurrency) &rarr;</a>
+      <a class="btn" href="index.html">Effective Java Hub</a>
+      <a class="btn btn-primary" href="items/item-69.html">Start Item 69 &rarr;</a>
+      <a class="btn" href="10-concurrency.html">Next: Ch 11 (Concurrency) &rarr;</a>
     </div>
   </main>
 

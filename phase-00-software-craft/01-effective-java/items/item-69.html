@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 69: Use exceptions only for exceptional conditions — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../09-exceptions.html">Ch 10</a>
+        <span>/</span>
+        <strong>Item 69</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=314" target="_blank" rel="noopener">Open PDF (p. 314)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-69">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 10: Exceptions &middot; Item 69 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-69" class="item-card">
+      <div class="item-header"><h3>Item 69: Use exceptions only for exceptional conditions</h3><a class="page-link" href="../01-effective-java.pdf#page=314" target="_blank" rel="noopener">PDF p. 314</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Using exceptions for ordinary control flow (such as terminating a loop with <code>ArrayIndexOutOfBoundsException</code>) obscures program intent, inhibits JVM loop optimizations, and runs slower than standard bounds checks. Worse, catching a broad runtime exception around a loop body silently swallows real bugs triggered inside the loop, turning an immediate crash with a stack trace into a false normal exit.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of an exception like pulling a building's fire alarm, whereas a loop check or <code>hasNext()</code> is checking the "Open/Closed" sign on a shop door. You do not walk blindly into a glass wall until the alarm rings just to find out the hallway ended. Worse, if you wire the alarm to quietly end your walk, you will ignore it when an actual fire breaks out in the kitchen next door. Use normal signposts for normal endings and keep alarms strictly for emergencies.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Use standard language idioms (for-each loops, explicit bounds, or <code>hasNext()</code>) for predictable termination.</li>
+            <li>For APIs with state-dependent methods (like <code>Iterator.next()</code>), expose a state-testing method (<code>hasNext()</code>) so callers never need a <code>try-catch</code> to stop.</li>
+            <li>If the object is accessed concurrently without external locking or state testing duplicates work, return an empty <code>Optional</code> or a distinguished value instead of forcing a state-testing call.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Abuses exception for loop termination &amp; hides bugs
+try {
+    int i = 0;
+    while (true)
+        range[i++].climb();
+} catch (ArrayIndexOutOfBoundsException e) {
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Standard idiom: clear, fast, JVM-optimizable
+for (Mountain m : range) {
+    m.climb();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Adding a separate state-testing method slightly increases API surface area and adds one extra check per iteration (though modern JVMs often hoist or eliminate redundant bounds checks).</li>
+            <li><strong>When NOT to use:</strong> Do not rely on a separate state-testing method when the object is shared across threads without external synchronization, or when testing state duplicates expensive work done by the action itself—return <code>Optional&lt;T&gt;</code> or a distinguished value instead.</li>
+            <li><strong>How it breaks:</strong> If <code>m.climb()</code> inside the <code>try</code> loop throws an unrelated <code>ArrayIndexOutOfBoundsException</code> due to a bug, the outer <code>catch</code> mistakes it for the end of <code>range</code> and silently masks the defect.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>You are designing a thread-safe <code>JobQueue</code> interface with a method <code>Job takeNext()</code> that may find the queue empty. Should you expose <code>hasNext()</code> + throwing <code>takeNext()</code>, or return <code>Optional&lt;Job&gt;</code>? Write the method signature and explain why.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>public interface JobQueue {
+    Optional&lt;Job&gt; pollNext(); // Avoids TOCTOU race between check &amp; take
+}</code></pre>
+              <strong>Check:</strong> Because <code>JobQueue</code> is accessed concurrently, another thread can drain the last job between <code>hasNext()</code> and <code>takeNext()</code>. Returning <code>Optional&lt;Job&gt;</code> performs the check and removal atomically without forcing callers to catch <code>NoSuchElementException</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A teammate replaces a <code>for-each</code> loop with <code>try { while (true) ... } catch (ArrayIndexOutOfBoundsException e)</code> claiming it saves one bounds check per iteration. What three things are wrong with that claim?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) JVMs do not optimize exception throwing/catching to be as fast as explicit tests (it is roughly 2x slower), (2) placing code inside <code>try-catch</code> inhibits JVM optimizations, and (3) modern JVMs already eliminate redundant bounds checks in standard loops—plus the <code>catch</code> masks real out-of-bounds bugs inside the loop body.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When comparing a state-testing method vs. a distinguished return value (e.g., <code>null</code>) in a single-threaded class where state testing is cheap, which is safer and why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> A state-testing method is mildly preferable (when <code>Optional</code> is not used) because forgetting to call it fails loudly with an exception on the state-dependent method, whereas forgetting to check a distinguished return value like <code>null</code> can cause subtle downstream bugs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-68.html">&larr; Item 68</a>
+      <a class="btn" href="../09-exceptions.html">Ch 10 Hub</a>
+      <a class="btn btn-primary" href="item-70.html">Next: Item 70 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 51: Design method signatures carefully — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../07-methods.html">Ch 8</a>
+        <span>/</span>
+        <strong>Item 51</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=257" target="_blank" rel="noopener">Open PDF (p. 257)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-51">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 8: Methods &middot; Item 51 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-51" class="item-card">
+      <div class="item-header">
+        <h3>Item 51: Design method signatures carefully</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=257" target="_blank" rel="noopener">PDF p. 257</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Poorly named methods, bloated convenience surfaces, long lists of identically typed parameters, concrete parameter types, and opaque <code>boolean</code> flags cause silent argument-transposition bugs and trap callers in rigid APIs.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of ordering at a counter with a 12-blank paper form full of unlabeled checkboxes like "Yes/No" and six consecutive integer boxes. Customers will inevitably swap two numbers without noticing and get the wrong meal. A great API breaks complex requests into small orthogonal steps, uses labeled options like <code>CELSIUS</code> instead of mystery <code>true</code>/<code>false</code> switches, and accepts any standard container ("bring any cup") rather than demanding one specific brand.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Choose clear, consistent names following standard conventions, and skip marginal "shorthand" convenience methods ("when in doubt, leave it out").</li>
+            <li>Keep parameter lists to <strong>four parameters or fewer</strong>; shorten long lists by splitting into orthogonal methods (e.g., <code>List.subList</code> + <code>indexOf</code>), grouping related parameters into a static member helper class, or adapting the Builder pattern for method invocation.</li>
+            <li>Favor interfaces over implementation classes for parameter types (<code>Map</code> instead of <code>HashMap</code>) so callers are never forced into needless copies.</li>
+            <li>Prefer two-element <code>enum</code> types over <code>boolean</code> parameters unless the boolean's meaning is unmistakable from the method name.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Concrete type + opaque boolean + too many args
+public static Thermometer create(
+    HashMap&lt;String, Double&gt; calib, boolean celsius,
+    int min, int max, int step, int precision) { ... }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public enum TemperatureScale { FAHRENHEIT, CELSIUS }
+
+public static Thermometer newInstance(
+    Map&lt;String, Double&gt; calib,
+    TemperatureScale scale,
+    RangeSpec range) { ... }</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Introducing a parameter helper class or two-element enum adds a small type declaration, but prevents silent parameter-order errors and allows future expansion (like adding <code>KELVIN</code> to <code>TemperatureScale</code>) without adding new methods.</li>
+            <li><strong>When NOT to use:</strong> Keep a <code>boolean</code> parameter if its meaning is completely obvious from the method name (e.g., <code>setVisible(true)</code>), and do not split a method so aggressively that you bloat an interface for implementors.</li>
+            <li><strong>How it breaks:</strong> Long runs of identical types like <code>(int fromIndex, int toIndex, int min, int max)</code> compile cleanly when transposed at call sites and silently compute garbage at runtime.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Name the three techniques from Item 51 for shortening a 7-parameter method signature, and explain how <code>java.util.List</code> avoids 3-parameter sublist search methods.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p>1) <strong>Break into orthogonal methods</strong>: <code>List</code> provides <code>subList(from, to)</code> which composes with single-arg <code>indexOf(e)</code> or <code>lastIndexOf(e)</code> instead of dedicated 3-arg methods. 2) <strong>Helper parameter object</strong> (typically a static member class, e.g., combining rank + suit into <code>Card</code>). 3) <strong>Method-invocation Builder</strong> (an object with setters and an <code>execute()</code> method).</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>A library declares <code>void export(HashMap&lt;String, Data&gt; rows)</code>. Why does this hurt callers using <code>TreeMap</code> or <code>ConcurrentHashMap</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Requiring a concrete class forces callers holding any other <code>Map</code> implementation (or a <code>TreeMap</code> submap) to allocate and copy all entries into a new <code>HashMap</code> just to call the method. Using <code>Map&lt;String, Data&gt;</code> avoids the copy.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Why does <code>Thermometer.newInstance(TemperatureScale.CELSIUS)</code> scale better across releases than <code>Thermometer.newInstance(boolean isCelsius)</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Aside from making call sites self-documenting, you can later add <code>KELVIN</code> to <code>TemperatureScale</code> and refactor scale-specific behavior onto the enum constants without adding new factory methods or breaking existing callers.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-50.html">&larr; Item 50</a>
+      <a class="btn" href="../07-methods.html">Ch 8 Hub</a>
+      <a class="btn btn-primary" href="item-52.html">Next: Item 52 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

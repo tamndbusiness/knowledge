@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 48: Use caution when making streams parallel — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../06-lambdas-and-streams.html">Ch 7</a>
+        <span>/</span>
+        <strong>Item 48</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=243" target="_blank" rel="noopener">Open PDF (p. 243)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-48">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 7: Lambdas and Streams &middot; Item 48 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-48" class="item-card">
+      <div class="item-header">
+        <h3>Item 48: Use caution when making streams parallel</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=243" target="_blank" rel="noopener">PDF p. 243</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Slapping <code>.parallel()</code> onto the wrong stream pipeline can cause <strong>liveness failures</strong> (hanging at 90%+ CPU on <code>Stream.iterate</code> + <code>limit</code>) or <strong>safety failures</strong> (corrupt results from non-associative or stateful lambdas), while offering zero speedup.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <code>.parallel()</code> as hiring 8 movers to unpack boxes at once. If the boxes are neatly lined up on a driveway with clear labels (<code>ArrayList</code>, primitive arrays, <code>IntStream.range</code>), 8 movers finish almost 4&ndash;8&times; faster. But if all the boxes are locked inside one single-file chain where you must open box #1 to find the key to box #2 (<code>Stream.iterate</code> or <code>LinkedList</code>) and you tell the movers "stop after finding 20 gold coins" (<code>limit</code>), extra movers speculatively dig into catastrophically huge boxes further down the line—turning a 12-second job into a permanent freeze.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Only parallelize streams over data structures with cheap, accurate splitting (<code>Spliterator</code>) and high locality of reference: <code>ArrayList</code>, <code>HashMap</code>, <code>HashSet</code>, <code>ConcurrentHashMap</code>, arrays, and <code>IntStream</code>/<code>LongStream.range</code>.</li>
+            <li>Ensure the terminal operation parallelizes well: reductions (<code>reduce</code>, <code>min</code>, <code>max</code>, <code>count</code>, <code>sum</code>) and short-circuiting matchers (<code>anyMatch</code>, <code>allMatch</code>, <code>noneMatch</code>) scale far better than mutable reductions (<code>collect</code>).</li>
+            <li>Verify all stream functions are stateless, non-interfering, and associative (using <code>forEachOrdered</code> if encounter order matters), and use <code>SplittableRandom</code> for parallel random streams.</li>
+            <li>Ensure enough total work exists (rough heuristic: elements &times; lines per element &ge; 100,000) and always benchmark before and after under realistic conditions.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// LIVENESS FAILURE: hangs indefinitely at ~90% CPU!
+Stream.iterate(TWO, BigInteger::nextProbablePrime)
+  .parallel()
+  .map(p -&gt; TWO.pow(p.intValueExact()).subtract(ONE))
+  .filter(m -&gt; m.isProbablePrime(50))
+  .limit(20)
+  .forEach(System.out::println);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Cheaply splittable LongStream.rangeClosed + count() + CPU-heavy filter
+static long pi(long n) {
+  return LongStream.rangeClosed(2, n)
+    .parallel()
+    .mapToObj(BigInteger::valueOf)
+    .filter(i -&gt; i.isProbablePrime(50))
+    .count();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> All parallel streams share the JVM's common fork-join pool by default, so one poorly behaved parallel pipeline can starve unrelated concurrent tasks in the same application.</li>
+            <li><strong>When NOT to use:</strong> Never parallelize streams backed by <code>Stream.iterate</code>, <code>LinkedList</code>, or pipelines using <code>limit()</code> unless you have verified splitting behavior; avoid on small workloads where fork-join coordination exceeds the work saved.</li>
+            <li><strong>How it breaks:</strong> In the Mersenne primes pipeline, <code>limit(20)</code> causes parallel heuristics to speculatively evaluate a few extra primes past #20—each taking roughly twice as long as all prior ones combined, locking up CPU indefinitely. Also, using <code>Random</code> instead of <code>SplittableRandom</code> synchronizes every call and kills parallel scaling.</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Identify the 3 things wrong with this parallel pipeline and explain how to fix each: <code>Stream.iterate(0, i -&gt; i + 1).parallel().limit(500).forEach(System.out::println);</code></p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <ol>
+                <li><code>Stream.iterate</code> + <code>limit(500)</code> splits terribly for parallelism; replace with <code>IntStream.range(0, 500)</code>.</li>
+                <li><code>forEach</code> on a parallel stream does not preserve encounter order; use <code>forEachOrdered</code> if order matters.</li>
+                <li>500 trivial prints have far too little work to offset fork-join overhead (needs ~100k+ operations); drop <code>.parallel()</code> completely.</li>
+              </ol>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: Why did <code>LongStream.rangeClosed(2, 100_000_000).parallel()...count()</code> speed up by 3.7&times;, while <code>primes().parallel()...limit(20)</code> froze indefinitely?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>LongStream.rangeClosed</code> splits cleanly in O(1) into contiguous subranges and uses a pure <code>count()</code> reduction on expensive <code>isProbablePrime</code> checks. <code>Stream.iterate</code> cannot split without sequential evaluation, and <code>limit(20)</code> speculatively computes exponentially harder extra Mersenne candidates.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why do primitive arrays (<code>int[]</code>, <code>long[]</code>) outperform <code>LinkedList</code> or even <code>ArrayList&lt;Integer&gt;</code> for parallel stream pipelines?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Beyond cheap splitting, primitive arrays store values contiguously in memory—giving the best possible CPU cache <em>locality of reference</em>. Pointer-chasing structures like <code>LinkedList</code> or boxed object references stall parallel worker threads waiting on memory fetches.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-47.html">&larr; Item 47</a>
+      <a class="btn" href="../06-lambdas-and-streams.html">Ch 7 Hub</a>
+      <a class="btn btn-primary" href="item-49.html">Next: Item 49 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

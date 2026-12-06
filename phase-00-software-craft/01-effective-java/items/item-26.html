@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 26: Don’t use raw types — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 26</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=138" target="_blank" rel="noopener">Open PDF (p. 138)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-26">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 26 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-26" class="item-card">
+      <div class="item-header">
+        <h3>Item 26: Don’t use raw types</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=138" target="_blank" rel="noopener">PDF p. 138</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Raw types (like <code>List</code> or <code>Collection</code> without type arguments) opt out of the generic type system, allowing callers to silently insert the wrong element type (e.g., a <code>Coin</code> into a <code>Stamp</code> collection). The bug compiles and only explodes much later at runtime with a <code>ClassCastException</code> far from the bad insertion.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a raw <code>Collection</code> as an unlabeled cardboard box with a sticky note saying "Stamps only"—anyone walking past can drop a quarter inside because the box has no lock. A parameterized <code>Collection&lt;Stamp&gt;</code> puts a shaped slot on the lid so the compiler physically blocks anything that isn't a stamp before the code even runs. An unbounded wildcard <code>Collection&lt;?&gt;</code> is a locked glass display box whose exact contents you don't know: you can inspect items safely, but you aren't allowed to drop random objects in (except <code>null</code>).</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Replace raw declarations (<code>Collection stamps</code>) with parameterized types (<code>Collection&lt;Stamp&gt;</code>) so the compiler enforces insertions and injects safe casts on reads.</li>
+            <li>If a collection can hold arbitrary elements, use <code>List&lt;Object&gt;</code> rather than raw <code>List</code>; <code>List&lt;String&gt;</code> is a subtype of raw <code>List</code> (unsafe), but not of <code>List&lt;Object&gt;</code>.</li>
+            <li>When element type is unknown and irrelevant (e.g., counting shared elements between two sets), use an unbounded wildcard (<code>Set&lt;?&gt;</code>) so no element other than <code>null</code> can be inserted.</li>
+            <li>Use raw types only in the two places Java requires them: class literals (<code>List.class</code>) and <code>instanceof</code> checks (followed immediately by casting to the wildcard type).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Raw type lets Coin sneak in; crashes on cast
+private final Collection stamps = ...;
+
+static void unsafeAdd(List list, Object o) {
+  list.add(o); // Unchecked warning, runtime CCE!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>private final Collection&lt;Stamp&gt; stamps = ...;
+
+static int numInCommon(Set&lt;?&gt; s1, Set&lt;?&gt; s2) { ... }
+
+if (o instanceof Set) {
+  Set&lt;?&gt; s = (Set&lt;?&gt;) o; // Checked cast
+}</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Unbounded wildcards (<code>Collection&lt;?&gt;</code>) forbid calling mutating methods like <code>add(e)</code> with any non-<code>null</code> value, requiring a generic method or bounded wildcard when mutation is needed.</li>
+            <li><strong>When NOT to use:</strong> Parameterized types are illegal in class literals (<code>List&lt;String&gt;.class</code> won't compile—use <code>List.class</code>) and with non-unbounded <code>instanceof</code> checks (<code>o instanceof Set&lt;String&gt;</code> is illegal due to erasure).</li>
+            <li><strong>How it breaks:</strong> Passing a <code>List&lt;String&gt;</code> to a method taking raw <code>List</code> that inserts an <code>Integer</code> compiles with only a warning and triggers a <code>ClassCastException</code> later at an invisible compiler-generated cast (<code>strings.get(0)</code>).</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a method <code>printIfStringSet(Object o)</code> that safely checks if <code>o</code> is a <code>Set</code> without generating any compiler warning, and write a second method <code>mergeCheck(Set&lt;?&gt; s1, Set&lt;?&gt; s2)</code> that rejects adding <code>"test"</code> to <code>s1</code> at compile time. Explain why <code>o instanceof Set&lt;?&gt;</code> works but raw <code>Set</code> is preferred in <code>instanceof</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>static void inspectSet(Object o) {
+  if (o instanceof Set) {     // Raw type permitted &amp; idiomatic here
+    Set&lt;?&gt; s = (Set&lt;?&gt;) o;    // Must cast to wildcard, NOT raw Set
+    System.out.println(s.size());
+  }
+}</code></pre>
+              <p>Because generic type info is erased at runtime, <code>o instanceof Set&lt;?&gt;</code> tests the exact same thing as <code>o instanceof Set</code>—so the <code>&lt;?&gt;</code> in <code>instanceof</code> is pure visual noise. Casting to <code>Set&lt;?&gt;</code> afterward is a checked cast (no warning) and prevents accidental insertion (<code>s.add("test")</code> fails with <code>incompatible types: String cannot be converted to CAP#1</code>).</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: A teammate changes <code>unsafeAdd(List list, Object o)</code> to <code>unsafeAdd(List&lt;Object&gt; list, Object o)</code>. Why does <code>unsafeAdd(strings, 42)</code> suddenly fail to compile?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> <code>List&lt;String&gt;</code> is a subtype of raw <code>List</code> (for migration compatibility), so the raw parameter accepted it and corrupted the list at runtime. Generics are invariant, so <code>List&lt;String&gt;</code> is <em>not</em> a subtype of <code>List&lt;Object&gt;</code>, letting the compiler catch the bug immediately.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: Why can't you pass <code>List&lt;String&gt;.class</code> to a helper expecting a <code>Class&lt;?&gt;</code>, and why does <code>Set&lt;?&gt;</code> reject <code>set.add("x")</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Java forbids parameterized class literals (<code>List.class</code> is used instead because generics are erased at runtime). A <code>Set&lt;?&gt;</code> holds elements of some unknown type <code>CAP#1</code>, so adding any non-<code>null</code> value could violate its true type invariant.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-25.html">&larr; Item 25</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-27.html">Next: Item 27 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

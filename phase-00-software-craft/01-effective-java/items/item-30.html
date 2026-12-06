@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 30: Favor generic methods — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../04-generics.html">Ch 5</a>
+        <span>/</span>
+        <strong>Item 30</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=156" target="_blank" rel="noopener">Open PDF (p. 156)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-30">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 5: Generics &middot; Item 30 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-30" class="item-card">
+      <div class="item-header">
+        <h3>Item 30: Favor generic methods</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=156" target="_blank" rel="noopener">PDF p. 156</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Static utility methods written with raw types (like <code>Set union(Set s1, Set s2)</code>) emit unchecked warnings, lose type safety across arguments and return values, and force callers to cast results manually.</p>
+        </section>
+
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A raw static utility method is a blender with no label telling you what goes in or comes out—you toss in two bags and hope you don't pull out a bolt when you expect a blueberry. A generic method stamps a temporary type variable (<code>&lt;E&gt;</code>) right before the return type, acting like a matching color tag for that single call: whatever type goes into <code>s1</code> and <code>s2</code> is guaranteed to come out in the returned <code>Set&lt;E&gt;</code>. And because Java erases types at runtime, stateless utilities like an identity function can share one singleton instance dressed up in any type tag via a generic singleton factory.</p>
+        </section>
+
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Declare the method's type parameter list between modifiers and return type: <code>public static &lt;E&gt; Set&lt;E&gt; union(Set&lt;E&gt; s1, Set&lt;E&gt; s2)</code>.</li>
+            <li>For stateless, type-agnostic function objects (like <code>Collections.reverseOrder()</code>), use the <strong>generic singleton factory</strong> pattern: hold one private instance and cast it inside a generic static factory with <code>@SuppressWarnings("unchecked")</code>.</li>
+            <li>For algorithms requiring elements to compare against one another, use a <strong>recursive type bound</strong>: <code>&lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)</code> ("any type <code>E</code> comparable to itself").</li>
+            <li>Let callers invoke the method without explicit type arguments thanks to type inference.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Raw types: emits unchecked warnings &amp; unsafe
+public static Set union(Set s1, Set s2) {
+  Set result = new HashSet(s1);
+  result.addAll(s2);
+  return result;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>public static &lt;E&gt; Set&lt;E&gt; union(Set&lt;E&gt; s1, Set&lt;E&gt; s2) {
+  Set&lt;E&gt; result = new HashSet&lt;&gt;(s1);
+  result.addAll(s2);
+  return result;
+}
+
+public static &lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c) { ... }</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Simple generic methods like <code>union(Set&lt;E&gt;, Set&lt;E&gt;)</code> require both inputs and the return value to share the exact same type <code>E</code> until you loosen them with bounded wildcards (Item 31).</li>
+            <li><strong>When NOT to use:</strong> Don't use a generic singleton factory for mutable or stateful objects (like a non-empty list); sharing one instance across types only works for immutable, stateless objects (like <code>Function.identity()</code> or <code>Collections.emptySet()</code>).</li>
+            <li><strong>How it breaks:</strong> Using <code>&lt;E extends Comparable&lt;E&gt;&gt;</code> rejects subtypes like <code>ScheduledFuture</code> that inherit <code>Comparable&lt;Delayed&gt;</code> from a superinterface rather than implementing <code>Comparable</code> directly on themselves (fixed in Item 31).</li>
+          </ul>
+        </section>
+
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a generic singleton factory <code>identityFunction()</code> returning <code>UnaryOperator&lt;T&gt;</code> backed by a single private <code>UnaryOperator&lt;Object&gt;</code> constant, and explain why the unchecked cast is safe.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <pre><code>private static final UnaryOperator&lt;Object&gt; IDENTITY_FN = t -&gt; t;
+
+@SuppressWarnings("unchecked")
+public static &lt;T&gt; UnaryOperator&lt;T&gt; identityFunction() {
+  // Safe: IDENTITY_FN is stateless and returns its T argument unmodified
+  return (UnaryOperator&lt;T&gt;) IDENTITY_FN;
+}</code></pre>
+              <p>Because generics are erased at runtime and the identity function merely returns its input unchanged without storing or inspecting it, it is typesafe for every <code>T</code>. (In production code, use the standard <code>Function.identity()</code>.)</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario 1: Why does the generic singleton factory work in Java, whereas in a language with reified generics you would need one identity object per type?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Java implements generics by erasure, so at runtime <code>UnaryOperator&lt;String&gt;</code>, <code>UnaryOperator&lt;Number&gt;</code>, and <code>UnaryOperator&lt;Object&gt;</code> have the exact same erased runtime type, allowing one stateless object to serve all parameterizations.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario 2: What happens if you call <code>max(List.of())</code> on the Item 30 implementation <code>&lt;E extends Comparable&lt;E&gt;&gt; E max(Collection&lt;E&gt; c)</code>, and what is the better alternative?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> It throws <code>IllegalArgumentException</code> if <code>c.isEmpty()</code> (and assumes no <code>null</code> elements via <code>Objects.requireNonNull</code>). A cleaner modern design returns <code>Optional&lt;E&gt;</code> (Item 55) instead of throwing on empty input.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-29.html">&larr; Item 29</a>
+      <a class="btn" href="../04-generics.html">Ch 5 Hub</a>
+      <a class="btn btn-primary" href="item-31.html">Next: Item 31 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>

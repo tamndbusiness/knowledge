@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Item 62: Avoid strings where other types are more appropriate — Effective Java</title>
+  <link rel="stylesheet" href="../../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="../index.html">Effective Java</a>
+        <span>/</span>
+        <a href="../08-general-programming.html">Ch 9</a>
+        <span>/</span>
+        <strong>Item 62</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="../01-effective-java.pdf#page=297" target="_blank" rel="noopener">Open PDF (p. 297)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="ej-item-62">
+          Mark Item Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Ch 9: General Programming &middot; Item 62 of 90</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+    </div>
+
+    <article id="item-62" class="item-card">
+      <div class="item-header">
+        <h3>Item 62: Avoid strings where other types are more appropriate</h3>
+        <a class="page-link" href="../01-effective-java.pdf#page=297" target="_blank" rel="noopener">PDF p. 297</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Using <code>String</code> to represent numbers, booleans, enums, composite aggregates, or capability keys discards compile-time type safety, forces fragile parsing around delimiter characters, and creates global namespace collisions and security holes.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Treating <code>String</code> as a universal container is like writing every field on a sticky note glued together with <code>#</code> signs and telling people "pick a unique password string to open your locker." If any value happens to contain <code>#</code>, your parser shatters; and if two coworkers accidentally pick the same string <code>"counter"</code>, they overwrite each other's locker—or worse, a malicious coworker guesses your string key and steals your data.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li>Parse textual input immediately into true value types (<code>int</code>, <code>float</code>, <code>BigInteger</code>, <code>boolean</code>, or an <code>enum</code>) unless the data is genuinely text.</li>
+            <li>Replace delimited aggregate strings (<code>className + "#" + i.next()</code>) with a dedicated class, often a <code>private static</code> member class with proper <code>equals</code>, <code>toString</code>, and <code>compareTo</code>.</li>
+            <li>Never use strings as capabilities/keys in a shared namespace (like a naive <code>ThreadLocal.set(String key, Object val)</code>); use an unforgeable object key or better yet, make the parameterized object itself the handle (<code>ThreadLocal&lt;T&gt;</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 1) Aggregate crammed into a delimited string:
+String compoundKey = className + "#" + i.next();
+
+// 2) String capability: collisions + no type safety + forgeable!
+public static void set(String key, Object value);
+public static Object get(String key);</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// 1) Dedicated static member class for the aggregate:
+private static final class EntryKey {
+    final String className; final int index; ...
+}
+// 2) Parameterized, unforgeable ThreadLocal&lt;T&gt;:
+public final class ThreadLocal&lt;T&gt; {
+    public void set(T value);
+    public T get();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Defining a small value/aggregate class or enum takes a few extra lines, but eliminates string parsing overhead, gains compile-time type safety, and lets you customize <code>equals</code>/<code>compareTo</code>.</li>
+            <li><strong>When NOT to use:</strong> Keep <code>String</code> when the data is genuinely free-form human or textual data (names, titles, descriptions).</li>
+            <li><strong>How it breaks:</strong> If a field inside <code>className + "#" + id</code> ever contains <code>#</code>, splitting breaks; and string-keyed capabilities let any unrelated or malicious caller collide on or forge the same key name.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Trace the 3-step evolution from Item 62 that turns <code>ThreadLocal.set(String key, Object value)</code> into <code>java.lang.ThreadLocal&lt;T&gt;</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <ol>
+                <li>Replace <code>String key</code> with an unforgeable <code>Key</code> capability class (<code>static Key getKey()</code>).</li>
+                <li>Move static <code>set(key, val)</code>/<code>get(key)</code> onto instance methods of the key itself and delete the outer class, renaming <code>Key</code> to <code>ThreadLocal</code>.</li>
+                <li>Parameterize <code>ThreadLocal&lt;T&gt;</code> with generics so <code>get()</code> returns <code>T</code> without casts.</li>
+              </ol>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Why is representing an aggregate key as <code>userId + "#" + regionCode</code> worse than a private static member class even if neither field currently contains <code>#</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Parsing fields back out is slow and fragile if formats change, you lose proper <code>equals</code>/<code>compareTo</code>/<code>toString</code> semantics (stuck with lexicographical <code>String</code> ordering), and you forfeit compile-time type checking.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>What two distinct failure modes happen when an API uses client-supplied strings as capability keys for per-thread storage?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> (1) Accidental namespace collisions—two independent modules pick the same string name and clobber each other's values; (2) poor security—a malicious caller can guess or reuse another caller's key to read or corrupt private data.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="item-61.html">&larr; Item 61</a>
+      <a class="btn" href="../08-general-programming.html">Ch 9 Hub</a>
+      <a class="btn btn-primary" href="item-63.html">Next: Item 63 &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../../assets/learn.js"></script>
+</body>
+</html>
