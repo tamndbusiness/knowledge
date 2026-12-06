@@ -508,6 +508,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="assets/roadmap-tools.css">
 </head>
 <body>
   <header class="topbar">
@@ -518,6 +519,7 @@
         </div>
         <div class="controls">
           <input id="filterInput" class="search-input" type="search" placeholder="Filter topics (e.g. cache, uber, java)..." aria-label="Filter topics">
+          <button id="scheduleBtn" class="btn-reset" type="button">Lịch học &amp; Pomodoro</button>
           <button id="resetBtn" class="btn-reset" type="button">Reset Progress</button>
         </div>
       </div>
@@ -1258,5 +1260,7 @@
       updateCounters();
     })();
   </script>
+  <script src="assets/roadmap-data.js"></script>
+  <script src="assets/roadmap-tools.js"></script>
 </body>
 </html>
