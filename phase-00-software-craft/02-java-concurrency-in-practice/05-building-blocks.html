@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 5: Building Blocks — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 5 (Sections 5.1–5.6)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=67" target="_blank" rel="noopener">Open PDF (p. 67)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch05">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 5 · Sections 5.1–5.6</span>
+      <h1>Building Blocks</h1>
+      <p>Leverage <code>java.util.concurrent</code> instead of reinventing fragile synchronization: understand synchronized collection pitfalls, scalable concurrent collections, blocking queues and work stealing, cooperative interruption, latches/futures/semaphores/barriers, and the step-by-step evolution of <code>Memorizer</code>.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-5-1">5.1 Sync Collections</a>
+        <a href="#sec-5-2">5.2 Concurrent Collections</a>
+        <a href="#sec-5-3">5.3 Blocking Queues</a>
+        <a href="#sec-5-4">5.4 Interruption</a>
+        <a href="#sec-5-5">5.5 Synchronizers</a>
+        <a href="#sec-5-6">5.6 Scalable Cache</a>
+      </nav>
+    </div>
+
+    <!-- SECTION 5.1 -->
+    <article id="sec-5-1" class="item-card">
+      <div class="item-header">
+        <h3>5.1: Synchronized Collections</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=67" target="_blank" rel="noopener">PDF p. 67</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Legacy synchronized collections (<code>Vector</code>, <code>Hashtable</code>, and <code>Collections.synchronizedXxx</code> wrappers) achieve thread safety by locking every public method on the collection instance. However, individual method safety does not protect <strong>compound actions</strong> (<code>getLast</code>, <code>deleteLast</code>, iteration, or hidden iteration via <code>toString()</code>), which still throw <code>ArrayIndexOutOfBoundsException</code> or <code>ConcurrentModificationException</code> unless callers use client-side locking on the collection itself.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <code>Vector</code> as a shelf with an automatic swinging gate that closes after every single reach. Asking <code>size()</code> ("there are 10 books") opens and shuts the gate; reaching for <code>get(9)</code> opens it again—just after another thread removed book #10! Even sneaky actions like logging <code>"DEBUG: " + set</code> in <code>HiddenIterator</code> quietly walk down the entire shelf via <code>toString()</code> without holding the gate closed.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Compound-action races (<code>getLast</code> / <code>deleteLast</code>):</strong> Calling <code>list.size()</code> then <code>list.get(lastIndex)</code> releases the collection lock in between; wrapping both in <code>synchronized (list)</code> restores atomicity via client-side locking.</li>
+            <li><strong>Iteration &amp; fail-fast iterators:</strong> Standard iterators and <code>for-each</code> loops check an unsynchronized modification counter and throw <code>ConcurrentModificationException</code> (CME) on a best-effort basis if mutated mid-iteration.</li>
+            <li><strong>Locking vs. cloning for iteration:</strong> Either hold <code>synchronized (collection)</code> across the entire loop (blocking other threads and risking deadlock if calling alien methods) or lock briefly to clone the collection and iterate the thread-confined copy.</li>
+            <li><strong>Hidden iterators (<code>HiddenIterator</code>):</strong> String concatenation (<code>"DEBUG: " + set</code> &rarr; <code>set.toString()</code>), <code>hashCode()</code>, <code>equals()</code>, <code>containsAll()</code>, <code>removeAll()</code>, <code>retainAll()</code>, and collection copy constructors all iterate internally and can throw CME if unlocked.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class HiddenIterator {
+    @GuardedBy("this")
+    private final Set&lt;Integer&gt; set = new HashSet&lt;&gt;();
+
+    public synchronized void add(Integer i) { set.add(i); }
+    public synchronized void remove(Integer i) { set.remove(i); }
+
+    public void addTenThings() {
+        Random r = new Random();
+        for (int i = 0; i &lt; 10; i++) add(r.nextInt());
+        // String concat calls set.toString() -&gt; iterates WITHOUT lock!
+        System.out.println("DEBUG: added ten elements to " + set);
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Client-side locking on the synchronized collection itself (Listing 5.2 / 5.4)
+public static Object getLast(Vector list) {
+    synchronized (list) {
+        int lastIndex = list.size() - 1;
+        return list.get(lastIndex);
+    }
+}
+
+synchronized (vector) {
+    for (int i = 0; i &lt; vector.size(); i++)
+        doSomething(vector.get(i));
+}
+// Or encapsulate with Collections.synchronizedSet(...) / ConcurrentHashMap</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Synchronized collections serialize <em>every</em> access on one collection-wide lock, hurting throughput; locking for an entire iteration stalls all other threads and risks deadlock if loop bodies acquire other locks.</li>
+            <li><strong>When NOT to use:</strong> Do not use synchronized collections when concurrent throughput matters (prefer <code>ConcurrentHashMap</code> / <code>CopyOnWriteArrayList</code>), and do not assume fail-fast CME catches every concurrent modification (the counter check is unsynchronized).</li>
+            <li><strong>How it breaks:</strong> The greater the distance between state and its lock (as in <code>HiddenIterator</code> logging a bare <code>HashSet</code>), the easier it is to forget synchronization inside <code>toString</code>, <code>equals</code>, or <code>hashCode</code>.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain why <code>getLast(Vector)</code> throwing <code>ArrayIndexOutOfBoundsException</code> does not mean <code>Vector</code> isn't thread-safe, and list five places where iteration happens "hidden" inside standard collection calls.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Vector</code>'s internal state remains valid and throwing <code>ArrayIndexOutOfBoundsException</code> on an out-of-range index conforms to its specification—the bug is in the caller's unlocked compound action (<code>size()</code> then <code>get()</code>). Five hidden iterators: (1) <code>toString()</code> (e.g., string concatenation); (2) <code>hashCode()</code>; (3) <code>equals()</code>; (4) <code>containsAll</code> / <code>removeAll</code> / <code>retainAll</code>; and (5) constructors taking another <code>Collection</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why can a fail-fast iterator occasionally <em>fail</em> to throw <code>ConcurrentModificationException</code> even when another thread modifies the collection mid-iteration?</summary>
+            <div class="qa-answer">
+              To avoid synchronization overhead on every <code>hasNext()</code>/<code>next()</code> call, the iterator checks the collection's modification count <em>without synchronization</em>. A thread can read a stale modification count and miss the concurrent edit. Fail-fast iterators are only a good-faith early-warning indicator, not a concurrency guarantee.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You need to iterate a large synchronized list and perform slow I/O on each element without blocking writers for seconds. What alternative does Section 5.1.2 suggest?</summary>
+            <div class="qa-answer">
+              Acquire the collection lock briefly to <strong>clone</strong> the collection into a local copy, release the lock, and iterate the thread-confined clone without locking (or migrate to a concurrent collection like <code>CopyOnWriteArrayList</code> if reads vastly outnumber writes).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 5.2 -->
+    <article id="sec-5-2" class="item-card">
+      <div class="item-header">
+        <h3>5.2: Concurrent Collections</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=70" target="_blank" rel="noopener">PDF p. 70</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Holding one coarse lock across an entire <code>HashMap</code> or <code>List</code> turns multi-core servers into single-file bottlenecks—especially when <code>get()</code> or <code>contains()</code> traverses long hash buckets calling expensive <code>equals()</code>. Java 5.0 and 6 introduced concurrent collections designed from the ground up for simultaneous multi-thread access, offering dramatic scalability gains with almost zero risk.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p><code>ConcurrentHashMap</code> replaces a single-door library with a multi-aisle warehouse guarded by <strong>lock striping</strong>: arbitrarily many readers browse concurrently, readers and writers don't block each other, and multiple writers can stock different aisles simultaneously. Meanwhile, <code>CopyOnWriteArrayList</code> is like publishing a printed directory: every rare edit prints a fresh immutable array snapshot, so any number of readers can iterate the old edition at full speed with zero locking or <code>ConcurrentModificationException</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>ConcurrentHashMap</code> &amp; <code>ConcurrentMap</code>:</strong> Uses lock striping (Ch 11) for concurrent reads + concurrent writers, returns <em>weakly consistent</em> iterators (no CME; reflects state at construction and possibly later edits), weakens <code>size()</code>/<code>isEmpty()</code> to approximations, and adds atomic compound methods on <code>ConcurrentMap</code>: <code>putIfAbsent</code>, <code>remove(k, v)</code>, and <code>replace</code>.</li>
+            <li><strong><code>CopyOnWriteArrayList</code> / <code>CopyOnWriteArraySet</code>:</strong> Copies and republishes a new backing array on every mutation; iterators traverse the immutable snapshot array from iterator creation time with no CME.</li>
+            <li><strong>Sorted concurrent collections (Java 6):</strong> <code>ConcurrentSkipListMap</code> and <code>ConcurrentSkipListSet</code> replace synchronized <code>TreeMap</code>/<code>TreeSet</code>.</li>
+            <li><strong>Concurrent queues:</strong> <code>Queue</code> (non-blocking: <code>ConcurrentLinkedQueue</code> FIFO, non-concurrent <code>PriorityQueue</code>) and <code>BlockingQueue</code> (blocking producer-consumer queues).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Coarse synchronized Map + non-atomic check-then-act (or client-side lock bottleneck)
+Map&lt;String, Value&gt; map = Collections.synchronizedMap(new HashMap&lt;&gt;());
+if (!map.containsKey(k)) { // races unless externally locked!
+    map.put(k, v);
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// ConcurrentMap provides atomic compound operations without exclusive map lock
+ConcurrentMap&lt;String, Value&gt; map = new ConcurrentHashMap&lt;&gt;();
+map.putIfAbsent(k, v);
+map.replace(k, oldVal, newVal);
+map.remove(k, expectedVal);
+
+// For event listener lists (dominant iteration, rare mutation):
+List&lt;EventListener&gt; listeners = new CopyOnWriteArrayList&lt;&gt;();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>ConcurrentHashMap</code> trades exact <code>size()</code>/<code>isEmpty()</code> semantics and exclusive map-wide locking for massive throughput on <code>get</code>, <code>put</code>, <code>containsKey</code>, and <code>remove</code>. <code>CopyOnWriteArrayList</code> copies the entire backing array on every write.</li>
+            <li><strong>When NOT to use:</strong> Do <em>not</em> replace <code>synchronizedMap</code> with <code>ConcurrentHashMap</code> in the rare case you genuinely need exclusive access across the whole map (e.g., applying multiple mappings atomically or seeing identical elements across two iterations). Do <em>not</em> use <code>CopyOnWriteArrayList</code> for large or frequently mutated lists.</li>
+            <li><strong>How it breaks:</strong> Attempting client-side locking on a <code>ConcurrentHashMap</code> (<code>synchronized (map)</code>) has zero effect on internal map operations because <code>ConcurrentHashMap</code> does not use its intrinsic lock.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the four atomic compound methods added by <code>ConcurrentMap&lt;K,V&gt;</code>, and contrast <em>weakly consistent</em> iterators (<code>ConcurrentHashMap</code>) with <em>snapshot</em> iterators (<code>CopyOnWriteArrayList</code>).</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>ConcurrentMap</code> methods: <code>putIfAbsent(K, V)</code>, <code>remove(Object/K, Object/V)</code>, <code>replace(K, V oldValue, V newValue)</code>, and <code>replace(K, V newValue)</code>. A <strong>weakly consistent iterator</strong> tolerates concurrent edits and <em>may</em> (but is not guaranteed to) reflect modifications made after creation; a <strong>copy-on-write snapshot iterator</strong> retains a reference to the backing array current at creation time and reflects elements <em>exactly</em> as they were then, ignoring all subsequent mutations. Neither throws <code>ConcurrentModificationException</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why is <code>CopyOnWriteArrayList</code> ideal for an event-notification listener list, yet disastrous for an active job queue?</summary>
+            <div class="qa-answer">
+              In event-notification systems, iterating over listeners to fire events is vastly more frequent than adding/removing listeners, so snapshot iteration with zero locking shines. In a job queue, frequent writes/removals would copy the entire backing array on every operation, yielding O(n) write cost and heavy garbage pressure.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: You replace <code>Collections.synchronizedMap</code> with <code>ConcurrentHashMap</code> and notice <code>map.size()</code> is occasionally slightly off during heavy concurrent inserts. Is this a JVM bug?</summary>
+            <div class="qa-answer">
+              No. <code>ConcurrentHashMap</code> intentionally weakens <code>size()</code> and <code>isEmpty()</code> to return approximations in exchange for optimizing <code>get</code>, <code>put</code>, <code>containsKey</code>, and <code>remove</code>—because in concurrent programs, exact size is already a moving target the instant it returns.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 5.3 -->
+    <article id="sec-5-3" class="item-card">
+      <div class="item-header">
+        <h3>5.3: Blocking Queues and the Producer-consumer Pattern</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=72" target="_blank" rel="noopener">PDF p. 72</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Tightly coupling work discovery to work execution prevents I/O-bound and CPU-bound stages from running concurrently and fails when producers outpace consumers (risking <code>OutOfMemoryError</code>). <code>BlockingQueue</code> decouples producers from consumers, provides automatic flow control (blocking <code>put</code>/<code>take</code> and timed <code>offer</code>/<code>poll</code>), and guarantees safe publication for <strong>serial thread confinement</strong>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Two people washing dishes share a drying rack (a bounded <code>BlockingQueue</code>): the washer puts clean wet dishes on the rack without knowing how many dryers exist, and stops washing if the rack is full (backpressure!); the dryer takes dishes off and waits if empty. A <code>SynchronousQueue</code> has <em>no rack at all</em>—you hand each dish directly into a waiting dryer's hands. And in <strong>work stealing</strong> (<code>Deque</code>), every dryer has their own double-ended rack and only steals from the back of a neighbor's rack when their own runs dry.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Blocking &amp; timed API:</strong> <code>put</code>/<code>take</code> block when full/empty; <code>offer</code>/<code>poll</code> return status or time out, enabling load shedding, throttling, or disk spillover on overload.</li>
+            <li><strong>Queue implementations:</strong> <code>LinkedBlockingQueue</code> &amp; <code>ArrayBlockingQueue</code> (FIFO), <code>PriorityBlockingQueue</code> (priority-ordered via <code>Comparable</code>/<code>Comparator</code>), and <code>SynchronousQueue</code> (zero capacity, direct thread-to-thread handoff).</li>
+            <li><strong>Serial thread confinement:</strong> <code>BlockingQueue</code> (and object pools) safely publish a mutable object from producer to one consumer; as long as the producer never touches it after <code>put</code>, the consumer has exclusive ownership and can mutate it freely without extra locking.</li>
+            <li><strong>Deques &amp; work stealing (Java 6):</strong> <code>Deque</code> / <code>BlockingDeque</code> (<code>ArrayDeque</code>, <code>LinkedBlockingDeque</code>) let each worker push/pop its own work at the head and steal from the tail of busy peers when idle (ideal when consumers also discover new tasks, like web crawlers).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Unbounded queue with slow consumers + touching handed-off mutable object!
+BlockingQueue&lt;FileTask&gt; queue = new LinkedBlockingQueue&lt;&gt;(); // unbounded OOM risk!
+FileTask task = new FileTask(file);
+queue.put(task);
+task.markQueued(); // BUG: violates serial thread confinement after handoff!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Bounded BlockingQueue for backpressure + clean serial thread confinement
+BlockingQueue&lt;File&gt; queue = new LinkedBlockingQueue&lt;&gt;(BOUND);
+for (File root : roots) {
+    new Thread(new DiskCrawler(queue, fileFilter, root)).start();
+}
+for (int i = 0; i &lt; N_CONSUMERS; i++) {
+    new Thread(new Indexer(queue)).start(); // take() safely receives ownership
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Bounded queues introduce blocking backpressure to prevent memory exhaustion, while <code>SynchronousQueue</code> minimizes handoff latency and confirms a consumer accepted the task—at the cost of blocking producers immediately if no consumer is waiting.</li>
+            <li><strong>When NOT to use:</strong> Never leave production work queues unbounded (e.g., default <code>new LinkedBlockingQueue&lt;&gt;()</code> without capacity) under the optimistic assumption that consumers will always keep up; avoid <code>SynchronousQueue</code> unless enough consumers exist to keep one nearly always ready.</li>
+            <li><strong>How it breaks:</strong> In the raw desktop search example (<code>DiskCrawler</code>/<code>Indexer</code>), consumer threads blocked on <code>queue.take()</code> never terminate on their own without a cancellation/poison-pill protocol (Ch 7); serial thread confinement breaks if the producer retains and mutates an item after putting it on the queue.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain what <strong>serial thread confinement</strong> means and why <code>SynchronousQueue</code> can reduce latency and improve producer feedback despite holding zero elements.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong>Serial thread confinement</strong> transfers exclusive ownership of a mutable object from one thread to another via a safe publication channel (like <code>BlockingQueue</code> or an object pool): the receiving thread sees the published state and can mutate it without locking, provided the sender never touches it again after handoff. <code>SynchronousQueue</code> eliminates sequential enqueue/dequeue storage steps by handing work directly from producer thread to a waiting consumer thread, reducing latency and telling the producer that a consumer has actually taken responsibility for the task.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How does a work-stealing design using <code>BlockingDeque</code> scale better than a single shared <code>BlockingQueue</code> for a parallel web crawler?</summary>
+            <div class="qa-answer">
+              Each crawler/worker owns its own deque and pushes/pops discovered URLs at its head with zero contention against other workers. Only when a worker empties its own deque does it steal work from the <em>tail</em> of another worker's deque, minimizing contention.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Your bounded <code>BlockingQueue</code> fills up during traffic spikes, and blocking producer HTTP threads via <code>put()</code> backs up socket connections. Which <code>BlockingQueue</code> method lets you implement load shedding instead?</summary>
+            <div class="qa-answer">
+              <code>offer(item)</code> (or timed <code>offer(item, timeout, unit)</code>), which returns <code>false</code> instead of blocking indefinitely when the queue is full—letting you reject requests (HTTP 503), spill to disk, or throttle producers explicitly.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 5.4 -->
+    <article id="sec-5-4" class="item-card">
+      <div class="item-header">
+        <h3>5.4: Blocking and Interruptible Methods</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=75" target="_blank" rel="noopener">PDF p. 75</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Blocking methods like <code>Thread.sleep</code> and <code>BlockingQueue.take</code> suspend a thread (<code>BLOCKED</code>, <code>WAITING</code>, or <code>TIMED_WAITING</code>) waiting for an external event beyond its control. Without a cooperative cancellation signal, a blocked thread could hang forever during shutdown. Java uses <code>Thread.interrupt()</code> and checked <code>InterruptedException</code> so blocking operations can unwind cleanly and early.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Interruption is a polite tap on the shoulder, not a trapdoor: Thread A cannot force Thread B to drop everything mid-instruction—it sets Thread B's "interrupted" flag. If Thread B is sleeping or waiting at a blocking gate, it wakes up immediately, clears the flag, and throws <code>InterruptedException</code>. Catching and ignoring that exception is like muting a fire alarm and never telling the floor manager upstairs—nobody higher up the call stack ever knows the building is being evacuated!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Cooperative interruption status:</strong> Every <code>Thread</code> has a boolean interrupted flag; calling <code>thread.interrupt()</code> requests cancellation at a convenient stopping point.</li>
+            <li><strong><code>InterruptedException</code> contract:</strong> Methods declaring <code>throws InterruptedException</code> signal that they block and will attempt to stop blocking early if interrupted.</li>
+            <li><strong>Policy 1 — Propagate:</strong> Let <code>InterruptedException</code> propagate to the caller (either don't catch it, or catch, do brief cleanup, and rethrow).</li>
+            <li><strong>Policy 2 — Restore the interrupt (<code>TaskRunnable</code>):</strong> When an interface (like <code>Runnable.run()</code>) forbids throwing checked <code>InterruptedException</code>, catch it and immediately call <code>Thread.currentThread().interrupt()</code> so callers higher up the stack can observe the interruption.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Swallowing InterruptedException erases the cancellation signal!
+public void run() {
+    try {
+        processTask(queue.take());
+    } catch (InterruptedException e) {
+        // DO NOTHING: higher-level code never knows thread was interrupted!
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Listing 5.10: Restore interrupted status when unable to propagate
+public class TaskRunnable implements Runnable {
+    BlockingQueue&lt;Task&gt; queue;
+
+    public void run() {
+        try {
+            processTask(queue.take());
+        } catch (InterruptedException e) {
+            // restore interrupted status so callers/executors see it
+            Thread.currentThread().interrupt();
+        }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Propagating <code>InterruptedException</code> forces callers to handle cancellation explicitly, whereas swallowing it looks convenient in IDEs but breaks shutdown and task cancellation.</li>
+            <li><strong>When NOT to use:</strong> The <em>only</em> time swallowing an interrupt is acceptable is when you are directly subclassing <code>Thread</code> and therefore control all code higher up on its call stack.</li>
+            <li><strong>How it breaks:</strong> Catching <code>InterruptedException</code> without rethrowing or calling <code>Thread.currentThread().interrupt()</code> destroys evidence of the interrupt, causing loops and worker pools to ignore shutdown requests.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, state the two valid ways library/task code should handle <code>InterruptedException</code>, and identify the one exception where swallowing it is permissible.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Two valid choices: (1) <strong>Propagate</strong> the <code>InterruptedException</code> to your caller (directly or after brief cleanup); or (2) <strong>Restore the interrupt</strong> by catching <code>InterruptedException</code> and calling <code>Thread.currentThread().interrupt()</code> when the method signature (e.g., <code>Runnable.run()</code>) cannot throw it. Only code extending <code>Thread</code> itself—which owns the top of the call stack—may swallow an interrupt.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What happens to a thread's boolean interrupted status when <code>queue.take()</code> wakes up and throws <code>InterruptedException</code>?</summary>
+            <div class="qa-answer">
+              Throwing <code>InterruptedException</code> <strong>clears</strong> the thread's interrupted status flag—which is exactly why catching it without calling <code>Thread.currentThread().interrupt()</code> loses the interrupt unless you restore it!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: What distinguishes a <em>blocking</em> operation from a slow CPU-bound loop?</summary>
+            <div class="qa-answer">
+              A blocked thread is suspended by the OS/JVM (in <code>BLOCKED</code>, <code>WAITING</code>, or <code>TIMED_WAITING</code>) waiting for an external event beyond its control (I/O completion, lock release, timer, or another thread's computation) before returning to <code>RUNNABLE</code>, whereas a slow CPU loop remains <code>RUNNABLE</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 5.5 -->
+    <article id="sec-5-5" class="item-card">
+      <div class="item-header">
+        <h3>5.5: Synchronizers</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=76" target="_blank" rel="noopener">PDF p. 76</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Threads frequently need to coordinate control flow—waiting until N workers are ready to start, waiting for an asynchronous result, bounding concurrent resource access, or synchronizing iterative simulation steps. Hand-rolling this with low-level <code>wait</code>/<code>notify</code> is notoriously error-prone. A <strong>synchronizer</strong> encapsulates state, state-mutation methods, and efficient waiting into battle-tested primitives.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Picture four coordination tools at a track-and-field stadium: (1) a <strong><code>CountDownLatch</code></strong> is a one-way starting gate—once the counter hits zero, the gate swings open forever; (2) a <strong><code>FutureTask</code></strong> is a claim ticket for a meal still cooking—<code>get()</code> blocks until the kitchen finishes (or hands back the burnt-pan error wrapped in <code>ExecutionException</code>); (3) a <strong><code>Semaphore</code></strong> is a jar of <em>N</em> parking permits (any thread can return a permit, even a different one than took it!); and (4) a <strong><code>CyclicBarrier</code></strong> is a reusable "meet at the food court at 6:00" rendezvous where everyone waits for all peers before the next round starts.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Latches (<code>CountDownLatch</code>, <code>TestHarness</code>):</strong> Single-use gate; <code>countDown()</code> decrements, <code>await()</code> blocks until count reaches 0. <code>TestHarness</code> uses a <code>startGate(1)</code> so all workers start simultaneously and an <code>endGate(nThreads)</code> so the main thread times the finish accurately.</li>
+            <li><strong><code>FutureTask</code> (<code>Preloader</code> + <code>launderThrowable</code>):</strong> Wraps a <code>Callable</code> (states: waiting, running, completed); <code>get()</code> safely publishes the result or throws <code>ExecutionException</code> wrapping a checked exception, <code>RuntimeException</code>, or <code>Error</code> (handled cleanly via <code>launderThrowable</code>).</li>
+            <li><strong><code>Semaphore</code> (<code>BoundedHashSet</code>):</strong> Manages virtual permits (no thread ownership—any thread can <code>release()</code>). <code>BoundedHashSet</code> calls <code>sem.acquire()</code> before <code>set.add(o)</code> and releases immediately in <code>finally</code> if <code>!wasAdded</code>, or on successful <code>remove()</code>.</li>
+            <li><strong>Barriers (<code>CyclicBarrier</code>, <code>CellularAutomata</code>) &amp; <code>Exchanger</code>:</strong> <code>CyclicBarrier</code> blocks a fixed party count at <code>await()</code>, runs an optional barrier action, resets for the next step, and throws <code>BrokenBarrierException</code> to all waiters if any thread times out or is interrupted. <code>Exchanger</code> is a 2-party barrier for safe buffer swapping.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Broken BoundedHashSet: leaks a permit on duplicate element or exception!
+public boolean add(T o) throws InterruptedException {
+    sem.acquire();
+    return set.add(o); // if element already exists (false), permit is NEVER released!
+}
+
+// Broken Future.get(): swallowing ExecutionException or ignoring Error
+try { return future.get(); } catch (ExecutionException e) { return null; }</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Listing 5.14: Always release permit if add() did not insert or throws
+public boolean add(T o) throws InterruptedException {
+    sem.acquire();
+    boolean wasAdded = false;
+    try {
+        wasAdded = set.add(o);
+        return wasAdded;
+    } finally {
+        if (!wasAdded)
+            sem.release();
+    }
+}
+
+// Listing 5.13: Unwrap ExecutionException.getCause() cleanly
+public static RuntimeException launderThrowable(Throwable t) {
+    if (t instanceof RuntimeException) return (RuntimeException) t;
+    else if (t instanceof Error) throw (Error) t;
+    else throw new IllegalStateException("Not unchecked", t);
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>CountDownLatch</code> is single-use and cannot be reset; <code>CyclicBarrier</code> resets automatically for iterative algorithms. A binary <code>Semaphore(1)</code> acts as a <em>non-reentrant</em> mutex (be careful of self-deadlock!).</li>
+            <li><strong>When NOT to use:</strong> Do not use <code>CyclicBarrier</code> to wait for one-time events (use <code>CountDownLatch</code>), and do not start a <code>FutureTask</code>'s background <code>Thread</code> from inside a constructor (<code>Preloader</code> exposes a separate <code>start()</code> method).</li>
+            <li><strong>How it breaks:</strong> If one thread waiting at a <code>CyclicBarrier</code> is interrupted or times out, the barrier breaks and <em>all</em> waiting threads fail with <code>BrokenBarrierException</code>. In <code>BoundedHashSet</code>, forgetting <code>finally { if (!wasAdded) sem.release(); }</code> permanently shrinks the set's bound on duplicates.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, compare <code>CountDownLatch</code> vs. <code>CyclicBarrier</code> on three axes (what they wait for, reusability, and failure behavior), and name the three categories of <code>ExecutionException.getCause()</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <strong><code>CountDownLatch</code> vs. <code>CyclicBarrier</code>:</strong> (1) Latches wait for <em>events</em> (<code>countDown()</code> can be called by any thread, even multiple times by one thread); barriers wait for <em>other threads</em> to arrive simultaneously at a rendezvous point. (2) Latches are <strong>single-use</strong> (terminal state stays open forever); barriers are <strong>reusable</strong> across iterations. (3) If a barrier waiter times out or is interrupted, the barrier breaks and all other waiters receive <code>BrokenBarrierException</code>. Three <code>ExecutionException.getCause()</code> categories: (1) checked exception thrown by <code>Callable</code>, (2) <code>RuntimeException</code>, or (3) <code>Error</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why can a <code>Semaphore</code> actually end up holding <em>more</em> permits than the <code>bound</code> passed to its constructor?</summary>
+            <div class="qa-answer">
+              Because <code>Semaphore</code> tracks no actual permit objects or thread ownership—<code>acquire()</code> merely decrements the permit counter and <code>release()</code> increments it. Calling <code>release()</code> without a matching <code>acquire()</code> creates extra permits beyond the initial count.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>CellularAutomata</code>, how many threads does JCIP recommend creating for pure CPU-bound subboard computation with no I/O?</summary>
+            <div class="qa-answer">
+              <code>Ncpu</code> or <code>Ncpu + 1</code> threads (<code>Runtime.getRuntime().availableProcessors()</code>). More threads do not improve throughput and can degrade performance via CPU/memory contention.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 5.6 -->
+    <article id="sec-5-6" class="item-card">
+      <div class="item-header">
+        <h3>5.6: Building an Efficient, Scalable Result Cache</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=80" target="_blank" rel="noopener">PDF p. 80</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Memoizing an expensive function (<code>Computable&lt;A, V&gt;</code>) looks trivial until concurrency enters: global locking (<code>Memorizer1</code>) serializes unrelated keys, plain <code>ConcurrentHashMap&lt;A, V&gt;</code> (<code>Memorizer2</code>) wastes CPU recomputing identical in-flight keys, and storing <code>Future&lt;V&gt;</code> with <code>get</code>-then-<code>put</code> (<code>Memorizer3</code>) still has a small check-then-act race window. Combining <code>ConcurrentMap.putIfAbsent</code> with <code>FutureTask</code> and cancellation cleanup produces a scalable, race-free cache (<code>Memorizer</code>).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an office answering tough math problems: <code>Memorizer1</code> locks the whole office while one clerk solves <code>f(27)</code>; <code>Memorizer2</code> lets five clerks run concurrently, but if two get <code>f(27)</code> at once, neither sees a note saying "Bill is already solving <code>f(27)</code>!" Putting a <code>FutureTask</code> placeholder in the map is like hanging an "In Progress by Bill—wait here for the answer" ticket; using atomic <code>putIfAbsent</code> inside a <code>while (true)</code> loop ensures only one ticket gets hung per key, and removing cancelled tickets stops broken promises from haunting the cache forever.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong><code>Memorizer1</code> (<code>HashMap</code> + <code>synchronized compute</code>):</strong> Thread-safe, but worse scalability than no cache at all when threads queue behind slow computations.</li>
+            <li><strong><code>Memorizer2</code> (<code>ConcurrentHashMap&lt;A, V&gt;</code>):</strong> Concurrent across keys, but two threads arriving together for an uncached key both recompute the expensive value.</li>
+            <li><strong><code>Memorizer3</code> (<code>ConcurrentHashMap&lt;A, Future&lt;V&gt;&gt;</code>):</strong> Second thread calls <code>f.get()</code> and waits for the first thread's <code>FutureTask</code>—yet <code>if (cache.get(arg) == null) ... cache.put(arg, ft)</code> still has a narrow check-then-act race window.</li>
+            <li><strong><code>Memorizer</code> (Final: <code>putIfAbsent</code> + <code>while (true)</code> + cleanup):</strong> Uses atomic <code>cache.putIfAbsent(arg, ft)</code>; only the thread getting <code>null</code> calls <code>ft.run()</code>. On <code>CancellationException</code>, removes <code>(arg, f)</code> via <code>cache.remove(arg, f)</code> and retries to prevent <strong>cache pollution</strong>. Used cleanly inside the <code>Factorizer</code> servlet.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Memorizer3: non-atomic check-then-act still allows duplicate computation!
+Future&lt;V&gt; f = cache.get(arg);
+if (f == null) {
+    FutureTask&lt;V&gt; ft = new FutureTask&lt;&gt;(eval);
+    f = ft;
+    cache.put(arg, ft); // race window if another thread also saw null!
+    ft.run();
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Listing 5.19: Final Memorizer closing the race &amp; avoiding cache pollution
+public class Memorizer&lt;A, V&gt; implements Computable&lt;A, V&gt; {
+    private final ConcurrentMap&lt;A, Future&lt;V&gt;&gt; cache = new ConcurrentHashMap&lt;&gt;();
+    private final Computable&lt;A, V&gt; c;
+
+    public Memorizer(Computable&lt;A, V&gt; c) { this.c = c; }
+
+    public V compute(final A arg) throws InterruptedException {
+        while (true) {
+            Future&lt;V&gt; f = cache.get(arg);
+            if (f == null) {
+                Callable&lt;V&gt; eval = () -&gt; c.compute(arg);
+                FutureTask&lt;V&gt; ft = new FutureTask&lt;&gt;(eval);
+                f = cache.putIfAbsent(arg, ft);
+                if (f == null) { f = ft; ft.run(); }
+            }
+            try {
+                return f.get();
+            } catch (CancellationException e) {
+                cache.remove(arg, f); // avoid cache pollution!
+            } catch (ExecutionException e) {
+                throw launderThrowable(e.getCause());
+            }
+        }
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>Memorizer</code> eliminates lock contention and duplicate work for concurrent identical requests, though unbounded entries still grow memory without an eviction or expiration policy.</li>
+            <li><strong>When NOT to use:</strong> Do not deploy <code>Memorizer</code> unbounded in long-running servers with vast key spaces without adding expiration (e.g., timestamped <code>FutureTask</code> subclass + periodic scan) or bounded eviction.</li>
+            <li><strong>How it breaks:</strong> Caching a <code>Future</code> risks <strong>cache pollution</strong>: if a computation is cancelled or fails with a transient <code>RuntimeException</code>, every future caller for that key would receive the cached failure forever unless <code>cache.remove(arg, f)</code> removes the poisoned entry.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, trace the four-step evolution from <code>Memorizer1</code> &rarr; <code>Memorizer2</code> &rarr; <code>Memorizer3</code> &rarr; <code>Memorizer</code>, naming the exact defect fixed at each step.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>Memorizer1</code> (<code>HashMap</code> + <code>synchronized</code>) &rarr; fixes safety, fails on scalability (serializes all callers). <code>Memorizer2</code> (<code>ConcurrentHashMap&lt;A, V&gt;</code>) &rarr; fixes scalability across keys, fails by computing the same in-flight key multiple times. <code>Memorizer3</code> (<code>ConcurrentHashMap&lt;A, Future&lt;V&gt;&gt;</code>) &rarr; fixes waiting on in-flight work, still has a narrow check-then-act race (<code>get</code> then <code>put</code>). <code>Memorizer</code> &rarr; uses <code>cache.putIfAbsent(arg, ft)</code> to close the race, plus <code>while (true)</code> and <code>cache.remove(arg, f)</code> on <code>CancellationException</code> to prevent cache pollution.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>Memorizer</code>, why does the <code>catch (CancellationException e)</code> block call <code>cache.remove(arg, f)</code> (two-argument conditional remove) instead of <code>cache.remove(arg)</code>?</summary>
+            <div class="qa-answer">
+              Because another thread could have already removed the cancelled <code>Future</code> and inserted a newer valid <code>Future</code> for <code>arg</code>! Using <code>ConcurrentMap.remove(arg, f)</code> atomically removes the entry <em>only if</em> it still maps to the exact cancelled <code>Future</code> instance <code>f</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: What happens in <code>Memorizer</code> if <code>c.compute(arg)</code> throws a transient <code>RuntimeException</code> (e.g., temporary downstream timeout) and you only remove on <code>CancellationException</code>?</summary>
+            <div class="qa-answer">
+              The <code>FutureTask</code> remains in the cache in a completed-with-exception state, causing <strong>cache pollution</strong>: every subsequent call for <code>arg</code> will keep throwing <code>ExecutionException</code> (unwrapped by <code>launderThrowable</code>) instead of retrying. For transient failures, you should also call <code>cache.remove(arg, f)</code> when catching <code>ExecutionException</code> (or distinguish permanent vs. transient errors).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="04-composing-objects.html">&larr; Ch 4 (Composing Objects)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="06-task-execution.html">Next: Ch 6 (Task Execution) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

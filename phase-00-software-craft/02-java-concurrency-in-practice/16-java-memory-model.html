@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 16: The Java Memory Model — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 16 (Sections 16.1–16.2)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=223" target="_blank" rel="noopener">Open PDF (p. 223)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch16">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 16 · Sections 16.1–16.2</span>
+      <h1>The Java Memory Model</h1>
+      <p>Understand why compiler/CPU reordering breaks unsynchronized code, master the 8 <em>happens-before</em> rules, and see why safe publication, holder-class lazy initialization, <code>volatile</code> double-checked locking, and <code>final</code> initialization safety work.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-16-1">16.1 Memory Model &amp; Happens-Before</a>
+        <a href="#sec-16-2">16.2 Publication &amp; Initialization Safety</a>
+      </nav>
+    </div>
+
+    <!-- SECTION 16.1 -->
+    <article id="sec-16-1" class="item-card">
+      <div class="item-header">
+        <h3>16.1: What is a Memory Model, and Why would I Want One?</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=223" target="_blank" rel="noopener">PDF p. 223</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Modern compilers and multicore CPUs achieve huge speedups via instruction reordering, register caching, out-of-order execution, store buffers, and relaxed cache coherency—all preserving <em>within-thread as-if-serial</em> semantics. Because enforcing global <em>sequential consistency</em> across cores at every memory access would destroy performance, the Java Memory Model (JMM) defines the exact minimal visibility contract—the <strong>happens-before</strong> partial ordering—telling the JVM when it must insert memory barriers so writes by thread A are guaranteed visible to thread B.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of each CPU core as an office worker with a private scratchpad (registers/store buffer/L1 cache) and a shared company bulletin board (main memory). As long as a worker only reads their own notes, they can rearrange steps in any order that gives the same final memo (<em>as-if-serial</em>). Without a synchronization checkpoint (a lock release/acquire or <code>volatile</code> write/read), two workers can post and read sticky notes out of order—producing "impossible" outcomes like <code>PossibleReordering</code> printing <code>(0, 0)</code>! <strong>Happens-before</strong> is the formal set of handoff rules forcing the scratchpad to flush to the board before the next worker reads it.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Data races &amp; sequential consistency:</strong> A <em>data race</em> occurs when a variable is read by &gt;1 thread and written by &ge;1 thread without a happens-before ordering. A <em>correctly synchronized</em> (data-race-free) program exhibits <strong>sequential consistency</strong>—all actions appear to execute in one fixed global order.</li>
+            <li><strong>The 8 happens-before rules:</strong>
+              <ul>
+                <li><em>Program order rule:</em> Each action in a thread happens-before every subsequent action in that thread in program order.</li>
+                <li><em>Monitor lock rule:</em> An unlock on a monitor lock (or explicit <code>Lock</code>) happens-before every subsequent lock on that same lock.</li>
+                <li><em>Volatile variable rule:</em> A write to a <code>volatile</code> field (or atomic variable) happens-before every subsequent read of that same field.</li>
+                <li><em>Thread start rule:</em> <code>Thread.start()</code> happens-before every action in the started thread.</li>
+                <li><em>Thread termination rule:</em> Any action in a thread happens-before another thread detects termination via <code>Thread.join()</code> or <code>Thread.isAlive() == false</code>.</li>
+                <li><em>Interruption rule:</em> Calling <code>interrupt()</code> happens-before the interrupted thread detects it (via <code>InterruptedException</code>, <code>isInterrupted</code>, or <code>interrupted</code>).</li>
+                <li><em>Finalizer rule:</em> The end of a constructor happens-before the start of its finalizer.</li>
+                <li><em>Transitivity:</em> If A happens-before B and B happens-before C, then A happens-before C.</li>
+              </ul>
+            </li>
+            <li><strong>Synchronization piggybacking (Listing 16.2):</strong> Combining program order + an existing happens-before edge (e.g., <code>FutureTask</code> writes non-volatile <code>result</code> before <code>releaseShared(0)</code>, and <code>innerGet()</code> reads <code>result</code> after <code>acquireSharedInterruptibly(0)</code>), plus standard library guarantees (<code>BlockingQueue</code> put&rarr;take, <code>CountDownLatch</code> countDown&rarr;await, <code>Semaphore</code> release&rarr;acquire, <code>Executor</code> submit&rarr;run, <code>CyclicBarrier</code>/<code>Exchanger</code> arrive&rarr;release).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// PossibleReordering (Listing 16.1): NO happens-before between threads!
+// Can print (1,0), (0,1), (1,1) -- AND ALSO (0,0) due to reordering!
+static int x = 0, y = 0, a = 0, b = 0;
+// Thread one: a = 1; x = b;
+// Thread two: b = 1; y = a;</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Piggybacking on guaranteed library happens-before (Listing 16.2)
+// Write payload before volatile/AQS release; read after acquire:
+result = v;            // 1. plain write in innerSet()
+releaseShared(0);      // 2. volatile write in AQS state
+// ... in another thread's innerGet():
+acquireSharedInterruptibly(0); // 3. volatile read in AQS state
+return result;                 // 4. guaranteed to see v by transitivity!</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Reasoning directly in terms of happens-before is like "concurrency assembly language"—use higher-level rules (<code>@GuardedBy</code>, safe publication, library synchronizers) for application code.</li>
+            <li><strong>When NOT to use piggybacking:</strong> Piggybacking on non-volatile fields via an existing volatile/AQS edge is extremely fragile and sensitive to statement reordering—reserve it for critical library code like <code>ReentrantLock</code> and <code>FutureTask</code>.</li>
+            <li><strong>How it breaks:</strong> Synchronizing Thread A and Thread B on <em>different</em> locks creates <strong>no</strong> happens-before relationship between them! Reordering a plain write past a volatile write breaks piggybacking silently.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why can <code>PossibleReordering</code> (Listing 16.1) print <code>(0, 0)</code>, and how does transitivity in <code>FutureTask.Sync</code> (Listing 16.2) guarantee <code>innerGet()</code> sees <code>result</code> even though <code>result</code> is not <code>volatile</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              In <code>PossibleReordering</code>, <code>a = 1</code> and <code>x = b</code> have no dataflow dependence (nor do <code>b = 1</code> and <code>y = a</code>) and share no synchronization, so the compiler/CPU/cache can reorder the reads before the writes, allowing both <code>x</code> and <code>y</code> to read <code>0</code>. In <code>FutureTask.Sync</code>, <code>result = v</code> happens-before <code>releaseShared(0)</code> (program order), <code>releaseShared(0)</code> writes volatile AQS state which happens-before <code>acquireSharedInterruptibly(0)</code> reads it (volatile rule), and that happens-before <code>return result</code> (program order)—so by transitivity, writing <code>result</code> happens-before reading <code>result</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Thread A writes <code>x = 42</code> inside <code>synchronized (lock1) { x = 42; }</code>, and Thread B later reads <code>x</code> inside <code>synchronized (lock2) { read(x); }</code>. Is Thread B guaranteed to see <code>42</code>?</summary>
+            <div class="qa-answer">
+              <strong>No!</strong> The monitor lock rule only creates a happens-before edge between an unlock and a subsequent lock on the <strong>same</strong> monitor lock. Using two different locks creates no happens-before edge.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A main thread sets <code>config.port = 8080;</code> (non-volatile) and then calls <code>workerThread.start();</code>. Later, the main thread calls <code>workerThread.join();</code> and reads <code>workerResult</code> (non-volatile). Why are both reads safe without extra locks?</summary>
+            <div class="qa-answer">
+              By the <strong>Thread start rule</strong>, everything before <code>start()</code> happens-before any action in <code>workerThread</code>. By the <strong>Thread termination rule</strong>, every action in <code>workerThread</code> happens-before <code>workerThread.join()</code> returns in the main thread.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 16.2 -->
+    <article id="sec-16-2" class="item-card">
+      <div class="item-header">
+        <h3>16.2: Publication</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=227" target="_blank" rel="noopener">PDF p. 227</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Creating an object writes its fields, and publishing a reference writes a pointer to that object. Without a happens-before relationship between publication and consumption, the consumer can see the up-to-date object reference <em>reordered ahead of</em> the field writes—observing a partially constructed object in an invalid state. Safe publication, safe initialization idioms, and <code>final</code>-field initialization safety give precise rules to prevent half-built objects from leaking across threads.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Unsafe publication is like hanging an "OPEN" sign on a restaurant door while the kitchen furniture is still on the delivery truck: customers who walk in see the restaurant exists (non-null reference), yet find empty tables and unpainted walls (default zero/null fields). Safe publication (<code>synchronized</code>, <code>volatile</code>, static initializer, or <code>BlockingQueue</code>) ensures the "OPEN" sign only appears after the kitchen is fully stocked. Even better, <strong>initialization safety</strong> for <code>final</code> fields is a special JMM guarantee that freezes everything reachable through <code>final</code> fields at constructor exit—like shrink-wrapping a pre-built sealed box before it leaves the factory.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Unsafe lazy initialization (Listing 16.3):</strong> Checking <code>if (resource == null) resource = new Resource();</code> without synchronization is doubly broken: it races to construct multiple instances <em>and</em> publishes <code>resource</code> via a data race so another thread can observe default/stale fields inside <code>Resource</code>.</li>
+            <li><strong>Safe lazy &amp; eager initialization (Listings 16.4–16.6):</strong>
+              <ul>
+                <li><em>Synchronized accessor:</em> <code>public synchronized static Resource getInstance()</code>—simple and fast enough under modern uncontended synchronization.</li>
+                <li><em>Eager initialization:</em> <code>private static Resource resource = new Resource();</code>—JVM acquires a class-initialization lock [JLS 12.4.2] guaranteeing visibility of as-constructed state to all threads.</li>
+                <li><em>Lazy initialization holder class idiom:</em> <code>private static class ResourceHolder { public static Resource resource = new Resource(); }</code>—combines deferred loading [JLS 12.4.1] with zero synchronization cost on <code>getResource()</code>.</li>
+              </ul>
+            </li>
+            <li><strong>Double-checked locking (DCL, Listing 16.7):</strong> Pre-Java-5 DCL failed because reading non-volatile <code>resource</code> outside <code>synchronized</code> could observe a non-null reference to a partially constructed object. In Java 5.0+, making <code>resource</code> <code>volatile</code> fixes DCL (via volatile write&rarr;read happens-before), though the holder class idiom is cleaner for static singletons.</li>
+            <li><strong>Initialization safety for <code>final</code> fields (<code>SafeStates</code>, Listing 16.8):</strong> For properly constructed objects (no <code>this</code> escape during construction), all threads see the constructor-assigned values of <code>final</code> fields—and any variables reachable <em>only</em> through those <code>final</code> fields (e.g., entries populated in a <code>final HashMap</code> inside the constructor)—even if published via a data race!</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Double-checked locking anti-pattern (Listing 16.7)
+// WITHOUT volatile, another thread can see non-null resource
+// whose fields are still uninitialized (0 / null)!
+private static Resource resource;
+public static Resource getInstance() {
+    if (resource == null) {
+        synchronized (DoubleCheckedLocking.class) {
+            if (resource == null)
+                resource = new Resource();
+        }
+    }
+    return resource;
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Lazy initialization holder class idiom (Listing 16.6)
+@ThreadSafe
+public class ResourceFactory {
+    private static class ResourceHolder {
+        public static Resource resource = new Resource();
+    }
+    public static Resource getResource() {
+        return ResourceHolder.resource;
+    }
+}
+// Or for instance-level DCL (Java 5+): private volatile Resource resource;</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Static/holder-class initialization is zero-overhead on reads, whereas <code>volatile</code> DCL adds a cheap volatile read (only slightly costlier than a plain read on modern CPUs) and more complex control flow—only needed for lazy <em>instance</em> fields where a static holder class cannot be used.</li>
+            <li><strong>When NOT to use DCL:</strong> Never use DCL for static singletons (use the holder class idiom) or without <code>volatile</code> (broken).</li>
+            <li><strong>How <code>SafeStates</code> breaks:</strong> Initialization safety vanishes if (1) <code>states</code> is non-<code>final</code>, (2) any method mutates <code>states</code> after construction, (3) there are additional non-<code>final</code> fields, or (4) <code>this</code> escapes during construction. Also, static-initializer visibility covers only the <em>as-constructed</em> state—subsequent mutations still need synchronization.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why was pre-Java-5 Double-Checked Locking broken even when constructors were deterministic, and what single keyword fixes DCL in Java 5.0+ (and why)?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              The outer unsynchronized check <code>if (resource == null)</code> created a data race with <code>resource = new Resource()</code> inside the <code>synchronized</code> block. Without synchronization on the reading path, a reader could see the non-null <code>resource</code> reference reordered ahead of the constructor's field writes—observing a partially constructed <code>Resource</code>. Adding <code>volatile</code> to <code>resource</code> fixes it in Java 5.0+ because the volatile write publishing <code>resource</code> happens-before any subsequent volatile read of <code>resource</code>, making all constructor writes prior to the volatile write visible too.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: <code>SafeStates</code> stores a <code>private final Map&lt;String, String&gt; states = new HashMap&lt;&gt;();</code> populated only in its constructor, and is published via an unsynchronized static field. Why is <code>getAbbreviation(s)</code> thread-safe even though <code>HashMap</code> is not thread-safe?</summary>
+            <div class="qa-answer">
+              JMM <strong>initialization safety</strong> guarantees that for properly constructed objects (no <code>this</code> escape), writes to <code>final</code> fields and any objects reachable only through those <code>final</code> fields (the internal <code>HashMap</code> entries populated in the constructor) are frozen at constructor completion and cannot be reordered past publication—provided <code>states</code> is never mutated after construction.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Compare the scope of guarantees between <em>safe publication</em> (Chapter 3) and a general <em>happens-before</em> edge (e.g., passing <code>X</code> through a <code>BlockingQueue</code>).</summary>
+            <div class="qa-answer">
+              Safe publication guarantees visibility of the published object <code>X</code>'s state, whereas a full happens-before edge (like <code>BlockingQueue.put</code> &rarr; <code>take</code>) guarantees that the consumer sees not only <code>X</code> as left by the producer, but <strong>everything</strong> the producer wrote to any variable prior to the handoff (assuming no later mutations).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="15-atomic-variables-and-nonblocking.html">&larr; Ch 15 (Atomic Variables)</a>
+      <a class="btn btn-primary" href="17-appendix-a-annotations.html">Next: Appendix A (Annotations) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

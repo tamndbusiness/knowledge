@@ -12,7 +12,9 @@
       <nav class="breadcrumb" aria-label="Breadcrumb">
         <a href="../../index.html">Roadmap</a>
         <span>/</span>
-        <span>Phase 0: Software Craft &amp; Java Foundations</span>
+        <span>Phase 0: Software Craft</span>
+        <span>/</span>
+        <strong>Java Concurrency in Practice</strong>
       </nav>
       <div class="topbar-actions">
         <a class="btn btn-primary" href="02-java-concurrency-in-practice.pdf" target="_blank" rel="noopener">Open Original PDF</a>
@@ -21,25 +23,166 @@
   </header>
 
   <main class="container">
-    <section class="hero">
-      <span class="hero-tag">Phase 0: Software Craft &amp; Java Foundations</span>
-      <h1>Java Concurrency in Practice</h1>
-      <p>Topic folder ready. Interactive Feynman &amp; Active Recall lessons for this topic will be added next; meanwhile, the original PDF is linked above.</p>
+    <section class="hero" data-hub-progress>
+      <span class="hero-tag">Phase 0 · Book 02 · 17 Chapters · 74 Concepts</span>
+      <h1>Java Concurrency in Practice — Brian Goetz et al.</h1>
+      <p>Master thread safety, visibility, concurrent building blocks, executors, liveness, lock-free atomics, and the Java Memory Model using the closed-loop 6-step method.</p>
+      <div class="progress-wrap">
+        <div class="progress-bar" aria-hidden="true">
+          <div id="hubProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="hubProgressText" class="progress-text">0 / 17 chapters completed (0%)</div>
+      </div>
+    </section>
+
+    <section class="feynman-box">
+      <h2>6-Step Deep Learning Workflow (Per Section)</h2>
+      <p>1. <strong>First Principles:</strong> Pinpoint the exact concurrency race, deadlock, or memory-visibility bug that forced this mechanism to exist.</p>
+      <p>2. <strong>Feynman &amp; Mental Model:</strong> Grasp the mechanics through a plain-English real-world analogy.</p>
+      <p>3. <strong>Core Mechanism:</strong> Trace the happy-path execution + Avoid vs. Prefer Java concurrency code.</p>
+      <p>4. <strong>Trade-offs &amp; Failure Modes:</strong> Identify contention, starvation, visibility bugs, and when NOT to apply it.</p>
+      <p>5. <strong>Active Recall &amp; Micro-PoC:</strong> Close notes and solve a blank-page coding or bug-hunting challenge.</p>
+      <p>6. <strong>Spaced Repetition (Day 1 &rarr; 3 &rarr; 7 &rarr; 21):</strong> Drill scenario flashcards targeting real failure modes.</p>
     </section>
 
     <section class="section-card">
-      <h2>How to Study This Topic (Feynman + Active Recall)</h2>
-      <ol>
-        <li><strong>Skim &amp; Build a Mental Model:</strong> Read the core concepts in <a href="02-java-concurrency-in-practice.pdf" target="_blank" rel="noopener">02-java-concurrency-in-practice.pdf</a> and summarize the main idea in plain English.</li>
-        <li><strong>Explain It Simply:</strong> Teach the architecture, trade-offs, or rules out loud without looking at the PDF—note any gaps and re-read only those sections.</li>
-        <li><strong>Active Recall Test:</strong> Close the PDF and sketch the key diagram, edge cases, or failure modes from memory.</li>
-      </ol>
+      <h2>Introduction</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-ch01">
+          <span class="hub-num">Ch 01</span>
+          <a href="01-introduction.html">Introduction</a>
+          <span class="hub-meta">Sections 1.1–1.4 · PDF p. 17</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section-card">
+      <h2>Part I: Fundamentals</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-ch02">
+          <span class="hub-num">Ch 02</span>
+          <a href="02-thread-safety.html">Thread Safety</a>
+          <span class="hub-meta">Sections 2.1–2.5 · PDF p. 27</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch03">
+          <span class="hub-num">Ch 03</span>
+          <a href="03-sharing-objects.html">Sharing Objects</a>
+          <span class="hub-meta">Sections 3.1–3.5 · PDF p. 39</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch04">
+          <span class="hub-num">Ch 04</span>
+          <a href="04-composing-objects.html">Composing Objects</a>
+          <span class="hub-meta">Sections 4.1–4.5 · PDF p. 53</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch05">
+          <span class="hub-num">Ch 05</span>
+          <a href="05-building-blocks.html">Building Blocks</a>
+          <span class="hub-meta">Sections 5.1–5.6 · PDF p. 67</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section-card">
+      <h2>Part II: Structuring Concurrent Applications</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-ch06">
+          <span class="hub-num">Ch 06</span>
+          <a href="06-task-execution.html">Task Execution</a>
+          <span class="hub-meta">Sections 6.1–6.3 · PDF p. 88</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch07">
+          <span class="hub-num">Ch 07</span>
+          <a href="07-cancellation-and-shutdown.html">Cancellation and Shutdown</a>
+          <span class="hub-meta">Sections 7.1–7.4 · PDF p. 101</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch08">
+          <span class="hub-num">Ch 08</span>
+          <a href="08-applying-thread-pools.html">Applying Thread Pools</a>
+          <span class="hub-meta">Sections 8.1–8.5 · PDF p. 120</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch09">
+          <span class="hub-num">Ch 09</span>
+          <a href="09-gui-and-single-threaded-subsystems.html">Single-Threaded Subsystems &amp; Event Loops (GUI Applications)</a>
+          <span class="hub-meta">Sections 9.1–9.5 · PDF p. 133</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section-card">
+      <h2>Part III: Liveness, Performance, and Testing</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-ch10">
+          <span class="hub-num">Ch 10</span>
+          <a href="10-avoiding-liveness-hazards.html">Avoiding Liveness Hazards</a>
+          <span class="hub-meta">Sections 10.1–10.3 · PDF p. 144</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch11">
+          <span class="hub-num">Ch 11</span>
+          <a href="11-performance-and-scalability.html">Performance and Scalability</a>
+          <span class="hub-meta">Sections 11.1–11.6 · PDF p. 153</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch12">
+          <span class="hub-num">Ch 12</span>
+          <a href="12-testing-concurrent-programs.html">Testing Concurrent Programs</a>
+          <span class="hub-meta">Sections 12.1–12.4 · PDF p. 169</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="section-card">
+      <h2>Part IV: Advanced Topics &amp; Appendix</h2>
+      <ul class="hub-list">
+        <li class="hub-item" data-hub-lesson-id="jcip-ch13">
+          <span class="hub-num">Ch 13</span>
+          <a href="13-explicit-locks.html">Explicit Locks</a>
+          <span class="hub-meta">Sections 13.1–13.5 · PDF p. 187</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch14">
+          <span class="hub-num">Ch 14</span>
+          <a href="14-building-custom-synchronizers.html">Building Custom Synchronizers</a>
+          <span class="hub-meta">Sections 14.1–14.6 · PDF p. 195</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch15">
+          <span class="hub-num">Ch 15</span>
+          <a href="15-atomic-variables-and-nonblocking.html">Atomic Variables and Non-blocking Synchronization</a>
+          <span class="hub-meta">Sections 15.1–15.4 · PDF p. 211</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch16">
+          <span class="hub-num">Ch 16</span>
+          <a href="16-java-memory-model.html">The Java Memory Model</a>
+          <span class="hub-meta">Sections 16.1–16.2 · PDF p. 223</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+        <li class="hub-item" data-hub-lesson-id="jcip-ch17">
+          <span class="hub-num">App A</span>
+          <a href="17-appendix-a-annotations.html">Annotations for Concurrency</a>
+          <span class="hub-meta">Sections A.1–A.2 · PDF p. 232</span>
+          <span class="status-pill" data-status-pill>Unread</span>
+        </li>
+      </ul>
     </section>
 
     <div class="footer-nav">
       <a class="btn" href="../../index.html">&larr; Back to Roadmap</a>
-      <a class="btn btn-primary" href="02-java-concurrency-in-practice.pdf" target="_blank" rel="noopener">Open 02-java-concurrency-in-practice.pdf</a>
+      <a class="btn btn-primary" href="01-introduction.html">Start Chapter 1 &rarr;</a>
     </div>
   </main>
+
+  <script src="../../assets/learn.js"></script>
 </body>
 </html>

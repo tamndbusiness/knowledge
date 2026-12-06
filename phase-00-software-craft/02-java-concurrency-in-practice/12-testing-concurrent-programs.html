@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 12: Testing Concurrent Programs — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 12 (12.1–12.4)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=169" target="_blank" rel="noopener">Open PDF (p. 169)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch12">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 12 · Sections 12.1–12.4</span>
+      <h1>Testing Concurrent Programs</h1>
+      <p>Verify safety, blocking, and resource leaks under nondeterministic scheduling, build unbiased JVM performance benchmarks using barrier timers and warmup runs, and combine testing with code review and static analysis.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-12-1">12.1 Testing for Correctness</a>
+        <a href="#sec-12-2">12.2 Testing for Performance</a>
+        <a href="#sec-12-3">12.3 Perf Testing Pitfalls</a>
+        <a href="#sec-12-4">12.4 Complementary Approaches</a>
+      </nav>
+    </div>
+
+    <article id="sec-12-1" class="item-card">
+      <div class="item-header"><h3>12.1: Testing for Correctness</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=169" target="_blank" rel="noopener">PDF p. 169</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Concurrent classes suffer from probabilistic, timing-sensitive failures rather than deterministic bugs, and naive test instrumentation easily introduces synchronization that masks the very race you are trying to catch (<em>Heisenbugs</em>). Effective concurrent tests must verify sequential invariants, blocking/interruption semantics, multi-producer/consumer safety without test-side contention, and resource cleanup.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Testing a concurrent buffer with a shared "shadow list" is like hiring a referee who blows a whistle and freezes every runner before each baton pass—you never see collisions because the referee itself serializes the race. Instead, you line all runners up behind a starting gate (<code>CyclicBarrier</code>), let each runner keep a private tally sheet using their own random numbers (<code>xorShift</code>), and compare the combined commutative totals at the finish gate—if anything got dropped or duplicated, the totals won't match.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Sequential unit tests first (12.1.1):</strong> Verify basic invariants on <code>BoundedBuffer</code> (empty/not-full after construction; full/not-empty after <em>N</em> puts) before hunting data races.</li>
+            <li><strong>Testing blocking &amp; interruption (12.1.2):</strong> Start a worker calling <code>bb.take()</code> on an empty buffer, wait <code>LOCKUP_DETECT_TIMEOUT</code>, call <code>taker.interrupt()</code>, then <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code> and assert <code>!taker.isAlive()</code>. Never assert <code>Thread.getState()</code>—the JVM may spin-wait instead of entering <code>WAITING</code>, or spurious wakeups may flip state transiently.</li>
+            <li><strong>Lock-free safety tests (12.1.3 — <code>PutTakeTest</code>):</strong> Coordinate <code>2 * nPairs + 1</code> threads with a <code>CyclicBarrier</code> at start and finish so all threads race concurrently. Each producer generates unguessable values with a per-thread <code>xorShift</code> RNG seeded from <code>hashCode() ^ (int) System.nanoTime()</code>, and both sides accumulate commutative sums/XORs into thread-local variables merged once via <code>AtomicInteger.getAndAdd</code>. Run with more active threads than CPUs on multiprocessors.</li>
+            <li><strong>Resource leaks, callbacks &amp; interleavings (12.1.4–12.1.6):</strong> Snapshot heap before/after filling and draining <code>Big</code> objects (<code>testLeak</code>) to catch missing <code>items[i] = null</code>; use a custom <code>TestingThreadFactory</code> to verify <code>ThreadPoolExecutor</code> expansion; sprinkle <code>Thread.yield()</code> (or short sleeps / AOP) in tests to expose unsynchronized races.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// 1. Relying on Thread.getState() to prove blocking
+// 2. Shared Random or synchronized shadow-list distorting timing
+// 3. Consecutive integers (0, 1, 2...) that compiler can predict
+taker.start();
+if (taker.getState() == Thread.State.WAITING) { ... } // Unreliable!
+Random sharedRng = new Random(); // Hidden lock bottleneck!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Interrupt + timed join for blocking; CyclicBarrier + xorShift for safety
+void testTakeBlocksWhenEmpty() {
+    final BoundedBuffer&lt;Integer&gt; bb = new BoundedBuffer&lt;Integer&gt;(10);
+    Thread taker = new Thread() {
+        public void run() {
+            try {
+                int unused = bb.take();
+                fail(); // returning normally is an error
+            } catch (InterruptedException success) { }
+        }
+    };
+    try {
+        taker.start();
+        Thread.sleep(LOCKUP_DETECT_TIMEOUT);
+        taker.interrupt();
+        taker.join(LOCKUP_DETECT_TIMEOUT);
+        assertFalse(taker.isAlive());
+    } catch (Exception unexpected) { fail(); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Blocking tests must choose an arbitrary <code>LOCKUP_DETECT_TIMEOUT</code> long enough to avoid spurious failures on slow CI machines, and safety tests must use a framework timeout so deadlocked runs abort rather than hanging forever.</li>
+            <li><strong>When NOT to use:</strong> Do not use a shared thread-safe <code>Random</code> across test worker threads—otherwise your test ends up benchmarking contention on <code>Random</code>'s seed rather than the class under test.</li>
+            <li><strong>How it breaks:</strong> In <code>BoundedBuffer</code>, omitting <code>synchronized</code> on <code>doInsert</code> and <code>doExtract</code> (relying solely on the two <code>Semaphore</code>s) leaves array slots and indices unguarded, which <code>PutTakeTest</code> catches via mismatched <code>putSum</code> and <code>takeSum</code>; omitting <code>items[i] = null</code> in <code>doExtract</code> leaks memory, which <code>testLeak()</code> catches.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>In <code>PutTakeTest</code>, why do producers and consumers use a commutative checksum (addition or XOR) in thread-local variables, and why is <code>xorShift</code> seeded with <code>this.hashCode() ^ (int) System.nanoTime()</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Multiple producers and consumers interleave in arbitrary order, so only an <em>order-insensitive (commutative)</em> checksum lets each thread accumulate locally without synchronization and combine results once at the end. Seeding a per-thread <code>xorShift</code> RNG with <code>hashCode() ^ nanoTime()</code> prevents shared-RNG lock contention and ensures values vary every run so the JIT cannot precompute the expected checksum.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why is <code>testTakeBlocksWhenEmpty</code> one of the rare places where JCIP recommends subclassing/instantiating <code>Thread</code> directly instead of submitting a <code>Runnable</code> to an <code>ExecutorService</code>?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Because the test specifically needs <code>taker.interrupt()</code>, timed <code>taker.join(LOCKUP_DETECT_TIMEOUT)</code>, and <code>assertFalse(taker.isAlive())</code> to prove the thread unblocked and terminated promptly upon interruption.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Running <code>PutTakeTest</code> on a 16-core machine with 4 threads finds no race, while running with 24 threads on a 4-core machine catches a bug immediately. Why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Having more active threads than CPUs forces OS preemption and context switches mid-operation, creating far more diverse and unlucky thread interleavings than when every thread has its own core.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="sec-12-2" class="item-card">
+      <div class="item-header"><h3>12.2: Testing for Performance</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=176" target="_blank" rel="noopener">PDF p. 176</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Timing a single concurrent operation is distorted by thread startup, barrier arrival skew, and coarse clock ticks, while reporting only mean throughput hides catastrophic tail-latency variance caused by lock/semaphore scheduling policies. Performance tests must measure aggregate throughput across synchronized start/stop barriers, validate correctness simultaneously, and measure service-time histograms when responsiveness matters.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Timing one sprint with a manual stopwatch while runners are still tying their shoes measures shoe-tying, not sprinting. Instead, attach a precision photo-finish clock (<code>BarrierTimer</code>) to the starting pistol and the finish tape (a reusable <code>CyclicBarrier</code>): the clock starts only after all runners reach the line, stops only after the last runner crosses, and dividing by total laps gives true throughput. Then check the histogram of individual lap times to see whether everyone finished smoothly or if one runner waited 80&times; longer than another.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Always verify correctness inside performance tests:</strong> Keep <code>assertEquals(putSum.get(), takeSum.get())</code> in <code>TimedPutTakeTest</code> so you never benchmark broken code.</li>
+            <li><strong>Barrier-based timer (<code>BarrierTimer</code>):</strong> Pass a <code>Runnable</code> timer as the barrier action to <code>new CyclicBarrier(npairs * 2 + 1, timer)</code>. The first <code>barrier.await()</code> records <code>startTime = System.nanoTime()</code> once all workers are ready; the second records <code>endTime</code> when all finish. Compute <code>timer.getTime() / (nPairs * (long) nTrials)</code> for ns/item.</li>
+            <li><strong>Comparing queues &amp; capacities:</strong> Buffer capacity 1 destroys throughput (threads block every item); capacity 10 improves dramatically, with diminishing returns past 10. Comparing 256-slot buffers shows <code>LinkedBlockingQueue</code> outscales <code>ArrayBlockingQueue</code> and <code>BoundedBuffer</code>: despite allocating a node per insert (thread-local and cheap), linked queues let head and tail update independently with lower contention.</li>
+            <li><strong>Measuring responsiveness (variance histograms):</strong> Track completion times of small batches (avoiding timer-tick artifacts). On 256-task runs with capacity 1000, non-fair semaphores varied 104–8,714 ms (>80&times; range) with high throughput, whereas fair semaphores shrank variance to 38,194–38,207 ms at a severe throughput penalty.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Measuring around pool.execute(...) includes thread startup
+// and finishes before workers synchronize properly
+long start = System.nanoTime();
+for (int i = 0; i &lt; nPairs; i++) {
+    pool.execute(new Producer());
+    pool.execute(new Consumer());
+}
+// Uncoordinated start + no correctness check!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// CyclicBarrier action records exact window between start &amp; end
+public class BarrierTimer implements Runnable {
+    private boolean started;
+    private long startTime, endTime;
+
+    public synchronized void run() {
+        long t = System.nanoTime();
+        if (!started) {
+            started = true;
+            startTime = t;
+        } else {
+            endTime = t;
+        }
+    }
+    public synchronized void clear() { started = false; }
+    public synchronized long getTime() { return endTime - startTime; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Fair semaphores/locks deliver predictable, narrow service-time variance at the expense of dramatically lower overall throughput; non-fair modes maximize throughput with wider tail latency (except at capacity=1, where threads block constantly anyway so fair and non-fair perform similarly).</li>
+            <li><strong>When NOT to use:</strong> Do not conclude from artificial <code>TimedPutTakeTest</code> runs (where adding 128 thread pairs barely degrades throughput because producers/consumers do trivial work and leave CPU slack) that real applications with nontrivial per-item work can add threads freely without thrashing.</li>
+            <li><strong>How it breaks:</strong> Measuring single operations individually hits OS timer granularity limits; measure small batches when building responsiveness histograms.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does <code>LinkedBlockingQueue</code> scale better than <code>ArrayBlockingQueue</code> in Figure 12.2 even though <code>LinkedBlockingQueue</code> allocates a new node object on every <code>put</code>?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Because object allocation is mostly thread-local and cheap on modern JVMs, whereas lock contention is expensive: <code>LinkedBlockingQueue</code>'s two-lock algorithm lets producers update the tail independently of consumers updating the head, reducing contention compared to a single-lock array buffer.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>TimedPutTakeTest</code>, buffer capacity 1 yields terrible throughput compared to capacity 10, yet capacity 1000 offers little extra gain over 10. Why?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> At capacity 1, nearly every put or take forces a blocking handoff and context switch; increasing to 10 lets producers and consumers run ahead without blocking on every item, after which contention/handoff stops being the bottleneck.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Switching <code>BoundedBuffer</code>'s semaphores to fair mode dropped batch completion range from 104–8,714 ms to 38,194–38,207 ms. Was this a pure win?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> No—it drastically reduced variance (improving predictability), but at the cost of a huge drop in aggregate throughput (mean completion time jumped roughly 4&times;+ in the histogram).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="sec-12-3" class="item-card">
+      <div class="item-header"><h3>12.3: Avoiding Performance Testing Pitfalls</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=181" target="_blank" rel="noopener">PDF p. 181</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Unlike statically compiled C/C++, the HotSpot JVM interprets bytecode at startup, dynamically compiles hot methods at unpredictable times, deoptimizes/recompiles when new classes load, triggers GC unpredictably, and aggressively eliminates dead code or predictable computations. Any Java benchmark that ignores these runtime behaviors measures compiler/GC artifacts instead of your concurrent algorithm.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Benchmarking Java without warming up the JIT and consuming outputs is like clocking a chef's speed while they are still unpacking boxes (bytecode interpretation + JIT compilation), pausing mid-test when the janitor sweeps (GC), or letting the chef notice nobody is actually eating the soup so they secretly pour water into an empty pot and skip cooking altogether (dead-code elimination).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Garbage Collection (12.3.1):</strong> Either verify zero GC during the test via <code>-verbose:gc</code>, or (better for real-world accuracy) run long enough that multiple GCs occur and amortize allocation/GC cost fairly.</li>
+            <li><strong>Dynamic Compilation &amp; Warmup (12.3.2):</strong> Run an unmeasured warm-up (or discard the first batch of repeated trials in the same JVM) so all hot paths are JIT-compiled before timing starts. Verify with <code>-XX:+PrintCompilation</code> that compilation finishes before measured runs; insert pauses between <em>unrelated</em> trials so JVM housekeeping threads settle.</li>
+            <li><strong>Unrealistic Code Paths &amp; Contention (12.3.3–12.3.4):</strong> Mix single-threaded and multithreaded runs in the same JVM so the JIT cannot apply single-thread-only assumptions (like monomorphic call optimization), and include realistic thread-local computation alongside shared data-structure calls so contention matches production.</li>
+            <li><strong>Dead-Code Elimination (12.3.5):</strong> Prefer <code>-server</code> (which reflects production), ensure every computed result is consumed without adding sync/I/O inside the loop, and use unguessable inputs (like <code>xorShift</code>) so the JIT cannot precompute constant answers.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Vulnerable to DCE &amp; constant precomputation:
+// static inputs, unused result, cold JVM, no thread-local work
+long t0 = System.nanoTime();
+for (int i = 0; i &lt; 10000; i++) {
+    int r = compute(i); // unused! -server JIT deletes loop!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Warmup first, unguessable xorShift input, cheap un-elidable sink
+// Run unmeasured warmup + check -XX:+PrintCompilation &amp; -verbose:gc
+Foo result = compute(xorShift(seed));
+if (result.x.hashCode() == System.nanoTime())
+    System.out.print(" "); // buffered, never I/O-bound, defeats DCE</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Long multi-minute runs with warmup discards and explicit pauses take longer in CI, and inserting pauses between <em>related</em> runs of the same test can artificially hide background-thread interference, yielding overly optimistic numbers.</li>
+            <li><strong>When NOT to use:</strong> Do not switch from <code>-server</code> to <code>-client</code> just to dodge dead-code elimination; fix the benchmark to consume results instead, because production multiprocessor servers run <code>-server</code>.</li>
+            <li><strong>How it breaks:</strong> Doing <code>System.out.println</code> inside the timed loop distorts timing via I/O and stream locks; conversely, doing zero I/O or validation on computed results lets <code>-server</code> delete the benchmark body or speed it up mysteriously.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why does JCIP Section 12.3.3 advise running single-threaded performance tests in the <em>same</em> JVM alongside multithreaded tests, even if you only care about single-threaded speed?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Because the JIT uses runtime profiling (e.g., monomorphic call transformation) to apply aggressive optimizations when only one thread/class path is observed—optimizations that would be invalidated or impossible in a real application with occasional parallelism or multiple loaded subclasses.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Your microbenchmark runs 10&times; faster under HotSpot <code>-server</code> than <code>-client</code>, and you suspect dead-code elimination. Name two JVM flags and one code trick from JCIP 12.3 to diagnose and prevent it.</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Use <code>-XX:+PrintCompilation</code> (verify compilation finishes during warmup) and <code>-verbose:gc</code> (check GC interference); prevent DCE by feeding unguessable <code>xorShift</code> inputs and consuming derived results with <code>if (foo.x.hashCode() == System.nanoTime()) System.out.print(" ");</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A 1,000,000-iteration test shows 12 ns/op, while a 1,001,000-iteration run suddenly jumps to 45 ns/op. What likely happened on iteration 1,000,001?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> A garbage collection cycle triggered right before the end of the longer run, skewing the per-iteration average. Either size the run so GC never fires (verified via <code>-verbose:gc</code>) or run long enough to amortize multiple GC cycles.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <article id="sec-12-4" class="item-card">
+      <div class="item-header"><h3>12.4: Complementary Testing Approaches</h3><a class="page-link" href="02-java-concurrency-in-practice.pdf#page=183" target="_blank" rel="noopener">PDF p. 183</a></div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Even with NASA-level testing budgets (estimated at 20 testers per developer), no test suite can find every bug—and hardware memory models or JVM quirks can hide races completely on your test machine. QA must maximize confidence by layering complementary techniques that catch different defect classes: dynamic tests, human code review, static analysis, AOP policy checks, and thread profiling/JMX monitoring.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Relying solely on unit tests for concurrency is like checking a bridge only by driving trucks across it on sunny days: some cracks only open in winter crosswinds. Combining stress tests (driving heavy trucks), peer code reviews (structural engineers inspecting blueprints), static analyzers like FindBugs (automated X-ray scans for known weld defects), and JMX/profilers (strain gauges during operation) covers each method's blind spots.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Code review (12.4.1):</strong> Have multiple people—especially experienced concurrent programmers—review concurrent code; humans spot subtle races and memory-model bugs that never trigger on a given test CPU, and reviews improve concurrency documentation.</li>
+            <li><strong>Static analysis tools like FindBugs (12.4.2):</strong> Scan bytecode without running it for classic bug patterns: inconsistent synchronization (accessing a field mostly under <code>this</code> lock, sometimes without), calling <code>Thread.run()</code> instead of <code>start()</code>, unreleased explicit <code>Lock</code>s, empty <code>synchronized</code> blocks, double-checked locking, starting threads from constructors (<code>this</code> escape), calling <code>notify</code>/<code>notifyAll</code> without mutating state, calling <code>wait</code>/<code>await</code> outside a loop/predicate/lock, misusing <code>Lock</code> in <code>synchronized(lock)</code> or calling <code>Condition.wait()</code> instead of <code>await()</code>, calling <code>Thread.sleep</code> with a lock held (or <code>wait</code> with two locks held), and non-volatile spin loops.</li>
+            <li><strong>AOP &amp; Profilers/JMX (12.4.3–12.4.4):</strong> Use Aspect-Oriented Programming to enforce invariants/confinement (e.g., asserting Swing calls happen on the EDT) without altering source code; use profiler thread-state timelines and JMX <code>ThreadInfo</code> (with optional thread contention monitoring) to spot blocked/waiting threads.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Classic static-analysis bug patterns caught by FindBugs:
+Lock lock = new ReentrantLock();
+synchronized (lock) { ... } // Typo: locking Lock's monitor!
+cond.wait();                // Calling Object.wait on Condition!
+Thread.sleep(500);          // Sleeping while holding a lock!
+worker.run();               // Runs synchronously on caller thread!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Correct idioms + @GuardedBy annotations + multi-layer QA
+lock.lock();
+try {
+    while (!ready)
+        cond.await(); // proper Condition.await inside loop
+} finally {
+    lock.unlock();    // guaranteed release in finally
+}
+worker.start();       // plus peer review &amp; FindBugs in CI</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Static analysis tools emit warnings that must be triaged manually (though tools like FindBugs tune down false positives, and <code>@GuardedBy</code> annotations reduce guessing); profilers and JMX thread contention monitoring add runtime overhead (contention monitoring is disabled by default) and can mask timing-sensitive races.</li>
+            <li><strong>When NOT to use:</strong> Never treat code review as a substitute for unit/stress testing, or testing as a substitute for code review—each finds defects the other misses.</li>
+            <li><strong>How it breaks:</strong> Omitting <code>@GuardedBy</code> forces static analyzers to guess synchronization policies heuristically, and leaving JMX thread contention monitoring enabled unconditionally in hot production paths can degrade throughput.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List at least six concurrency bug patterns from JCIP 12.4.2 that static analyzers like FindBugs detect without executing your code.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <p><strong>Check:</strong> Any six of: (1) inconsistent synchronization on a field, (2) invoking <code>Thread.run()</code> instead of <code>start()</code>, (3) unreleased explicit <code>Lock</code> (missing <code>finally</code>), (4) empty <code>synchronized</code> block, (5) double-checked locking, (6) starting a thread inside a constructor, (7) calling <code>notify</code>/<code>notifyAll</code> without modifying state, (8) calling <code>wait</code>/<code>await</code> without lock held, outside a loop, or without testing a predicate, (9) using <code>synchronized(lock)</code> on a <code>Lock</code> or calling <code>Condition.wait()</code>, (10) <code>Thread.sleep</code> while holding a lock / <code>wait</code> with two locks held, (11) non-volatile spin loops.</p>
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer accidentally writes <code>cond.wait()</code> instead of <code>cond.await()</code> on a <code>Condition</code> object while holding a <code>ReentrantLock</code>. What happens at runtime, and which tool catches it before runtime?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> At runtime it throws <code>IllegalMonitorStateException</code> because the thread does not hold the <code>Condition</code> object's intrinsic monitor; statically, FindBugs' "Misuse of Lock and Condition" detector flags it immediately.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: How can you verify across an entire Swing application that no background thread calls non-thread-safe GUI methods without editing every call site?</summary>
+            <div class="qa-answer">
+              <strong>Answer:</strong> Use Aspect-Oriented Programming (AOP) to weave an assertion around all calls to Swing methods verifying they execute on the Event Dispatch Thread, exposing subtle thread-confinement errors with zero source changes.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="11-performance-and-scalability.html">&larr; Ch 11 (Performance &amp; Scalability)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="13-explicit-locks.html">Next: Ch 13 (Explicit Locks) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

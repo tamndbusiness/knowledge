@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 13: Explicit Locks — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 13 (Sections 13.1–13.5)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=187" target="_blank" rel="noopener">Open PDF (p. 187)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch13">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 13 · Sections 13.1–13.5</span>
+      <h1>Explicit Locks</h1>
+      <p>Use <code>Lock</code>, <code>ReentrantLock</code>, and <code>ReadWriteLock</code> when intrinsic <code>synchronized</code> locks lack timed, polled, interruptible, fair, non-block-structured, or shared-reader semantics—without forgetting the mandatory <code>try</code>/<code>finally</code> release discipline.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-13-1">13.1 Lock &amp; ReentrantLock</a>
+        <a href="#sec-13-2">13.2 Performance</a>
+        <a href="#sec-13-3">13.3 Fairness</a>
+        <a href="#sec-13-4">13.4 Synchronized vs. ReentrantLock</a>
+        <a href="#sec-13-5">13.5 Read-write Locks</a>
+      </nav>
+    </div>
+
+    <!-- SECTION 13.1 -->
+    <article id="sec-13-1" class="item-card">
+      <div class="item-header">
+        <h3>13.1: Lock and ReentrantLock</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=187" target="_blank" rel="noopener">PDF p. 187</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Intrinsic <code>synchronized</code> locks only support unconditional, non-interruptible, block-structured acquisition: a thread blocked waiting for an intrinsic monitor cannot back out on timeout, cannot respond to <code>Thread.interrupt()</code>, cannot poll availability, and cannot release lock A before releasing lock B in hand-over-hand traversal. <code>java.util.concurrent.locks.Lock</code> (and its primary implementation <code>ReentrantLock</code>, introduced in Java 5.0) decouples lock operations from lexical code blocks while preserving identical mutual-exclusion, reentrancy, and memory-visibility semantics.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An intrinsic <code>synchronized</code> block is like an automatic revolving security door: once you step in line, you cannot leave the queue until you get inside, and the door locks behind you until you walk back out the same exit. <code>ReentrantLock</code> is a manual deadbolt with a keycard: you can knock once and walk away if busy (<code>tryLock()</code>), wait with a stopwatch (<code>tryLock(timeout, unit)</code>), leave the queue if your pager buzzes (<code>lockInterruptibly()</code>), or lock room B before unlocking room A (hand-over-hand locking). The catch? Nobody turns the deadbolt back when you leave—you must explicitly unlock it in a <code>finally</code> block every single time.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Unconditional acquisition:</strong> Call <code>lock.lock()</code> immediately before entering a <code>try { ... } finally { lock.unlock(); }</code> block so exceptions never strand the lock.</li>
+            <li><strong>Polled &amp; timed acquisition (<code>tryLock</code>):</strong> For multi-lock operations vulnerable to dynamic lock-ordering deadlock, acquire both locks with <code>tryLock()</code>; if the second fails, release the first in <code>finally</code>, sleep a fixed + random backoff (to avoid livelock), and retry until a <code>System.nanoTime()</code> deadline expires. For time-budgeted work, compute remaining nanos and pass them to <code>tryLock(timeout, unit)</code>.</li>
+            <li><strong>Interruptible acquisition (<code>lockInterruptibly</code>):</strong> Use inside cancellable tasks so a thread waiting on a contended lock aborts promptly with <code>InterruptedException</code> instead of hanging until the lock is released.</li>
+            <li><strong>Non-block-structured locking:</strong> Acquire node <code>n+1</code>'s lock before releasing node <code>n</code>'s lock (<em>lock coupling</em> / <em>hand-over-hand locking</em>) to traverse linked structures without locking the entire list.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Missing try/finally leaks lock on exception;
+// unconditional lock() ignores cancellation &amp; budgets
+lock.lock();
+updateSharedState(); // if this throws, lock stays held forever!
+lock.unlock();
+
+// Calling lock() inside try unlocks even if lock() wasn't acquired</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Canonical ReentrantLock guard (Listing 13.2)
+lock.lock();
+try {
+    updateSharedState();
+} finally {
+    lock.unlock();
+}
+
+// Interruptible / time-budgeted acquisition (Listings 13.4–13.5)
+public boolean sendOnSharedLine(String msg, long timeout, TimeUnit unit)
+        throws InterruptedException {
+    long nanosToLock = unit.toNanos(timeout) - estimatedNanosToSend(msg);
+    if (!lock.tryLock(nanosToLock, TimeUnit.NANOSECONDS))
+        return false;
+    try {
+        return cancellableSend(msg);
+    } finally {
+        lock.unlock();
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Manual <code>unlock()</code> adds boilerplate and cognitive overhead; forgetting <code>finally</code> creates a "ticking time bomb" that leaves no trace of which call site failed to unlock.</li>
+            <li><strong>When NOT to use:</strong> Standard mutual exclusion that does not need polling, timeouts, interruption, fairness, or non-block-structured release—use <code>synchronized</code> instead.</li>
+            <li><strong>How it breaks:</strong> Calling <code>lock.lock()</code> <em>inside</em> the <code>try</code> block when using <code>lockInterruptibly()</code> or another throwing step can execute <code>finally { lock.unlock(); }</code> without holding the lock, throwing <code>IllegalMonitorStateException</code> and masking the real exception. Also, polled <code>tryLock()</code> backoff without jitter risks livelock when two threads retry in lockstep.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a <code>tryTransfer(Account from, Account to, DollarAmount amt, long timeout, TimeUnit unit)</code> loop using <code>tryLock()</code> that avoids dynamic lock-ordering deadlock, backs off with jitter to prevent livelock, and respects the timeout budget.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Compute <code>long stopTime = System.nanoTime() + unit.toNanos(timeout);</code>. Loop: if <code>from.lock.tryLock()</code> succeeds, enter <code>try</code> and check <code>if (to.lock.tryLock())</code>; inside an inner <code>try</code> debit/credit and <code>return true;</code>, releasing <code>to.lock</code> in the inner <code>finally</code> and <code>from.lock</code> in the outer <code>finally</code>. If both were not acquired, check <code>if (System.nanoTime() &gt; stopTime) return false;</code> and sleep <code>fixedDelay + Math.abs(rnd.nextLong() % randMod)</code> nanoseconds before retrying.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer writes <code>lock.lockInterruptibly(); try { ... } finally { lock.unlock(); }</code> inside a <code>try</code> block that wraps both <code>lockInterruptibly()</code> and the body: <code>try { lock.lockInterruptibly(); work(); } finally { lock.unlock(); }</code>. What happens when another thread interrupts this thread while it is waiting for the lock?</summary>
+            <div class="qa-answer">
+              <code>lockInterruptibly()</code> throws <code>InterruptedException</code> without acquiring the lock, control jumps straight to <code>finally</code>, and <code>lock.unlock()</code> throws <code>IllegalMonitorStateException</code>—completely swallowing the <code>InterruptedException</code>! Always place <code>lock.lockInterruptibly()</code> <em>before</em> the <code>try { ... } finally { lock.unlock(); }</code> block.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Two threads repeatedly call <code>transferMoney(A, B)</code> and <code>transferMoney(B, A)</code> using polled <code>tryLock()</code> with a fixed 10 ms sleep on failure. Why can progress still stall?</summary>
+            <div class="qa-answer">
+              With a purely fixed retry delay, both threads can wake up in lockstep, each grab its first lock, fail on the second, release, sleep 10 ms, and collide again—creating <strong>livelock</strong>. Adding a randomized delay component breaks symmetry so one thread acquires both locks.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 13.2 -->
+    <article id="sec-13-2" class="item-card">
+      <div class="item-header">
+        <h3>13.2: Performance Considerations</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=190" target="_blank" rel="noopener">PDF p. 190</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>In Java 5.0, intrinsic locking suffered severe throughput collapse under multi-thread contention compared to <code>ReentrantLock</code>, leading some developers to treat <code>ReentrantLock</code> as universally faster. Understanding why contended lock performance depends on JVM and hardware implementation—fewer system calls, fewer context switches, and less memory-bus synchronization traffic—prevents locking in risky complexity for temporary JVM microbenchmark wins.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Choosing a lock solely because a 2005 benchmark said it was faster is like buying a manual-transmission race car because automatic transmissions slipped ten years ago. By the next model year (Java 6), the automatic transmission got the exact same shift logic under the hood—and now both cars post nearly identical lap times on the same track, except the manual car stalls if you ever forget to release the clutch in <code>finally</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>What makes a lock fast under contention:</strong> Minimizing OS system calls, avoiding thread suspension/context switches, and reducing cache-coherence traffic on the shared memory bus.</li>
+            <li><strong>Java 5.0 vs. Java 6 shift:</strong> On Java 5.0, intrinsic lock throughput plummeted going from 1 thread to 2+ threads while <code>ReentrantLock</code> scaled smoothly. Java 6 upgraded intrinsic monitor management to use an algorithm similar to <code>ReentrantLock</code>, closing most of the scalability gap.</li>
+            <li><strong>Benchmarking lesson:</strong> "X is faster than Y" is short-lived and sensitive to CPU architecture, core count, cache size, and JVM release.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Rewriting clean synchronized code to ReentrantLock purely on hearsay:
+private final Lock lock = new ReentrantLock();
+public V get(K k) {
+    lock.lock();
+    try { return map.get(k); }
+    finally { lock.unlock(); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Keep synchronized unless profiling on your target JVM proves a gap
+// or you need an explicit Lock feature (tryLock, interruptibility, fairness)
+public synchronized V get(K k) {
+    return map.get(k);
+}
+// Or use ConcurrentHashMap to eliminate the single-lock bottleneck altogether</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Prematurely replacing <code>synchronized</code> with <code>ReentrantLock</code> trades automatic JVM cleanup and lock elision/coarsening opportunities for manual <code>finally</code> risk with negligible gain on modern JVMs.</li>
+            <li><strong>When NOT to use:</strong> Do not switch from <code>synchronized</code> to <code>ReentrantLock</code> for performance reasons without profiling on your actual production JVM and workload (unless stuck on Java 5.0 with proven monitor contention).</li>
+            <li><strong>How it breaks:</strong> Measuring single-threaded or outdated-JVM lock benchmarks leads teams to adopt verbose explicit locking across codebases where lock contention isn't even the bottleneck—or where reducing lock scope/granularity (e.g., <code>ConcurrentHashMap</code>) is what actually fixes scalability.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Explain the three low-level resource costs that determine contended lock scalability, and why Java 5.0's gap between <code>synchronized</code> and <code>ReentrantLock</code> largely disappeared in Java 6.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Contended lock overhead comes from (1) OS system calls, (2) thread suspension and context switches, and (3) memory-synchronization traffic on the shared memory bus. In Java 5.0, <code>ReentrantLock</code> minimized these far better than intrinsic monitors, whereas Java 6 adopted an improved intrinsic-lock management algorithm similar to <code>ReentrantLock</code>'s, closing the scalability gap.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: During a code review on Java 17, an engineer proposes replacing all <code>synchronized</code> blocks in a service with <code>ReentrantLock</code> citing JCIP Figure 13.1's 4x speedup. How do you respond?</summary>
+            <div class="qa-answer">
+              Point out that Figure 13.1 showed that speedup only on <strong>Java 5.0</strong>; even by Java 6 the two curves converged, and modern JVMs further optimize intrinsic locks (biased/adaptive locking, lock coarsening, lock elision). Without a profiler showing lock-feature needs or monitor contention, keep <code>synchronized</code>.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A 4-thread benchmark of a synchronized <code>HashMap</code> saturates on a 4-core server. Why is switching to <code>ReentrantLock</code> rarely the right architectural fix?</summary>
+            <div class="qa-answer">
+              Both still serialize all threads onto a single mutual-exclusion lock. Real scalability comes from reducing lock contention (lock striping/splitting as in <code>ConcurrentHashMap</code>, shorter hold times, or non-blocking algorithms), not swapping one single mutex for another.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 13.3 -->
+    <article id="sec-13-3" class="item-card">
+      <div class="item-header">
+        <h3>13.3: Fairness</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=191" target="_blank" rel="noopener">PDF p. 191</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a lock becomes free while waiting threads are suspended, strictly enforcing FIFO acquisition forces the OS/JVM to suspend any newly arriving thread and wait for the head-of-queue thread to wake up and resume—leaving the lock idle during that wakeup latency. Non-fair locks permit <em>barging</em> to keep CPU cores productive, while <code>new ReentrantLock(true)</code> offers an explicit opt-in for rare algorithms that strictly require FIFO queuing to prevent starvation.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine an airport check-in counter: thread B is waiting in a nap lounge across the terminal (suspended). When thread A finishes, a clerk calls B—who takes 30 seconds to wake up and walk over. Under a <strong>non-fair</strong> lock, if thread C walks right up to the empty counter, finishes a 2-second question, and leaves before B even arrives at the desk, B still gets served at the exact same moment while C got done early! Under a <strong>fair</strong> lock, C is forced to walk to the back of the nap lounge and go to sleep, leaving the counter empty while everyone waits for wakeups.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Non-fair (default <code>new ReentrantLock()</code>):</strong> A requesting thread is queued <em>only</em> if the lock is currently held; if it happens to be free at that instant, the caller barges ahead of sleeping waiters (it doesn't go out of its way to barge, it simply doesn't block barging).</li>
+            <li><strong>Fair (<code>new ReentrantLock(true)</code>):</strong> A requesting thread is queued if the lock is held <em>or</em> if other threads are already waiting in the queue, enforcing FIFO acquisition order.</li>
+            <li><strong>Critical exception — polled <code>tryLock()</code>:</strong> Calling zero-argument <code>tryLock()</code> <em>always barges</em>, even on a fair <code>ReentrantLock</code> (to avoid barging with a timeout, use <code>tryLock(0, TimeUnit.NANOSECONDS)</code> or timed <code>tryLock</code>).</li>
+            <li><strong>When fair locks help vs. hurt:</strong> Under heavy contention on short critical sections, fairness incurs up to ~2 orders of magnitude throughput loss (Figure 13.2). Fair locks work best when hold times or intervals between lock requests are relatively long.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Paying ~100x fairness penalty by default on short critical sections
+private final Lock lock = new ReentrantLock(true);
+
+// Also deceptive: thinking tryLock() respects fair ordering
+if (lock.tryLock()) { // ALWAYS barges even when fair == true!
+    try { ... } finally { lock.unlock(); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Default non-fair lock: statistical fairness + high throughput
+private final Lock lock = new ReentrantLock();
+
+// Only enable fairness when long hold times or strict FIFO correctness demand it
+private final Lock longWorkFairLock = new ReentrantLock(true);</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Fair queuing causes dramatic context-switch and thread-suspension overhead—nearly two orders of magnitude slower than non-fair locking in JCIP's contested map benchmark (Figure 13.2).</li>
+            <li><strong>When NOT to use:</strong> Do not pay for fairness unless profiling shows actual thread starvation or your algorithm's correctness strictly requires FIFO lock acquisition. Intrinsic <code>synchronized</code> locks are non-fair and production JVMs provide statistical fairness, which suffices for almost all workloads.</li>
+            <li><strong>How it breaks:</strong> Using zero-argument <code>tryLock()</code> on a fair lock silently bypasses the queue (barging); conversely, turning on <code>fair=true</code> "just to be safe" on a hot shared lock can cripple application throughput.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Why do non-fair locks outperform fair locks under heavy contention, and under what two workload characteristics do fair locks become competitive?</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Resuming a suspended thread involves significant delay; non-fair locks allow an already-running thread to acquire, use, and release an unheld lock during that wakeup window, increasing total throughput without delaying the waking thread. Fair locks perform best when lock hold times are relatively long or the mean time between lock requests is relatively long (making the wakeup-window barging case rare).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An engineer creates <code>new ReentrantLock(true)</code> to guarantee strict FIFO entry, then uses <code>if (lock.tryLock())</code> in a fast-path method. Why can a newly arrived thread still jump ahead of queued threads?</summary>
+            <div class="qa-answer">
+              In <code>ReentrantLock</code> (and <code>Semaphore</code>), the zero-argument polled <code>tryLock()</code> intentionally <strong>always barges</strong>, even on a fair lock, because if the lock is currently unheld it takes it immediately without inspecting the wait queue.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Does switching from <code>synchronized</code> to default <code>new ReentrantLock()</code> worsen lock starvation risk?</summary>
+            <div class="qa-answer">
+              No. The JLS does not require <code>synchronized</code> to be fair, and production JVMs implement intrinsic locks non-fairly with only statistical fairness guarantees. Default non-fair <code>ReentrantLock</code> simply makes explicit the non-fairness that intrinsic locks always had.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 13.4 -->
+    <article id="sec-13-4" class="item-card">
+      <div class="item-header">
+        <h3>13.4: Choosing Between Synchronized and ReentrantLock</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=192" target="_blank" rel="noopener">PDF p. 192</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p><code>ReentrantLock</code> is not a replacement for <code>synchronized</code>; it is an advanced tool for the specific cases where intrinsic locking is impractical. Choosing between them balances safety, diagnostics, and future JVM optimizations (<code>synchronized</code>) against specialized control-flow features (<code>ReentrantLock</code>).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p><code>synchronized</code> is a compiler-verified seat belt that clicks in automatically and logs which seat you were in if a crash happens; <code>ReentrantLock</code> is a racing harness with quick-release pins. You don't put a racing harness in a family sedan—you only install it when you genuinely need quick-release (<code>tryLock</code>, <code>lockInterruptibly</code>, fairness, or hand-over-hand unlocking) that a standard seat belt cannot do.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Default to <code>synchronized</code>:</strong> Concise, familiar, cannot leak locks on exceptions, and avoids mixing locking idioms within a codebase.</li>
+            <li><strong>Diagnostic advantage:</strong> Thread dumps tie intrinsic lock acquisitions directly to exact stack frames and detect intrinsic deadlocks natively. (Java 5.0 had zero thread-dump visibility for <code>ReentrantLock</code>; Java 6 added lock-ownership reporting via management interfaces, yet non-block-structured <code>ReentrantLock</code> acquisitions still cannot be tied to specific stack frames.)</li>
+            <li><strong>JVM optimization advantage:</strong> Because <code>synchronized</code> is built into the bytecode/JVM, the JIT can apply <em>lock elision</em> (via escape analysis on thread-confined objects) and <em>lock coarsening</em>—optimizations far harder for library-based locks.</li>
+            <li><strong>When to choose <code>ReentrantLock</code>:</strong> Only when you specifically need polled/timed <code>tryLock</code>, <code>lockInterruptibly</code>, fair queuing, non-block-structured locking, or multiple <code>Condition</code> objects (Chapter 14).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Mixing synchronized and ReentrantLock on the same abstraction,
+// or using ReentrantLock without needing any Lock-specific feature
+public class Counter {
+    private final ReentrantLock lock = new ReentrantLock();
+    private int count;
+    public int inc() {
+        lock.lock();
+        try { return ++count; } finally { lock.unlock(); }
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Prefer synchronized for standard mutual exclusion
+public class Counter {
+    @GuardedBy("this") private int count;
+    public synchronized int inc() {
+        return ++count;
+    }
+}
+// Use ReentrantLock only when tryLock / lockInterruptibly /
+// fair queuing / multiple Conditions are required</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Adopting <code>ReentrantLock</code> needlessly forfeits automatic release, stack-frame lock diagnostics in thread dumps, and JIT lock elision/coarsening.</li>
+            <li><strong>When NOT to use:</strong> Whenever <code>synchronized</code> satisfies the functional requirements—even if you vaguely suspect <code>ReentrantLock</code> might be faster.</li>
+            <li><strong>How it breaks:</strong> Mixing <code>synchronized</code> and <code>ReentrantLock</code> in the same class leads maintainers to accidentally guard the same state with two different locks (broken mutual exclusion), or forget <code>finally { lock.unlock(); }</code> on an early return path.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>List the 5 specific capabilities that justify choosing <code>ReentrantLock</code> over <code>synchronized</code>, and 3 reasons to prefer <code>synchronized</code> when none of those 5 are needed.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Choose <code>ReentrantLock</code> when you need: (1) polled acquisition (<code>tryLock()</code>), (2) timed acquisition (<code>tryLock(timeout, unit)</code>), (3) interruptible acquisition (<code>lockInterruptibly()</code>), (4) fair queuing, or (5) non-block-structured locking (or multiple <code>Condition</code> wait sets). Otherwise prefer <code>synchronized</code> for: (1) automatic lock release (no forgotten <code>finally</code>), (2) stack-frame-level lock ownership in thread dumps, and (3) JVM optimizations like lock elision and lock coarsening.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In production under Java 6+, a thread dump shows a deadlock involving a <code>ReentrantLock</code>. What diagnostic detail do you still lose compared to an intrinsic <code>synchronized</code> deadlock?</summary>
+            <div class="qa-answer">
+              Although Java 6 management/monitoring interfaces register <code>ReentrantLock</code> ownership in thread dumps, because <code>ReentrantLock</code> is not block-structured, the JVM still <strong>cannot tie lock acquisitions to specific stack frames</strong> the way it does for <code>synchronized</code> blocks.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A local helper object is confined to one thread and calls a <code>synchronized</code> method inside a loop. Why does <code>synchronized</code> potentially run with zero locking overhead while <code>ReentrantLock</code> likely still pays CAS costs?</summary>
+            <div class="qa-answer">
+              Because <code>synchronized</code> is a JVM language primitive, escape analysis can perform <strong>lock elision</strong> (and <strong>lock coarsening</strong> across adjacent blocks), whereas library-based <code>ReentrantLock</code> relies on explicit CAS/AQS state updates that the JIT is far less likely to elide.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 13.5 -->
+    <article id="sec-13-5" class="item-card">
+      <div class="item-header">
+        <h3>13.5: Read-write Locks</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=192" target="_blank" rel="noopener">PDF p. 192</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Mutual exclusion prevents writer/writer and writer/reader conflicts, but it also needlessly blocks reader/reader overlap—serializing read-mostly data structures even when no thread is mutating them. <code>ReadWriteLock</code> relaxes mutual exclusion to allow either <em>multiple concurrent readers</em> or a <em>single exclusive writer</em>, boosting multiprocessor scalability when reads dominate and lock hold times are nontrivial.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A <code>ReadWriteLock</code> is like a museum gallery with a priceless painting: any number of visitors (readers) can walk in and view the painting simultaneously as long as nobody is touching it, but when the art restorer (writer) needs to retouch the canvas, the gallery clears out completely and locks the door until the restoration is finished. Note: if a visitor suddenly pulls out a paintbrush mid-visit (trying to <em>upgrade</em> from read lock to write lock), they'd deadlock waiting for the other visitors—and themselves—to leave!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Two views, one integrated lock:</strong> <code>ReadWriteLock</code> exposes <code>readLock()</code> and <code>writeLock()</code>, which coordinate internally on the same shared state (both implement <code>Lock</code>).</li>
+            <li><strong>Implementation policy axes:</strong> Read-write locks vary in <em>release preference</em> (readers vs. writers vs. arrival order), <em>reader barging</em> (allowing new readers while a writer waits risks writer starvation), <em>reentrancy</em>, <em>downgrading</em> (write &rarr; read), and <em>upgrading</em> (read &rarr; write).</li>
+            <li><strong><code>ReentrantReadWriteLock</code> semantics:</strong> Both read and write locks are reentrant; supports fair (longest-waiting preference; stops new readers once a writer queues) and non-fair (default, unspecified order) modes. Permits <strong>downgrading</strong> (acquire read lock while holding write lock, then release write lock), but <strong>forbids upgrading</strong> (attempting to acquire write lock while holding read lock deadlocks!).</li>
+            <li><strong>Java 5.0 vs. Java 6 reader tracking:</strong> Java 5.0 tracked only a count of active readers (like a semaphore), making fair reentrant reads deadlock-prone; Java 6 tracks individual reader thread identities.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// DEADLOCK: upgrading from readLock to writeLock
+r.lock();
+try {
+    if (!cacheValid) {
+        w.lock(); // blocks forever waiting for r to be released (by us!)
+        try { rebuildCache(); } finally { w.unlock(); }
+    }
+} finally {
+    r.unlock();
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Release readLock, acquire writeLock, re-check condition,
+// and optionally downgrade writeLock -&gt; readLock safely
+r.lock();
+if (!cacheValid) {
+    r.unlock();
+    w.lock();
+    try {
+        if (!cacheValid) { rebuildCache(); }
+        r.lock(); // downgrade while holding w!
+    } finally {
+        w.unlock(); // still holds r safely
+    }
+}
+try {
+    return useCache();
+} finally {
+    r.unlock();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>ReadWriteLock</code> has greater internal bookkeeping complexity than an exclusive <code>ReentrantLock</code> or <code>synchronized</code>; for short read operations or write-heavy workloads it performs <em>worse</em> than an exclusive lock. Always profile!</li>
+            <li><strong>When NOT to use:</strong> For hash-based maps, prefer <code>ConcurrentHashMap</code> over wrapping a <code>HashMap</code> in <code>ReadWriteMap</code> (Listing 13.7)—use <code>ReadWriteMap</code> only for alternative <code>Map</code> implementations like <code>LinkedHashMap</code>, or when reads hold the lock moderately long (e.g., searching an <code>ArrayList</code>, Figure 13.3).</li>
+            <li><strong>How it breaks:</strong> Attempting a read-to-write lock upgrade immediately deadlocks in <code>ReentrantReadWriteLock</code>. In non-fair mode or reader-barging implementations, continuous reader traffic can starve waiting writers.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Write a minimal thread-safe <code>ReadWriteMap&lt;K, V&gt;</code> wrapper (Listing 13.7) around a non-thread-safe <code>Map&lt;K, V&gt;</code> (such as <code>LinkedHashMap</code>) using <code>ReentrantReadWriteLock</code>, implementing <code>put</code> and <code>get</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Hold <code>private final ReadWriteLock lock = new ReentrantReadWriteLock();</code>, <code>r = lock.readLock();</code>, <code>w = lock.writeLock();</code>. In <code>put(K key, V value)</code>, call <code>w.lock(); try { return map.put(key, value); } finally { w.unlock(); }</code>. In <code>get(Object key)</code>, call <code>r.lock(); try { return map.get(key); } finally { r.unlock(); }</code>. (<code>ReadWriteMap</code> intentionally omits implementing <code>Map</code> directly because view methods like <code>entrySet()</code>/<code>values()</code> would expose unguarded live views.)
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Two threads both hold <code>rrwl.readLock()</code> and both decide they need to mutate the guarded structure by calling <code>rrwl.writeLock().lock()</code> before releasing the read lock. What happens?</summary>
+            <div class="qa-answer">
+              Immediate <strong>deadlock</strong> (even with a single thread doing an upgrade!): <code>ReentrantReadWriteLock</code> does not support lock upgrading from reader to writer because neither thread can acquire the exclusive write lock while any read lock—including its own—is still held.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did Java 6 change <code>ReentrantReadWriteLock</code>'s read lock from tracking only an integer count of active readers (Java 5.0) to tracking the identity of each reading thread?</summary>
+            <div class="qa-answer">
+              With only a count, a fair <code>ReentrantReadWriteLock</code> cannot distinguish a brand-new reader (which must queue behind a waiting writer) from an existing reader making a <em>reentrant</em> <code>readLock().lock()</code> call—causing reentrant reads to deadlock behind a queued writer. Tracking reader identities solves this.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="12-testing-concurrent-programs.html">&larr; Ch 12 (Testing)</a>
+      <a class="btn btn-primary" href="14-building-custom-synchronizers.html">Next: Ch 14 (Custom Synchronizers) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

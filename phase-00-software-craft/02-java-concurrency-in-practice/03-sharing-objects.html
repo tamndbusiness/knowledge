@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 3: Sharing Objects — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 3 (Sections 3.1–3.5)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=39" target="_blank" rel="noopener">Open PDF (p. 39)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch03">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 3 · Sections 3.1–3.5</span>
+      <h1>Sharing Objects</h1>
+      <p>Synchronization is not only about mutual exclusion—it is equally about memory visibility and safe publication. Learn why unsynchronized reads observe stale or reordered values, how <code>this</code> escapes constructors, and how thread confinement, immutability, and safe publication idioms eliminate visibility bugs.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-3-1">3.1 Visibility</a>
+        <a href="#sec-3-2">3.2 Publication &amp; Escape</a>
+        <a href="#sec-3-3">3.3 Thread Confinement</a>
+        <a href="#sec-3-4">3.4 Immutability</a>
+        <a href="#sec-3-5">3.5 Safe Publication</a>
+      </nav>
+    </div>
+
+    <!-- SECTION 3.1 -->
+    <article id="sec-3-1" class="item-card">
+      <div class="item-header">
+        <h3>3.1: Visibility</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=39" target="_blank" rel="noopener">PDF p. 39</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>To extract maximum speed from modern CPUs, the Java Memory Model allows compilers and processors to cache variables in registers/CPU caches and reorder independent instructions—so long as single-threaded execution appears unchanged. Without synchronization, another thread may never see a write (stale data), may see writes out of program order (reordering), or may even read torn halves of a non-volatile 64-bit <code>long</code> or <code>double</code>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of threads without synchronization like two accountants working on private scratchpads before ever syncing with the shared ledger. In <code>NoVisibility</code>, the main thread scribbles <code>number = 42</code> and <code>ready = true</code> on its desk; the reader thread may stare at its own cached sticky note saying <code>ready = false</code> forever (especially when the <code>-server</code> JIT hoists the check out of a loop), or see the <code>ready = true</code> sticky note blow across the room before <code>number = 42</code> arrives and print <code>0</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Stale data &amp; reordering (<code>NoVisibility</code>, <code>MutableInteger</code>):</strong> Reading without synchronization (like <code>READ_UNCOMMITTED</code>, or worse—arbitrarily stale) can see stale values or reordered writes; both getters and setters must synchronize on the same lock (<code>SynchronizedInteger</code>).</li>
+            <li><strong>Out-of-thin-air 64-bit exception:</strong> JVM fetches/stores are atomic except for non-<code>volatile</code> 64-bit <code>long</code> and <code>double</code>, which the JVM may split into two 32-bit operations—allowing a reader to combine high 32 bits of one write with low 32 bits of another.</li>
+            <li><strong>Locking for visibility:</strong> When Thread A exits a <code>synchronized</code> block and Thread B subsequently enters a block guarded by the <em>same</em> lock, everything visible to A before releasing the lock becomes visible to B.</li>
+            <li><strong><code>volatile</code> variables:</strong> A weaker, non-blocking synchronization mechanism preventing register caching and reordering; writing a <code>volatile</code> has release semantics and reading has acquire semantics. Safe only when writes don't depend on current value (e.g., status flags like <code>volatile boolean asleep</code>), the variable participates in no multi-variable invariants, and no locking is otherwise needed.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>public class NoVisibility {
+    private static boolean ready; // unsynchronized!
+    private static int number;
+
+    private static class ReaderThread extends Thread {
+        public void run() {
+            while (!ready) // server JIT may hoist into infinite loop
+                Thread.yield();
+            System.out.println(number); // could even print 0!
+        }
+    }
+    public static void main(String[] args) {
+        new ReaderThread().start();
+        number = 42;
+        ready = true;
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// For general state: synchronize BOTH reads and writes on the same lock
+@ThreadSafe
+public class SynchronizedInteger {
+    @GuardedBy("this") private int value;
+    public synchronized int get() { return value; }
+    public synchronized void set(int value) { this.value = value; }
+}
+
+// For independent status/shutdown flags: use volatile
+volatile boolean asleep;
+while (!asleep)
+    countSomeSheep();</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>volatile</code> avoids locking and blocking overhead, but guarantees <em>only visibility</em>—not atomicity for compound actions like <code>count++</code>.</li>
+            <li><strong>When NOT to use:</strong> Never use <code>volatile</code> for read-modify-write counters updated by multiple threads, or for variables constrained by invariants with other fields; never rely on <code>-client</code> JVM testing to hide missing <code>volatile</code> (always test with <code>-server</code>).</li>
+            <li><strong>How it breaks:</strong> Synchronizing only <code>set()</code> on <code>MutableInteger</code> while leaving <code>get()</code> unsynchronized still allows threads calling <code>get()</code> to observe stale values indefinitely.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the three criteria that must all hold before using a <code>volatile</code> variable instead of locking, and explain what two surprising outputs <code>NoVisibility</code> can produce.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>NoVisibility</code> can (1) loop forever if <code>ready</code> never becomes visible to <code>ReaderThread</code>, or (2) print <code>0</code> if the write to <code>ready</code> becomes visible before the write to <code>number</code> due to reordering. Three <code>volatile</code> criteria: (1) writes do not depend on the variable's current value (or only a single thread ever updates it); (2) the variable does not participate in invariants with other state variables; and (3) locking is not required for any other reason while accessing the variable.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A shared <code>private long latestTimestamp;</code> is written by Thread A and read without locking by Thread B, and you don't care if B sees a slightly stale timestamp. Is this safe?</summary>
+            <div class="qa-answer">
+              No! Because <code>long</code> and <code>double</code> are 64-bit, non-<code>volatile</code> unsynchronized access lacks out-of-thin-air safety: Thread B could read the high 32 bits of one timestamp combined with the low 32 bits of another, observing a completely bogus value. Declare it <code>volatile</code> or guard it with a lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Thread A writes several non-volatile fields <code>x = 1; y = 2;</code> and then writes <code>volatile boolean initialized = true;</code>. Thread B reads <code>initialized</code> and sees <code>true</code>, then reads <code>x</code> and <code>y</code>. What is guaranteed?</summary>
+            <div class="qa-answer">
+              Writing a <code>volatile</code> variable has memory semantics like exiting a synchronized block, and reading it has semantics like entering one: all variables visible to Thread A prior to writing <code>initialized</code> become visible to Thread B after B reads <code>initialized == true</code>. (However, JCIP warns not to overuse subtle piggybacking where locking would be clearer.)
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 3.2 -->
+    <article id="sec-3-2" class="item-card">
+      <div class="item-header">
+        <h3>3.2: Publication and Escape</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=42" target="_blank" rel="noopener">PDF p. 42</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Encapsulation and invariants only hold if internal mutable objects stay inside their intended scope. <strong>Publishing</strong> an object makes it visible outside its scope; when an object is published unintentionally—or before its constructor completes—it has <strong>escaped</strong>, allowing other threads to mutate private state or observe a half-constructed object whose invariants do not yet hold.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Publishing <code>this</code> inside a constructor (<code>ThisEscape</code>) is like handing out keys to a house while the contractors are still pouring the concrete foundation and haven't put up the walls yet. Even if registering the listener is the <em>very last line</em> of your constructor, another thread can immediately walk in via that callback and trip over uninitialized <code>final</code> or invariant fields.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Direct &amp; transitive publication:</strong> Storing a reference in a <code>public static</code> field (<code>knownSecrets</code>), returning a private mutable array from a non-private getter (<code>UnsafeStates.getStates()</code>), or adding an item to a published collection publishes all reachable objects.</li>
+            <li><strong>Alien methods:</strong> Passing an object to any method whose behavior is not fully specified by your class (external methods or non-<code>private</code>/non-<code>final</code> overrideable methods) counts as publication.</li>
+            <li><strong>Implicit <code>this</code> escape (<code>ThisEscape</code>):</strong> Creating and registering an inner class (like an anonymous <code>EventListener</code>) inside a constructor implicitly passes the hidden enclosing <code>this</code> reference before construction finishes. Starting a <code>Thread</code> in a constructor does the same.</li>
+            <li><strong>Safe construction (<code>SafeListener</code>):</strong> Keep the constructor <code>private</code> (build the inner listener without registering it yet) and publish/register it only <em>after</em> construction returns inside a <code>public static</code> factory method (<code>newInstance</code>).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Implicitly publishes 'this' before constructor completes!
+public class ThisEscape {
+    public ThisEscape(EventSource source) {
+        source.registerListener(
+            new EventListener() {
+                public void onEvent(Event e) {
+                    doSomething(e); // sees partially constructed 'this'!
+                }
+            });
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Private constructor + static factory prevents 'this' escape
+public class SafeListener {
+    private final EventListener listener;
+
+    private SafeListener() {
+        listener = new EventListener() {
+            public void onEvent(Event e) {
+                doSomething(e);
+            }
+        };
+    }
+
+    public static SafeListener newInstance(EventSource source) {
+        SafeListener safe = new SafeListener();
+        source.registerListener(safe.listener);
+        return safe;
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Factory methods or explicit <code>start()</code>/<code>initialize()</code> lifecycle methods add one extra method call compared to doing everything inside a constructor, in exchange for guaranteed proper construction.</li>
+            <li><strong>When NOT to use:</strong> Never start a thread, register an event listener, or invoke an overrideable (non-<code>private</code>, non-<code>final</code>) instance method from inside a constructor.</li>
+            <li><strong>How it breaks:</strong> Even if registering a listener is the last line of the constructor, an event can fire immediately on another thread—or JMM <code>final</code>-field initialization safety guarantees are voided because <code>this</code> escaped during construction.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the three classic ways the <code>this</code> reference can escape during construction, and explain how <code>SafeListener</code> prevents it.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Three ways <code>this</code> escapes during construction: (1) publishing an inner-class instance (like an anonymous <code>EventListener</code>) from the constructor; (2) creating <em>and starting</em> a <code>Thread</code> from the constructor (instead of exposing a separate <code>start()</code> method); and (3) calling an overrideable instance method (neither <code>private</code> nor <code>final</code>) from the constructor. <code>SafeListener</code> uses a <code>private</code> constructor to initialize the listener without publishing it, then registers it in a <code>public static</code> factory method after the constructor returns.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Is it safe to <em>instantiate</em> a background <code>Thread</code> inside a constructor as long as you do not call <code>thread.start()</code> until a separate <code>start()</code> method is invoked later?</summary>
+            <div class="qa-answer">
+              Yes. Creating the <code>Thread</code> in the constructor is fine; what breaks proper construction is <em>starting</em> it immediately from the constructor, which lets the new thread observe the enclosing object before construction completes.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A class has a <code>private String[] states = { "AK", "AL" };</code> field and returns it directly from <code>public String[] getStates()</code>. Why is this an escape bug even though <code>states</code> is <code>private</code>?</summary>
+            <div class="qa-answer">
+              Returning the array reference from a non-private method publishes the mutable array itself—any caller can mutate <code>getStates()[0]</code> concurrently, violating encapsulation and thread safety (<code>UnsafeStates</code>).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 3.3 -->
+    <article id="sec-3-3" class="item-card">
+      <div class="item-header">
+        <h3>3.3: Thread Confinement</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=44" target="_blank" rel="noopener">PDF p. 44</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Shared mutable state requires synchronization, so one of the simplest ways to achieve thread safety is <em>not to share</em>. When an object is accessed exclusively by a single thread—whether by architectural discipline (ad-hoc), local method scope (stack confinement), or per-thread storage (<code>ThreadLocal</code>)—usage is automatically thread-safe even if the confined object itself is not thread-safe.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Instead of putting locks on a communal stapler, give every worker their own stapler! <strong>Stack confinement</strong> is keeping your own scratchpad inside your desk drawer during one task (only you can touch it, as long as you don't hand the page out). <strong><code>ThreadLocal</code></strong> is a personal locker assigned to each employee by badge number: everyone calls the same locker-room method <code>connectionHolder.get()</code>, yet each thread pulls out its own private <code>Connection</code>.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Ad-hoc thread confinement:</strong> Enforced purely by implementation discipline (e.g., Swing's EDT or single-writer <code>volatile</code> read-modify-write where only one thread ever writes and others read).</li>
+            <li><strong>Stack confinement (<code>loadTheArk</code>):</strong> Local primitive variables live on the executing thread's private stack and can never be referenced by other threads; local object references (e.g., <code>SortedSet&lt;Animal&gt; animals = new TreeSet&lt;&gt;(...)</code>) stay confined so long as the reference never escapes the method.</li>
+            <li><strong><code>ThreadLocal&lt;T&gt;</code> (<code>ConnectionHolder</code>):</strong> Associates a separate value per thread via <code>get()</code>/<code>set()</code> and <code>initialValue()</code>; values are stored in the <code>Thread</code> object itself and become eligible for GC when the thread terminates.</li>
+            <li><strong>Pooled resource confinement:</strong> JDBC connection pools lend a non-thread-safe <code>Connection</code> to one request thread at a time and do not dispense it elsewhere until returned.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Sharing a non-thread-safe JDBC Connection via a static global field
+public class GlobalDb {
+    public static final Connection conn =
+        DriverManager.getConnection(DB_URL); // races across request threads!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Formal per-thread confinement via ThreadLocal (Listing 3.10)
+private static ThreadLocal&lt;Connection&gt; connectionHolder =
+    new ThreadLocal&lt;Connection&gt;() {
+        public Connection initialValue() {
+            return DriverManager.getConnection(DB_URL);
+        }
+    };
+
+public static Connection getConnection() {
+    return connectionHolder.get();
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Ad-hoc confinement is fragile because Java provides no compiler/language enforcement; <code>ThreadLocal</code> avoids passing context parameters everywhere, but introduces hidden global-like coupling and reduces reusability.</li>
+            <li><strong>When NOT to use:</strong> Do not use <code>ThreadLocal</code> for state meant to be shared globally (like an application-wide cache), and do not use it as a lazy substitute for clean dependency passing or for cheap allocations like small temporary buffers.</li>
+            <li><strong>How it breaks:</strong> Letting a stack-confined reference escape into a shared field or return value breaks confinement silently; abusing <code>ThreadLocal</code> in long-lived pooled threads without cleanup can also retain per-thread state across unrelated tasks.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, rank the three forms of thread confinement from most fragile to strongest, and explain why primitive local variables cannot violate stack confinement.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              From most fragile to strongest: (1) <strong>Ad-hoc thread confinement</strong> (no language support at all), (2) <strong>Stack confinement</strong> (local variables live on the thread's stack, though object references can still escape if published), and (3) <strong><code>ThreadLocal</code></strong> (formal per-thread isolation). Primitive local variables cannot violate stack confinement because Java provides no way to take a reference/pointer to a primitive local variable.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Under what exact condition is it safe to perform a read-modify-write operation (like <code>counter++</code>) on a shared <code>volatile</code> variable?</summary>
+            <div class="qa-answer">
+              Only when you enforce <strong>ad-hoc thread confinement on writes</strong>—guaranteeing that only a single thread ever writes to that <code>volatile</code> variable, while other threads only read it (the <code>volatile</code> modifier then guarantees visibility of updates).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did Java 5.0 remove the <code>ThreadLocal</code> 12-byte formatting buffer from <code>Integer.toString</code> and go back to allocating a new buffer per call?</summary>
+            <div class="qa-answer">
+              Modern JVM allocation for short-lived objects is very cheap; <code>ThreadLocal</code> lookup is only a performance win when the operation is extraordinarily frequent or the object allocation/initialization is genuinely expensive (like a DB connection).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 3.4 -->
+    <article id="sec-3-4" class="item-card">
+      <div class="item-header">
+        <h3>3.4: Immutability</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=47" target="_blank" rel="noopener">PDF p. 47</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Nearly all atomicity and visibility hazards—stale reads, lost updates, torn multi-field invariants—arise from multiple threads accessing mutable state. An <strong>immutable object</strong> whose state cannot change after construction has only one state for its entire lifetime, making it <em>inherently thread-safe</em> and freely shareable without locks or defensive copies.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A mutable cache is a whiteboard you keep erasing and rewriting while people read it—someone will inevitably read the new number next to the old factors. An immutable object (<code>OneValueCache</code>) is a laminated, printed card: once printed in the constructor, nobody can ever smudge it. To "update" the cache in <code>VolatileCachedFactorizer</code>, you simply print a brand-new laminated card and swap the <code>volatile</code> pointer on the bulletin board in one atomic reference assignment.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Three strict conditions for immutability:</strong> (1) Its state cannot be modified after construction; (2) all its fields are <code>final</code>; and (3) it is properly constructed (<code>this</code> does not escape during construction).</li>
+            <li><strong>Encapsulated mutable internals (<code>ThreeStooges</code>):</strong> An immutable class can wrap a mutable object (a <code>private final Set&lt;String&gt;</code>) as long as no code can mutate or obtain a reference to that internal structure after construction.</li>
+            <li><strong>Immutable holder + <code>volatile</code> reference (<code>OneValueCache</code> + <code>VolatileCachedFactorizer</code>):</strong> Group related fields (<code>lastNumber</code>, <code>lastFactors</code>) into an immutable class using defensive copies (<code>Arrays.copyOf</code>), and store it in a <code>volatile</code> field accessed once per path.</li>
+            <li><strong>Default to <code>final</code>:</strong> Just as fields should be <code>private</code> unless wider visibility is needed, make fields <code>final</code> unless they need to be mutable.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Missing defensive copy breaks immutability!
+public final class BrokenCache {
+    private final BigInteger lastNumber;
+    private final BigInteger[] lastFactors;
+
+    public BrokenCache(BigInteger i, BigInteger[] factors) {
+        lastNumber = i;
+        lastFactors = factors; // caller can mutate array later!
+    }
+    public BigInteger[] getFactors() {
+        return lastFactors; // caller can mutate internal array!
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@Immutable
+class OneValueCache {
+    private final BigInteger lastNumber;
+    private final BigInteger[] lastFactors;
+
+    public OneValueCache(BigInteger i, BigInteger[] factors) {
+        lastNumber  = i;
+        lastFactors = Arrays.copyOf(factors, factors.length);
+    }
+    public BigInteger[] getFactors(BigInteger i) {
+        if (lastNumber == null || !lastNumber.equals(i))
+            return null;
+        return Arrays.copyOf(lastFactors, lastFactors.length);
+    }
+}
+
+@ThreadSafe
+public class VolatileCachedFactorizer implements Servlet {
+    private volatile OneValueCache cache = new OneValueCache(null, null);
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = cache.getFactors(i);
+        if (factors == null) {
+            factors = factor(i);
+            cache = new OneValueCache(i, factors);
+        }
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Replacing immutable objects allocates new instances on updates, though modern JVM allocation and generational GC make this far cheaper than developers assume—and avoids locking and defensive-copying costs.</li>
+            <li><strong>When NOT to use:</strong> <code>volatile</code> + immutable holder works when each update replaces the whole tuple independently; if the new value must be computed atomically from the old value without lost updates (e.g., incrementing), use locking or CAS (<code>AtomicReference</code>).</li>
+            <li><strong>How it breaks:</strong> Making all fields <code>final</code> does <em>not</em> make an object immutable if any <code>final</code> field points to a mutable array or collection that escapes (like forgetting <code>Arrays.copyOf</code> in <code>OneValueCache</code>).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, state the three exact requirements for an object to be immutable according to JCIP, and explain why <code>VolatileCachedFactorizer</code> is thread-safe with zero locks.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Three requirements: (1) its state cannot be modified after construction; (2) all its fields are <code>final</code>; and (3) it is properly constructed (<code>this</code> does not escape during construction). <code>VolatileCachedFactorizer</code> is thread-safe because <code>OneValueCache</code> is immutable (capturing both related fields atomically in one object), <code>cache</code> is <code>volatile</code> (ensuring immediate visibility of the new instance), and each code path reads or writes <code>cache</code> only once.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>VolatileCachedFactorizer</code>, what happens if you forget <code>volatile</code> on the <code>cache</code> field even though <code>OneValueCache</code> is immutable?</summary>
+            <div class="qa-answer">
+              Consuming threads would never crash from torn <code>OneValueCache</code> fields (thanks to initialization safety of immutable objects), <em>but</em> without <code>volatile</code>, threads might keep reading a stale cached reference (e.g., the initial empty <code>OneValueCache(null, null)</code>) and miss updates indefinitely.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: In <code>OneValueCache</code>, why didn't the constructor check <code>factors != null</code> in the <code>new OneValueCache(null, null)</code> line—wait, what if <code>factors</code> is <code>null</code>?</summary>
+            <div class="qa-answer">
+              Good catch from reading carefully: in production code, <code>Arrays.copyOf(factors, factors.length)</code> would throw <code>NullPointerException</code> if <code>factors</code> is <code>null</code> (in JCIP Listing 3.13, initial dummy <code>new OneValueCache(null, null)</code> assumes a null-safe guard or non-null array). Always guard <code>factors == null ? null : Arrays.copyOf(...)</code> in real code!
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 3.5 -->
+    <article id="sec-3-5" class="item-card">
+      <div class="item-header">
+        <h3>3.5: Safe Publication</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=49" target="_blank" rel="noopener">PDF p. 49</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Storing a newly constructed object into a shared non-volatile field (<code>public Holder holder = new Holder(42);</code>) is <strong>unsafe publication</strong>: another thread can observe the up-to-date <code>holder</code> reference while simultaneously observing <em>stale default values</em> (<code>0</code>) for <code>holder.n</code>—even causing <code>if (n != n)</code> in <code>Holder.assertSanity()</code> to evaluate to <code>true</code> and throw <code>AssertionError</code>! Safe publication ensures both the object reference and its as-published state become visible together.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of publishing an object like mailing a newly furnished house key. Without safe publication, the postal service can deliver the key to Thread B before the furniture inside (<code>this.n = 42</code>) finishes moving in—Thread B walks in, sees <code>n == 0</code> on the first glance and <code>n == 42</code> a nanosecond later, so <code>n != n</code> triggers! Either make the furniture bolted down at birth (true <strong>immutability</strong> with <code>final</code> fields = JMM initialization safety), or hand the key across one of Java's four synchronized courier channels.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Initialization safety (Immutable objects):</strong> Properly constructed objects with all <code>final</code> fields and unmodified state can be safely accessed by any thread <em>even if published unsafely</em> without synchronization.</li>
+            <li><strong>Four Safe Publication Idioms (for non-immutable objects):</strong> (1) Initialize in a <code>static</code> initializer (<code>public static Holder holder = new Holder(42);</code>—JVM class-init synchronization); (2) store the reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) store it in a <code>final</code> field of a properly constructed object; or (4) store it in a field properly guarded by a lock (including inserting into <code>ConcurrentMap</code>, <code>synchronizedMap</code>, <code>BlockingQueue</code>, <code>CopyOnWriteArrayList</code>, <code>Future</code>, or <code>Exchanger</code>).</li>
+            <li><strong>Publication requirements by mutability:</strong> <em>Immutable</em> &rarr; any publication mechanism; <em>Effectively immutable</em> (not modified after publication, like <code>Date</code> stored in a <code>synchronizedMap</code>) &rarr; must be safely published, then no further locking needed; <em>Mutable</em> &rarr; must be safely published <strong>and</strong> thread-safe or guarded by a lock on every access.</li>
+            <li><strong>Document sharing rules of engagement:</strong> Thread-confined, Shared read-only, Shared thread-safe, or Guarded.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Unsafe publication: reader can observe n == 0 then n == 42!
+public Holder holder;
+public void initialize() { holder = new Holder(42); }
+
+public class Holder {
+    private int n; // non-final!
+    public Holder(int n) { this.n = n; }
+    public void assertSanity() {
+        if (n != n) throw new AssertionError("This statement is false.");
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Option A: Static initializer (safe publication via JVM class init)
+public static Holder holder = new Holder(42);
+
+// Option B: Immutable class (initialization safety even across plain fields)
+@Immutable
+public final class ImmutableHolder {
+    private final int n;
+    public ImmutableHolder(int n) { this.n = n; }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Static initializers and <code>final</code>-field immutables have zero runtime synchronization overhead; <em>effectively immutable</em> objects allow using legacy mutable types like <code>Date</code> safely without ongoing locks once safely published.</li>
+            <li><strong>When NOT to use:</strong> Safe publication <em>only</em> guarantees visibility of the object's state as of publication time—never treat safe publication as sufficient if the object is mutated afterward.</li>
+            <li><strong>How it breaks:</strong> Mutating an "effectively immutable" object after publication breaks lock-free readers; failing to safely publish a mutable or effectively immutable object exposes partially constructed default-initialized fields (from <code>Object</code>'s constructor).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the 4 safe publication idioms and state the exact publication + access rules for (a) immutable, (b) effectively immutable, and (c) mutable objects.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Four idioms: (1) static initializer; (2) storing reference in a <code>volatile</code> field or <code>AtomicReference</code>; (3) storing reference in a <code>final</code> field of a properly constructed object; (4) storing reference in a field properly guarded by a lock (including thread-safe collections). Rules: <strong>Immutable</strong> &rarr; publish any way; <strong>Effectively immutable</strong> &rarr; safely publish only; <strong>Mutable</strong> &rarr; safely publish AND be thread-safe or guarded by a lock on every access.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: How can <code>if (n != n)</code> inside <code>Holder.assertSanity()</code> possibly be <code>true</code> when <code>n</code> is never modified after the constructor?</summary>
+            <div class="qa-answer">
+              Because <code>Holder</code> was published unsafely and <code>n</code> is non-<code>final</code>. The <code>Object</code> superclass constructor writes default <code>0</code> to <code>n</code> before <code>Holder</code>'s constructor writes <code>42</code>. Without synchronization, another thread can read <code>n</code> twice and see stale <code>0</code> on the first read and <code>42</code> on the second read!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A servlet stores immutable-by-convention <code>java.util.Date</code> values into <code>Collections.synchronizedMap(new HashMap&lt;&gt;())</code> and never modifies a <code>Date</code> after inserting it. Do reader threads need to lock when calling <code>date.getTime()</code>?</summary>
+            <div class="qa-answer">
+              No. <code>Date</code> is used as an <strong>effectively immutable</strong> object, and placing it into a <code>synchronizedMap</code> safely publishes its state to any thread that retrieves it from the map. No further synchronization is needed for read-only access.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="02-thread-safety.html">&larr; Ch 2 (Thread Safety)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="04-composing-objects.html">Next: Ch 4 (Composing Objects) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

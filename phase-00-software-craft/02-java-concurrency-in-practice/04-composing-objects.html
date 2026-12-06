@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 4: Composing Objects — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 4 (Sections 4.1–4.5)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=53" target="_blank" rel="noopener">Open PDF (p. 53)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch04">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 4 · Sections 4.1–4.5</span>
+      <h1>Composing Objects</h1>
+      <p>How to design thread-safe classes systematically from state, invariants, and ownership—and how to compose components safely via instance confinement, the Java monitor pattern, delegation, composition over client-side locking, and clear synchronization documentation.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-4-1">4.1 Thread-Safe Class Design</a>
+        <a href="#sec-4-2">4.2 Instance Confinement</a>
+        <a href="#sec-4-3">4.3 Delegation</a>
+        <a href="#sec-4-4">4.4 Adding Functionality</a>
+        <a href="#sec-4-5">4.5 Documentation</a>
+      </nav>
+    </div>
+
+    <!-- SECTION 4.1 -->
+    <article id="sec-4-1" class="item-card">
+      <div class="item-header">
+        <h3>4.1: Designing a Thread-safe Class</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=53" target="_blank" rel="noopener">PDF p. 53</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Analyzing every raw memory access across an entire codebase does not scale. Encapsulation lets us prove a class is thread-safe locally by following three steps: (1) identify the variables forming its state, (2) identify the invariants and post-conditions constraining those variables, and (3) establish and document a synchronization policy that preserves them under concurrent access.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of designing a thread-safe class like designing an airlock: first inventory every gauge and valve inside (<em>state &amp; ownership</em>—e.g., a <code>HashMap</code> owns all its internal <code>Map.Entry</code> nodes too), write down the safety rules ("pressure stays &ge; 0", "door A &amp; door B never open together"—<em>invariants &amp; post-conditions</em>), and then write the operating manual saying which latch locks which valves (<em>synchronization policy</em>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Define state &amp; ownership:</strong> An object's logical state encompasses its fields plus any dependent objects it <em>owns</em> (e.g., <code>LinkedList</code> nodes, <code>HashMap</code> entries), excluding objects merely borrowed or stored on behalf of callers (like <code>HttpSession</code> attributes).</li>
+            <li><strong>Shrink the state space:</strong> Use <code>final</code> fields wherever possible so fewer states exist to analyze.</li>
+            <li><strong>Enforce invariants &amp; post-conditions:</strong> In <code>Counter</code>, invalid states (negative values) require encapsulating <code>value</code>; invalid transitions (<code>17 &rarr; 18</code>, overflow check at <code>Long.MAX_VALUE</code>) require making <code>increment()</code> atomic; multi-variable invariants (<code>lower &le; upper</code>) require holding one common lock across all participating variables.</li>
+            <li><strong>Handle state-dependent preconditions:</strong> Operations that cannot proceed when a precondition is false (e.g., taking from an empty queue) should wait using library synchronizers (<code>BlockingQueue</code>, <code>Semaphore</code>) rather than raw <code>wait</code>/<code>notify</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Exposed state + non-atomic post-condition check
+public class UnsafeCounter {
+    public long value = 0; // violates encapsulation; negative allowed!
+    public long increment() {
+        if (value == Long.MAX_VALUE) throw new IllegalStateException();
+        return ++value; // race + no synchronization policy
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public final class Counter {
+    @GuardedBy("this") private long value = 0;
+
+    public synchronized long getValue() {
+        return value;
+    }
+    public synchronized long increment() {
+        if (value == Long.MAX_VALUE)
+            throw new IllegalStateException("counter overflow");
+        return ++value;
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Strict encapsulation and single-lock policies simplify verification, whereas relaxing encapsulation for performance spreads synchronization burden across callers.</li>
+            <li><strong>When NOT to use:</strong> Do not hand-roll <code>wait</code>/<code>notify</code> for state-dependent preconditions when <code>BlockingQueue</code> or <code>Semaphore</code> already implements the waiting protocol safely.</li>
+            <li><strong>How it breaks:</strong> Updating one variable in a multi-variable invariant, releasing the lock, and then updating the second variable exposes an invalid intermediate state to other threads.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the three steps in the design process for a thread-safe class, and explain the difference between a <em>post-condition</em> (like <code>Counter.increment</code>) and a <em>state-dependent precondition</em>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Three steps: (1) identify the variables that form the object's state; (2) identify the invariants constraining those variables; (3) establish (and document) a synchronization policy for managing concurrent access. A <strong>post-condition</strong> constrains valid state transitions (e.g., if current count is 17, next state must be 18, requiring atomicity). A <strong>state-dependent precondition</strong> requires the object to be in a valid state before an operation can proceed (e.g., a queue must be nonempty before <code>take()</code>, allowing a thread to wait until another thread satisfies it).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You build a <code>HashMap</code> and store a mutable <code>Customer</code> object inside it. Which parts of the object graph does <code>HashMap</code> own as its logical state, and who owns <code>Customer</code>?</summary>
+            <div class="qa-answer">
+              <code>HashMap</code> owns its internal bucket array and <code>Map.Entry</code> objects—that is its logical state. The <code>Customer</code> object itself is <em>not</em> owned by <code>HashMap</code> (split ownership, like a servlet container storing <code>HttpSession</code> attributes); the application must ensure <code>Customer</code> is thread-safe, effectively immutable, or guarded by a lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: When does a state variable <em>not</em> impose state-transition atomicity constraints like <code>Counter</code> does?</summary>
+            <div class="qa-answer">
+              When the new value does not depend on the previous value—for example, updating a variable holding the latest sensor temperature reading (though visibility and any multi-variable invariants still apply).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 4.2 -->
+    <article id="sec-4-2" class="item-card">
+      <div class="item-header">
+        <h3>4.2: Instance Confinement</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=55" target="_blank" rel="noopener">PDF p. 55</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Many useful classes (<code>HashSet</code>, <code>ArrayList</code>, <code>MutablePoint</code>) are not thread-safe. By encapsulating an un-thread-safe object privately inside a wrapper class so no reference to it can ever escape—and guarding all access paths with one consistent lock—we achieve thread safety locally without inspecting the rest of the program.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of <code>PersonSet</code> or <code>MonitorVehicleTracker</code> like a museum curator locking a fragile, unarmored painting (<code>HashSet</code> or <code>MutablePoint</code>) inside a guarded vault. Nobody outside ever touches the original painting; visitors who ask for vehicle coordinates receive a photocopy (<code>deepCopy</code> / copy constructor), never the original mutable object—and if you use a <code>PrivateLock</code> instead of <code>this</code>, outsiders can't even tamper with your vault door lock.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Instance confinement (<code>PersonSet</code>):</strong> Keep <code>private final Set&lt;Person&gt; mySet = new HashSet&lt;&gt;()</code> private and guard every method touching it with <code>synchronized</code>; Decorator wrappers like <code>Collections.synchronizedList</code> use the same confinement trick.</li>
+            <li><strong>The Java Monitor Pattern:</strong> Encapsulate all mutable state and guard it with the object's own intrinsic lock (<code>this</code>), as in <code>Counter</code>, <code>Vector</code>, and <code>MonitorVehicleTracker</code>.</li>
+            <li><strong>Private lock object (<code>PrivateLock</code>):</strong> Guard state with <code>private final Object myLock = new Object()</code> instead of <code>this</code> so external clients cannot acquire your lock and interfere or cause deadlock.</li>
+            <li><strong>Defensive copying on return (<code>MonitorVehicleTracker</code>):</strong> Because <code>MutablePoint</code> is mutable and not thread-safe, <code>getLocations()</code> runs <code>deepCopy</code> (creating new <code>MutablePoint</code> copies inside an <code>unmodifiableMap</code>) and <code>getLocation()</code> returns <code>new MutablePoint(loc)</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Wrapping with unmodifiableMap alone leaks mutable MutablePoint references!
+public synchronized Map&lt;String, MutablePoint&gt; getLocations() {
+    return Collections.unmodifiableMap(new HashMap&lt;&gt;(locations));
+    // Caller can mutate loc.x directly without holding tracker's lock!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class MonitorVehicleTracker {
+    @GuardedBy("this")
+    private final Map&lt;String, MutablePoint&gt; locations;
+
+    public synchronized Map&lt;String, MutablePoint&gt; getLocations() {
+        return deepCopy(locations); // copies both map AND MutablePoint values
+    }
+    public synchronized void setLocation(String id, int x, int y) {
+        MutablePoint loc = locations.get(id);
+        if (loc == null) throw new IllegalArgumentException("No such ID: " + id);
+        loc.x = x; loc.y = y;
+    }
+}
+
+// Or encapsulate the lock itself so clients cannot lock on 'this':
+public class PrivateLock {
+    private final Object myLock = new Object();
+    @GuardedBy("myLock") Widget widget;
+    void someMethod() { synchronized (myLock) { /* access widget */ } }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>MonitorVehicleTracker.getLocations()</code> returns a consistent snapshot of the fleet, but holds the tracker's intrinsic lock for the entire <code>deepCopy</code>—degrading responsiveness if the fleet is very large—and callers don't see live updates without re-fetching.</li>
+            <li><strong>When NOT to use:</strong> Do not return shallow copies or expose iterators/inner classes of confined collections, and avoid intrinsic <code>this</code> locking if untrusted or external callers might lock on your instance (use <code>PrivateLock</code>).</li>
+            <li><strong>How it breaks:</strong> In <code>PersonSet</code>, <code>mySet</code> is safely confined, <em>but</em> if <code>Person</code> itself is mutable and returned/shared, callers still need synchronization around <code>Person</code>; similarly, <code>Collections.synchronizedList(list)</code> breaks confinement if the caller retains and mutates the original unwrapped <code>list</code> reference.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, give two advantages of using a <code>private final Object myLock = new Object()</code> over synchronizing on <code>this</code>, and explain why <code>deepCopy</code> in <code>MonitorVehicleTracker</code> cannot just use <code>new HashMap&lt;&gt;(m)</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Advantages of a private lock: (1) external client code cannot acquire the lock (preventing liveness bugs/deadlocks from misbehaving clients), and (2) you can verify the locking policy locally within the class without examining the entire program (plus different state variables can use different private locks). <code>new HashMap&lt;&gt;(m)</code> only copies references to the underlying <code>MutablePoint</code> objects; callers could still mutate <code>x</code> and <code>y</code> without holding the tracker's lock, so <code>deepCopy</code> must copy each <code>MutablePoint</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You create <code>List&lt;String&gt; raw = new ArrayList&lt;&gt;(); List&lt;String&gt; safe = Collections.synchronizedList(raw);</code> and later call <code>raw.add("x")</code> in another thread. Why did thread safety break?</summary>
+            <div class="qa-answer">
+              Because the Decorator wrapper only achieves thread safety when the underlying <code>ArrayList</code> is <strong>strictly confined</strong> to the wrapper. Accessing <code>raw</code> directly bypasses the wrapper's lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Is returning a snapshot from <code>MonitorVehicleTracker.getLocations()</code> a bug or a feature compared to a live view?</summary>
+            <div class="qa-answer">
+              It depends on requirements: a snapshot is a <strong>benefit</strong> when callers need a globally consistent point-in-time view of all vehicles, and a <strong>drawback</strong> when callers need continuously up-to-date individual locations without repeated deep copies.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 4.3 -->
+    <article id="sec-4-3" class="item-card">
+      <div class="item-header">
+        <h3>4.3: Delegating Thread Safety</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=57" target="_blank" rel="noopener">PDF p. 57</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When a class's state consists solely of thread-safe components (such as <code>ConcurrentHashMap</code> or <code>CopyOnWriteArrayList</code>), adding an extra layer of synchronization can be redundant—<em>provided</em> those components are independent and have no invalid compound transitions. Understanding exactly when delegation works (and when cross-variable invariants cause delegation to fail) lets us build scalable lock-free-at-the-outer-layer classes safely.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Delegating thread safety is like hiring certified fireproof filing cabinets instead of guarding the room with a single bouncer. Two separate filing cabinets—mouse listeners and key listeners in <code>VisualComponent</code>—work concurrently because there is no rule connecting them. But in <code>NumberRange</code>, two thread-safe counters (<code>lower</code> and <code>upper</code>) are linked by the rule <code>lower &le; upper</code>: checking one cabinet and writing to the other without locking both together lets two threads produce <code>(5, 4)</code>!</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Single-component delegation (<code>DelegatingVehicleTracker</code>):</strong> Store immutable <code>Point</code>s inside a <code>ConcurrentHashMap</code> and wrap it in <code>Collections.unmodifiableMap</code> (returning a live, concurrent view—or copy via <code>new HashMap&lt;&gt;(locations)</code> for a static snapshot).</li>
+            <li><strong>Multiple independent components (<code>VisualComponent</code>):</strong> Delegates independently to two <code>CopyOnWriteArrayList</code>s (<code>keyListeners</code> and <code>mouseListeners</code>) because no invariant couples them.</li>
+            <li><strong>When delegation fails (<code>NumberRange</code>):</strong> Two <code>AtomicInteger</code>s coupled by <code>lower &le; upper</code> fail under unsynchronized check-then-act (<code>setLower(5)</code> vs <code>setUpper(4)</code> from <code>(0, 10)</code> produces <code>(5, 4)</code>); requires locking both with a common lock.</li>
+            <li><strong>Publishing underlying mutable thread-safe state (<code>PublishingVehicleTracker</code> + <code>SafePoint</code>):</strong> Thread-safe mutable <code>SafePoint</code> (using <code>synchronized int[] get()</code> and the private constructor capture idiom <code>private SafePoint(int[] a)</code>) can be published inside a <code>ConcurrentHashMap</code> <em>only</em> if the tracker imposes no extra constraints or veto logic on point values.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Delegation FAILS: invariant (lower &lt;= upper) couples two AtomicIntegers!
+public class NumberRange {
+    private final AtomicInteger lower = new AtomicInteger(0);
+    private final AtomicInteger upper = new AtomicInteger(0);
+
+    public void setLower(int i) {
+        if (i &gt; upper.get()) throw new IllegalArgumentException(); // unsafe!
+        lower.set(i); // another thread may have set upper &lt; i meanwhile
+    }
+    public void setUpper(int i) {
+        if (i &lt; lower.get()) throw new IllegalArgumentException(); // unsafe!
+        upper.set(i);
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Safe delegation: ConcurrentHashMap + @Immutable Point (Listing 4.7)
+@ThreadSafe
+public class DelegatingVehicleTracker {
+    private final ConcurrentMap&lt;String, Point&gt; locations;
+    private final Map&lt;String, Point&gt; unmodifiableMap;
+
+    public DelegatingVehicleTracker(Map&lt;String, Point&gt; points) {
+        locations = new ConcurrentHashMap&lt;&gt;(points);
+        unmodifiableMap = Collections.unmodifiableMap(locations);
+    }
+    public Map&lt;String, Point&gt; getLocations() { return unmodifiableMap; }
+    public Point getLocation(String id) { return locations.get(id); }
+    public void setLocation(String id, int x, int y) {
+        if (locations.replace(id, new Point(x, y)) == null)
+            throw new IllegalArgumentException("invalid vehicle name: " + id);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> <code>DelegatingVehicleTracker</code> achieves high concurrency via <code>ConcurrentHashMap</code>, but its <code>unmodifiableMap</code> returns a <em>live</em> view whose entries reflect subsequent updates (potentially inconsistent across vehicles if iterated while moving).</li>
+            <li><strong>When NOT to use:</strong> Never delegate when invariants span multiple state variables, when operations are compound actions not supported atomically by the delegate, or when the class must veto/react to state changes of published components.</li>
+            <li><strong>How it breaks:</strong> Publishing a mutable component that has state constraints (e.g., <code>Counter.value</code> must be &ge; 0) or non-atomic multi-field getters (separate <code>getX()</code>/<code>getY()</code> on <code>SafePoint</code>) breaks invariants and lets callers see impossible coordinates.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, state the exact condition under which a composite class can safely delegate thread safety to multiple underlying thread-safe state variables, and explain why <code>SafePoint</code> uses a private <code>SafePoint(int[] a)</code> constructor.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Delegation works when a class is composed of multiple <strong>independent</strong> thread-safe state variables and has <strong>no operations with invalid state transitions</strong> (no multi-variable invariants or un-delegated compound actions). <code>SafePoint(SafePoint p)</code> delegates to <code>private SafePoint(int[] a) { this(a[0], a[1]); }</code> via <code>this(p.get())</code> (the <em>private constructor capture idiom</em>) to avoid the race condition of calling <code>this(p.x, p.y)</code> without holding <code>p</code>'s lock across both reads.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Compare <code>DelegatingVehicleTracker.getLocations()</code> returning <code>unmodifiableMap</code> vs. <code>Collections.unmodifiableMap(new HashMap&lt;&gt;(locations))</code>.</summary>
+            <div class="qa-answer">
+              Returning <code>unmodifiableMap</code> gives callers a <strong>live view</strong> of moving vehicles (up-to-date, zero copy cost, but possibly inconsistent across vehicles during iteration). Copying into a new <code>HashMap</code> gives a <strong>static shallow snapshot</strong> (consistent point-in-time view since <code>Point</code> is immutable, at the cost of copying the map structure).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can <code>VisualComponent</code> safely make <code>keyListeners</code> and <code>mouseListeners</code> public, whereas <code>NumberRange</code> cannot safely publish <code>lower</code> and <code>upper</code>?</summary>
+            <div class="qa-answer">
+              A state variable can only be published if it is thread-safe, participates in no invariants constraining its value, and has no prohibited state transitions. <code>VisualComponent</code> imposes zero constraints on its listener lists; <code>NumberRange</code> enforces <code>lower &le; upper</code>.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 4.4 -->
+    <article id="sec-4-4" class="item-card">
+      <div class="item-header">
+        <h3>4.4: Adding Functionality to Existing Thread-safe Classes</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=63" target="_blank" rel="noopener">PDF p. 63</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Existing thread-safe classes often support almost every operation you need, minus one compound action like <code>putIfAbsent</code>. Naively wrapping calls in a helper method that synchronizes on the <em>helper</em> (<code>ListHelper</code>) synchronizes on the wrong lock and silently races against direct callers. We need strategies that respect—or cleanly encapsulate—the underlying locking policy.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine trying to add an atomic "check-and-put" rule to someone else's bank vault. Synchronizing on your own helper object (<code>ListHelper</code>) is like putting a padlock on your <em>clipboard</em> outside the bank: other customers still walk straight into the bank vault with the bank's own key! You must either (1) ask the bank to build the feature inside (modify source), (2) build an annex using the bank's exact documented key (subclassing or client-side locking), or (3) lock the whole original vault inside your own private outer vault (<strong>composition</strong> in <code>ImprovedList</code>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Modify the original class (best if you own it):</strong> Keeps the entire synchronization policy in one source file.</li>
+            <li><strong>Extend the class (<code>BetterVector</code>):</strong> Subclass and add a <code>synchronized</code> method using the same intrinsic lock—works only if the base class commits to its locking strategy and exposes enough state.</li>
+            <li><strong>Client-side locking (<code>ListHelper</code> fixed):</strong> Synchronize explicitly on the wrapped collection object itself (<code>synchronized (list)</code>), <em>never</em> on the helper's <code>this</code>—requires the target class (like <code>Vector</code> or <code>Collections.synchronizedList</code>) to document and commit to its lock.</li>
+            <li><strong>Composition (<code>ImprovedList</code>, least fragile):</strong> Wrap the underlying <code>List</code> privately, synchronize all <code>List</code> methods and <code>putIfAbsent</code> on <code>ImprovedList</code>'s own intrinsic lock, and ensure clients never access the wrapped list directly after passing it in.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class ListHelper&lt;E&gt; {
+    public List&lt;E&gt; list = Collections.synchronizedList(new ArrayList&lt;&gt;());
+
+    // WRONG LOCK: synchronizes on ListHelper, not 'list'!
+    public synchronized boolean putIfAbsent(E x) {
+        boolean absent = !list.contains(x);
+        if (absent) list.add(x);
+        return absent;
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Least fragile: Composition via Java Monitor Pattern (Listing 4.16)
+@ThreadSafe
+public class ImprovedList&lt;T&gt; implements List&lt;T&gt; {
+    private final List&lt;T&gt; list;
+
+    public ImprovedList(List&lt;T&gt; list) { this.list = list; }
+
+    public synchronized boolean putIfAbsent(T x) {
+        boolean absent = !list.contains(x);
+        if (absent)
+            list.add(x);
+        return absent;
+    }
+
+    public synchronized void clear() { list.clear(); }
+    // ... similarly delegate all other List methods
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Composition (<code>ImprovedList</code>) adds a thin uncontended synchronization layer when wrapping an already-synchronized list (negligible cost, Chapter 11), and completely insulates you if the wrapped list changes its locking strategy.</li>
+            <li><strong>When NOT to use:</strong> Do not use subclassing or client-side locking on classes whose specification does not commit to a public locking protocol (e.g., <code>ConcurrentHashMap</code> cannot be client-side locked).</li>
+            <li><strong>How it breaks:</strong> Extension distributes locking across separate files (silently breaking if the superclass switches locks); client-side locking violates encapsulation even worse by spreading locking into unrelated classes; composition breaks only if callers keep and use a reference to the unwrapped inner list.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, rank the four approaches for adding an atomic compound operation to an existing thread-safe class, and explain the exact bug in the broken <code>ListHelper</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Four approaches: (1) modify the original class directly (safest when source is owned); (2) composition (<code>ImprovedList</code>—least fragile when you can't modify the original); (3) subclassing/extension (<code>BetterVector</code>—fragile if base locking changes); (4) client-side locking (<code>synchronized (list)</code>—most fragile, violates encapsulation of synchronization policy). Broken <code>ListHelper</code> makes <code>putIfAbsent</code> <code>synchronized</code> on the <code>ListHelper</code> instance instead of on <code>list</code>, giving only the illusion of synchronization while other threads call <code>list</code> methods using <code>list</code>'s lock.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Why does <code>ImprovedList</code> remain thread-safe even if you pass a plain, non-thread-safe <code>new ArrayList&lt;&gt;()</code> into its constructor (assuming the caller drops its reference to the <code>ArrayList</code>)?</summary>
+            <div class="qa-answer">
+              Because <code>ImprovedList</code> applies the Java monitor pattern: it confines the underlying <code>List</code> and guards <em>all</em> delegated methods as well as <code>putIfAbsent</code> with <code>ImprovedList</code>'s own intrinsic lock.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Suppose a third-party class documents that its intrinsic lock guards all state, so you subclass it like <code>BetterVector</code>. In version 2.0, the vendor switches internally to a private lock object. What happens to your subclass?</summary>
+            <div class="qa-answer">
+              Your subclass compiles and runs without warnings, yet <strong>silently loses thread safety</strong> because your subclass methods lock <code>this</code> while the base class now locks its private object.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 4.5 -->
+    <article id="sec-4-5" class="item-card">
+      <div class="item-header">
+        <h3>4.5: Documenting Synchronization Policies</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=65" target="_blank" rel="noopener">PDF p. 65</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Thread safety cannot be reliably guessed from a class name or method signatures—<code>SimpleDateFormat</code>, for example, looks stateless/safe to many developers yet is famously not thread-safe. Clear documentation serves two distinct audiences: <strong>clients</strong> need to know thread-safety guarantees and any required locking protocol, while <strong>maintainers</strong> need to know the internal synchronization policy so future edits do not break invariants.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine buying a power tool with no label saying whether it is waterproof (<em>client guarantees</em>) and opening it up later with no wiring diagram showing which breaker isolates which circuit (<em>maintainer policy</em>). Guessing wrong electrocutes you in production. Writing <code>@ThreadSafe</code> / <code>@GuardedBy</code> and documenting lock behavior in Javadoc at design time saves months of forensic debugging later.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Document guarantees for clients:</strong> State explicitly whether the class is thread-safe (<code>@ThreadSafe</code>, <code>@Immutable</code>, <code>@NotThreadSafe</code>), whether it invokes callbacks while holding locks, and whether it supports client-side locking (and on which lock).</li>
+            <li><strong>Document policy for maintainers:</strong> Record which fields are <code>volatile</code>, confined, immutable, or guarded by which lock (using <code>@GuardedBy("lockName")</code>), and which compound actions must stay atomic.</li>
+            <li><strong>Do not guess optimistically on undocumented classes:</strong> Assume a class is <em>not</em> thread-safe (like <code>SimpleDateFormat</code>) unless specified otherwise.</li>
+            <li><strong>Interpret vague specs from the implementer's viewpoint:</strong> Containers must expect concurrent access on <code>ServletContext</code>, <code>HttpSession</code>, and <code>DataSource.getConnection()</code> (so those must be thread-safe), whereas attributes stored in <code>HttpSession</code> or leased JDBC <code>Connection</code>s are owned by the application (<code>HttpSession</code> attributes should be thread-safe if container replicates/passivates them).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Silent class &amp; undocumented shared SimpleDateFormat hazard
+public class DateFormatter {
+    // Surprise! SimpleDateFormat is NOT thread-safe!
+    private static final SimpleDateFormat FMT =
+        new SimpleDateFormat("yyyy-MM-dd");
+    public String format(Date d) { return FMT.format(d); }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>/**
+ * Thread-safe date formatter. Does not hold locks during callbacks;
+ * client-side locking is not required or supported.
+ */
+@ThreadSafe
+public class SafeDateFormatter {
+    private static final ThreadLocal&lt;SimpleDateFormat&gt; FMT =
+        ThreadLocal.withInitial(() -&gt; new SimpleDateFormat("yyyy-MM-dd"));
+
+    public String format(Date d) { return FMT.get().format(d); }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Committing publicly to a specific client-side lock constrains future implementation changes; explicitly stating "no client-side locking supported" preserves encapsulation while keeping clients informed.</li>
+            <li><strong>When NOT to use:</strong> Never leave clients guessing about whether external locking works (locking an arbitrary object only protects against other callers who happen to lock that exact same object).</li>
+            <li><strong>How it breaks:</strong> Undocumented synchronization policies cause maintainers to add unsynchronized helper methods or reorder lock acquisitions, and cause callers to share non-thread-safe JDK classes like <code>SimpleDateFormat</code> across threads under load.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, distinguish what should be documented for <strong>clients</strong> versus <strong>maintainers</strong>, and explain JCIP's heuristic for reasoning about vague platform specs like <code>DataSource</code> vs. <code>Connection</code>.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              For <strong>clients</strong>: thread-safety guarantees, whether callbacks occur with locks held, and whether/which locks support client-side locking. For <strong>maintainers</strong>: which fields are <code>volatile</code>, confined, immutable, or <code>@GuardedBy</code> which locks, plus compound atomicity rules. Heuristic: interpret the spec from the <em>implementer's</em> perspective—<code>DataSource.getConnection()</code> is invoked concurrently by applications without any documented lock, so implementations must be thread-safe; a leased <code>Connection</code> is typically confined to one activity/thread, so applications must synchronize if they share one across threads.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You store a mutable user-profile POJO inside <code>HttpSession.setAttribute(...)</code> and only one HTTP request per user runs at a time. Why should that POJO still be thread-safe?</summary>
+            <div class="qa-answer">
+              Two reasons: (1) users can trigger overlapping concurrent requests (e.g., multiple tabs/AJAX calls), and (2) servlet containers may access/serialize <code>HttpSession</code> attributes asynchronously for session replication or passivation without knowing any custom application locking protocol.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Someone tries to make a poorly documented third-party object "thread-safe" by wrapping every call they write in <code>synchronized (obj) { obj.doWork(); }</code>. When does this fail?</summary>
+            <div class="qa-answer">
+              It fails unless you control <em>all</em> code that ever accesses <code>obj</code> AND <code>obj</code> uses its own intrinsic lock internally (or no internal threads/callbacks access it). Otherwise, it provides only the illusion of thread safety.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="03-sharing-objects.html">&larr; Ch 3 (Sharing Objects)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="05-building-blocks.html">Next: Ch 5 (Building Blocks) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

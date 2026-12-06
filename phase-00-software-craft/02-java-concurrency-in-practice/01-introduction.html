@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 1: Introduction — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 1 (Sections 1.1–1.4)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=17" target="_blank" rel="noopener">Open PDF (p. 17)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch01">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 1 · Sections 1.1–1.4</span>
+      <h1>Introduction</h1>
+      <p>Why operating systems and Java evolved from single-program machines to processes and threads, the real benefits and subtle hazards of concurrency, and why frameworks make thread safety unavoidable.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-1-1">1.1 History</a>
+        <a href="#sec-1-2">1.2 Benefits</a>
+        <a href="#sec-1-3">1.3 Risks</a>
+        <a href="#sec-1-4">1.4 Threads Everywhere</a>
+      </nav>
+    </div>
+
+    <!-- SECTION 1.1 -->
+    <article id="sec-1-1" class="item-card">
+      <div class="item-header">
+        <h3>1.1: A (Very) Brief History of Concurrency</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=18" target="_blank" rel="noopener">PDF p. 18</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Early computers ran one bare-metal program at a time, leaving expensive CPUs idle whenever a program waited on slow I/O. Operating systems introduced isolated <strong>processes</strong> for resource utilization, fairness, and convenience, and then introduced <strong>threads</strong> (lightweight processes) because inter-process communication (sockets, files, pipes) was coarse-grained and expensive compared to sharing one address space.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Imagine a kitchen where every chef must work in a completely separate locked building (a <em>process</em>) and pass ingredients through a mail slot. It is safe—nobody bumps elbows—but slow to collaborate. Putting multiple chefs in the same kitchen sharing one pantry and counter (<em>threads</em> sharing a heap) lets them cook far faster, provided each chef tracks their own recipe step (program counter, stack, local variables) and coordinates before grabbing the same bowl.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Process isolation:</strong> The OS gives each process its own address space, file handles, and security credentials; sharing requires explicit IPC mechanisms.</li>
+            <li><strong>Thread sharing:</strong> Multiple threads inside one process share the heap and process-wide resources (memory, open files) for fine-grained data sharing.</li>
+            <li><strong>Per-thread private execution state:</strong> Each thread keeps its own program counter, call stack, and local variables, and is the basic unit of OS scheduling.</li>
+            <li><strong>Asynchronous coordination:</strong> Just as boiling water while making toast requires checking the kettle's whistle, concurrent threads require explicit synchronization when touching shared heap state.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Assuming shared heap data behaves like isolated process memory
+public class SharedCounter {
+    public static int requests = 0; // mutated by multiple threads unsafely
+    public static void handle() {
+        requests++; // interleaved read-modify-write corrupts state
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Keep per-thread work on the stack; synchronize shared heap state
+public class SharedCounter {
+    private static int requests = 0;
+    public static synchronized void handle() {
+        int localScratch = 1; // stack-confined per thread
+        requests += localScratch; // coordinated shared-heap update
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Sharing a single address space eliminates IPC serialization overhead, but forces every shared mutable variable to be explicitly coordinated.</li>
+            <li><strong>When NOT to use:</strong> When strict fault, security, or memory isolation is required (e.g., running untrusted plugins), separate OS processes are safer than threads.</li>
+            <li><strong>How it breaks:</strong> Because threads share the same heap and variables, without explicit synchronization one thread can modify variables while another is mid-operation, producing corrupted or unpredictable results.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, list the three motivating factors that drove both multitasking OS processes and threads, and identify which memory/execution structures are shared across threads in a process versus private to each thread.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Three motivating factors: <strong>resource utilization</strong> (do useful work during I/O waits), <strong>fairness</strong> (time-slicing shared resources among users/tasks), and <strong>convenience</strong> (decomposing separate tasks cleanly). Shared across threads: heap memory and process-wide resources like file handles. Private per thread: program counter, call stack, and local variables.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer argues that because a method only uses local variables and never spawns child processes, it cannot share data with other threads. Under what condition is this false?</summary>
+            <div class="qa-answer">
+              If a local reference variable points to an object allocated on the shared heap that is also reachable by another thread (for example, passed in as a parameter or stored in a shared field), both threads access the same object even though the reference variable itself lives on each thread's private stack.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why did modern operating systems adopt threads instead of processes as the basic unit of CPU scheduling?</summary>
+            <div class="qa-answer">
+              Threads are lighter weight than processes, share the owning process's address space and resources for fine-grained data sharing without coarse-grained IPC, and map naturally onto multiprocessor hardware so multiple threads of one program can execute simultaneously across CPUs.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 1.2 -->
+    <article id="sec-1-2" class="item-card">
+      <div class="item-header">
+        <h3>1.2: Benefits of Threads</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=19" target="_blank" rel="noopener">PDF p. 19</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Hardware manufacturers shifted from scaling clock speeds to packing more processor cores onto chips, while applications increasingly combine CPU work with blocking I/O and interactive GUIs. Because the thread is the basic unit of scheduling, a single-threaded program leaves all other cores idle (99% wasted on a 100-core machine) and freezes whenever it blocks on I/O or a long computation.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Running a single-threaded server or GUI is like a bank with only one teller who refuses to help anyone else while waiting 10 minutes on hold for a credit check—and ignores the "Cancel" bell too. Hiring multiple tellers (threads) lets other customers make progress while one teller waits on I/O, keeps a dedicated receptionist (the GUI Event Dispatch Thread) free to respond immediately, and lets each teller follow a simple step-by-step script instead of juggling 50 half-finished folders at once.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Exploiting multiple processors:</strong> Multiple active threads are scheduled simultaneously across cores, turning multi-core capacity into higher throughput.</li>
+            <li><strong>Hiding I/O latency on 1+ CPUs:</strong> While one thread blocks on synchronous I/O, another runnable thread uses the CPU instead of leaving it idle.</li>
+            <li><strong>Simplicity of modeling:</strong> Dedicating a thread per task or connection gives each workflow the illusion of sequentiality (as in servlets and RMI), avoiding convoluted non-blocking state machines.</li>
+            <li><strong>Responsive UIs:</strong> Offloading long-running tasks (spell-checking, network calls) off the AWT/Swing Event Dispatch Thread (EDT) keeps UI rendering and cancellation responsive.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Running blocking I/O directly on the GUI Event Dispatch Thread
+button.addActionListener(e -&gt; {
+    String data = fetchRemoteReport(); // freezes UI &amp; cancel button!
+    label.setText(data);
+});</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Offload slow work to a background thread; update UI on EDT
+button.addActionListener(e -&gt; {
+    executor.execute(() -&gt; {
+        String data = fetchRemoteReport();
+        SwingUtilities.invokeLater(() -&gt; label.setText(data));
+    });
+});</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Synchronous thread-per-connection code is far easier to write and maintain than <code>java.nio</code> multiplexed non-blocking I/O, though OS thread limits historically constrained massive concurrency.</li>
+            <li><strong>When NOT to use:</strong> Do not spawn unbounded raw threads for tiny CPU tasks or run long-blocking work directly on the single-threaded GUI event dispatch thread.</li>
+            <li><strong>How it breaks:</strong> Executing a long task on the EDT not only freezes painting and input handling—it also makes the UI's own "Cancel" button impossible to click until the offending task finishes.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain why multithreading can improve throughput even on a <em>single-processor</em> machine, and name the four main benefits of threads identified in Section 1.2.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              On a single processor, when one thread blocks on synchronous I/O, the CPU can switch to another runnable thread instead of sitting idle. Four benefits: (1) exploiting multiple processors, (2) simplicity of modeling (sequential illusion per task), (3) simplified handling of asynchronous events (synchronous I/O per connection), and (4) more responsive user interfaces.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A desktop Swing app adds a "Search &amp; Cancel" dialog. When the user clicks Search, the progress bar freezes and clicking Cancel does nothing until the search finishes. Why?</summary>
+            <div class="qa-answer">
+              The search ran directly on Swing's Event Dispatch Thread (EDT). Because the EDT is a single-threaded event loop, it cannot process the Cancel button-press event or repaint events until the long-running search handler returns.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can servlet code read and write sockets synchronously as if it were single-threaded, whereas a single-threaded server must use complex non-blocking I/O (<code>java.nio</code>)?</summary>
+            <div class="qa-answer">
+              In a single-threaded server, one blocking socket read stalls all other client requests, forcing multiplexed non-blocking I/O. Servlet containers assign each request its own thread, isolating blocking I/O to that thread and letting domain logic stay sequential.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 1.3 -->
+    <article id="sec-1-3" class="item-card">
+      <div class="item-header">
+        <h3>1.3: Risks of Threads</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=21" target="_blank" rel="noopener">PDF p. 21</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Java's cross-platform memory model and built-in threads make concurrency accessible, but shared memory introduces non-sequential interleaving, compiler/CPU reordering, and cache visibility gaps. Without explicit coordination, concurrent programs suffer from three fundamental classes of hazards: <strong>safety</strong> ("nothing bad ever happens"), <strong>liveness</strong> ("something good eventually happens"), and <strong>performance</strong> (good things happen quickly).</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Look at <code>value++</code>: it looks like one atomic pencil stroke, but it is really three steps—read the whiteboard, add 1 in your head, write the new number back. If two clerks read "9" at the exact same moment, both compute "10" and both write "10", issuing duplicate ticket numbers. Locking the doorway with <code>synchronized</code> fixes safety, yet adds new risks: two clerks waiting for each other's keys forever (<em>liveness</em>), or spending all day locking doors and switching desks instead of serving customers (<em>performance</em>).</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Safety hazard (Race condition):</strong> In <code>UnsafeSequence</code> (<code>@NotThreadSafe</code>), <code>return value++</code> expands to read-modify-write; arbitrary thread interleaving lets two threads read the same <code>value</code> and return duplicate IDs.</li>
+            <li><strong>Fixing safety with synchronization:</strong> Making <code>getNext()</code> <code>synchronized</code> (<code>Sequence</code>, <code>@ThreadSafe</code>, <code>@GuardedBy("this")</code>) enforces mutual exclusion and memory visibility so threads cannot interleave mid-increment or read stale cached registers.</li>
+            <li><strong>Liveness hazard:</strong> An activity permanently fails to make forward progress—through <em>deadlock</em> (Thread A waits for a lock held by Thread B, and vice versa), <em>starvation</em>, or <em>livelock</em>.</li>
+            <li><strong>Performance hazard:</strong> Excessive threads cause context-switching overhead (saving/restoring registers, lost cache locality, scheduler CPU time), while synchronization inhibits compiler optimizations, flushes caches, and creates memory-bus traffic.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class UnsafeSequence {
+    private int value;
+
+    /** Returns a unique value -- BROKEN under concurrency! */
+    public int getNext() {
+        return value++; // 3 ops: read, add 1, write
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class Sequence {
+    @GuardedBy("this") private int nextValue;
+
+    public synchronized int getNext() {
+        return nextValue++; // atomic + visible across threads
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Synchronization prevents race conditions and stale reads, at the cost of inhibiting some compiler/CPU reorderings, cache flushes, and potential contention.</li>
+            <li><strong>When NOT to use:</strong> Never omit synchronization on shared mutable state in the name of performance—safety cannot be compromised, and premature lock-free hacks produce elusive timing-dependent production bugs.</li>
+            <li><strong>How it breaks:</strong> Unsynchronized shared variables suffer not only from unlucky interleavings (lost updates) but also from CPU/compiler reordering and register caching where writes become temporarily or permanently invisible to other threads.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, trace an unlucky interleaving of two threads calling <code>UnsafeSequence.getNext()</code> when <code>value</code> starts at <code>9</code>, then contrast "safety" vs. "liveness" in one sentence each.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Interleaving: Thread A reads <code>9</code>; before A writes <code>10</code>, Thread B reads <code>9</code>; A adds 1 and writes <code>10</code>; B adds 1 and writes <code>10</code>—both callers receive <code>9</code> (or both see duplicate sequence numbers if pre-incremented). <strong>Safety</strong> means "nothing bad ever happens" (invariants hold); <strong>liveness</strong> means "something good eventually happens" (activities do not stall permanently).
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: An ID generator using <code>UnsafeSequence</code> passed all single-threaded unit tests and ran for months in QA, then produced duplicate database primary keys in production. Why did testing miss it?</summary>
+            <div class="qa-answer">
+              <code>value++</code> is a race condition whose failure depends on unlucky runtime interleaving across threads (and multi-core cache/reordering effects) that rarely triggers under low-concurrency QA workloads.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can adding more threads than CPU cores actually decrease application throughput?</summary>
+            <div class="qa-answer">
+              Frequent context switches waste CPU cycles on scheduling, saving/restoring execution context, and losing CPU cache locality, while heavy lock contention adds memory-bus synchronization traffic.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 1.4 -->
+    <article id="sec-1-4" class="item-card">
+      <div class="item-header">
+        <h3>1.4: Threads are Everywhere</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=24" target="_blank" rel="noopener">PDF p. 24</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Even if your application never calls <code>new Thread()</code>, the JVM and standard frameworks (<code>Timer</code>, Servlets/JSPs, RMI, AWT/Swing) create background threads and invoke your callbacks from them. Because those callbacks access application state, thread safety is <strong>contagious</strong>: it ripples from the framework-invoked component to every code path in your program that touches that shared state.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of thread safety like food-allergy safety in a restaurant. Even if you only hire one chef (<code>main</code> thread), if a delivery service (<code>Timer</code>, Servlet container, or Swing EDT) is allowed to walk into the kitchen and stir the soup pot whenever a customer order arrives, you cannot just wash the delivery driver's hands—every cook who touches that same soup pot must follow the exact same kitchen rules.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>JVM &amp; <code>Timer</code> threads:</strong> The JVM creates GC/finalizer and <code>main</code> threads; <code>java.util.Timer</code> runs <code>TimerTask</code>s in its own thread, requiring any data touched by both the task and the main thread to be thread-safe.</li>
+            <li><strong>Servlets &amp; JSPs:</strong> Servlet containers dispatch concurrent HTTP requests to the same servlet instance and share scoped objects in <code>ServletContext</code> and <code>HttpSession</code> across threads.</li>
+            <li><strong>RMI remote objects:</strong> RMI executes incoming network calls on framework-managed thread pools and can invoke the same remote method on the same object simultaneously in multiple threads.</li>
+            <li><strong>AWT &amp; Swing confinement:</strong> GUI components (like <code>JTable</code>) are <em>not</em> thread-safe; Swing confines UI access to the Event Dispatch Thread (EDT), while shared application state (e.g., an edited document) touched by EDT handlers and worker threads must be thread-safe.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Timer thread + main thread touching unguarded shared map
+Map&lt;String, Session&gt; sessions = new HashMap&lt;&gt;();
+timer.scheduleAtFixedRate(new TimerTask() {
+    public void run() { sessions.values().removeIf(Session::isExpired); }
+}, 0, 60_000); // races with request threads reading/writing sessions!</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Encapsulate thread safety inside the shared object itself
+Map&lt;String, Session&gt; sessions = new ConcurrentHashMap&lt;&gt;();
+timer.scheduleAtFixedRate(new TimerTask() {
+    public void run() { sessions.values().removeIf(Session::isExpired); }
+}, 0, 60_000); // shared state itself is thread-safe</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Encapsulating thread safety inside shared domain objects (rather than scattering ad-hoc locks across callers) raises initial design effort but stops thread-safety bugs from rippling unpredictably.</li>
+            <li><strong>When NOT to use:</strong> Never mutate Swing/AWT components from background threads, and never assume a servlet is single-threaded just because it holds no instance fields (shared <code>ServletContext</code> or <code>HttpSession</code> attributes still introduce concurrency).</li>
+            <li><strong>How it breaks:</strong> Developers ignore concurrency because they never wrote <code>new Thread()</code>; then a framework callback (<code>TimerTask</code>, RMI call, or second HTTP request) concurrently mutates a shared <code>HashMap</code> or non-thread-safe object, corrupting data.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain why JCIP calls the need for thread safety "contagious", and identify the two distinct thread-safety hazards a Remote Method Invocation (RMI) object must guard against.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              It is <strong>contagious</strong> because framework threads invoke your callbacks, which access application state, forcing <em>all</em> other code paths that touch that same state to also be thread-safe. An RMI object must guard against: (1) concurrent access to its own instance state (multiple RMI threads may call the same remote method simultaneously), and (2) concurrent access to state shared with other objects.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Suppose a servlet container could somehow guarantee that a specific servlet instance is only invoked by one thread at a time. Could you still have concurrency bugs in that servlet?</summary>
+            <div class="qa-answer">
+              Yes. Servlets frequently access application-scoped objects in <code>ServletContext</code> or session-scoped objects in <code>HttpSession</code> shared with other servlets or concurrent requests (e.g., multiple tabs from the same user), so all shared scoped objects must still be thread-safe.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: How do Swing and AWT achieve thread safety if components like <code>JTable</code> are explicitly not thread-safe?</summary>
+            <div class="qa-answer">
+              By <strong>thread confinement</strong>: all access to GUI components and visual models is restricted to the single Event Dispatch Thread (EDT). Any background thread wanting to update the UI must schedule code to run on the EDT (e.g., via <code>invokeLater</code>).
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="index.html">&larr; Chapter Hub</a>
+      <a class="btn btn-primary" href="02-thread-safety.html">Next: Ch 2 (Thread Safety) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>

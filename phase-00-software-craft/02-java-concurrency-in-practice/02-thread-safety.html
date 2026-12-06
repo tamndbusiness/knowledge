@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ch 2: Thread Safety — Java Concurrency in Practice</title>
+  <link rel="stylesheet" href="../../assets/learn.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="../../index.html">Roadmap</a>
+        <span>/</span>
+        <a href="index.html">Java Concurrency in Practice</a>
+        <span>/</span>
+        <strong>Ch 2 (Sections 2.1–2.5)</strong>
+      </nav>
+      <div class="topbar-actions">
+        <a class="btn" href="02-java-concurrency-in-practice.pdf#page=27" target="_blank" rel="noopener">Open PDF (p. 27)</a>
+        <label class="complete-toggle">
+          <input type="checkbox" data-lesson-id="jcip-ch02">
+          Mark Chapter Complete
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="hero-tag">Chapter 2 · Sections 2.1–2.5</span>
+      <h1>Thread Safety</h1>
+      <p>Thread safety is about protecting shared, mutable state—not threads or locks in the abstract. Learn how correctness defines thread safety, how compound actions fail, how intrinsic locks and reentrancy enforce invariants, and how to narrow lock scope without breaking atomicity.</p>
+    </section>
+
+    <div class="toc-bar">
+      <div class="toc-bar-top">
+        <span class="toc-label">Jump to Section</span>
+        <div class="qa-controls">
+          <button class="btn" type="button" data-expand-all>Expand All Answers</button>
+          <button class="btn" type="button" data-collapse-all>Collapse All Answers</button>
+        </div>
+      </div>
+      <nav class="item-toc" aria-label="Jump to section">
+        <a href="#sec-2-1">2.1 Thread Safety</a>
+        <a href="#sec-2-2">2.2 Atomicity</a>
+        <a href="#sec-2-3">2.3 Locking</a>
+        <a href="#sec-2-4">2.4 Guarding State</a>
+        <a href="#sec-2-5">2.5 Liveness &amp; Perf</a>
+      </nav>
+    </div>
+
+    <!-- SECTION 2.1 -->
+    <article id="sec-2-1" class="item-card">
+      <div class="item-header">
+        <h3>2.1: What is Thread Safety?</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=28" target="_blank" rel="noopener">PDF p. 28</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Circular definitions ("safe when used by multiple threads") give developers zero practical criteria. JCIP anchors thread safety in <strong>correctness</strong>: a class is thread-safe if it continues to conform to its specification (invariants and post-conditions) when accessed from multiple threads, regardless of runtime scheduling or interleaving, and <em>with no additional synchronization required from callers</em>.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a stateless calculator versus a shared notebook. If ten people each use their own scratchpad (local stack variables in <code>StatelessFactorizer</code>) to multiply numbers, nobody can mess up anyone else's math—even if they share the same calculator formula. Because there is no shared mutable state, a stateless class is automatically thread-safe, just like a bridge with no movable parts to collide.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Manage shared, mutable state:</strong> An object's state is all data (fields plus dependent objects) that affects externally visible behavior; thread safety only applies where state is both <em>shared</em> and <em>mutable</em>.</li>
+            <li><strong>Three ways to fix unprotected shared mutable state:</strong> (1) Don't share the variable across threads, (2) make the state variable immutable, or (3) use synchronization whenever accessing it.</li>
+            <li><strong>Encapsulate synchronization:</strong> A thread-safe class enforces its own invariants internally so callers do not need external coordination.</li>
+            <li><strong>Stateless baseline:</strong> <code>StatelessFactorizer</code> holds no fields and touches no external fields; all transient computation state sits in stack-confined local variables, making it unconditionally <code>@ThreadSafe</code>.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Relying on callers to synchronize externally on an unguarded stateful class
+@NotThreadSafe
+public class SharedHelper {
+    public String cachedInput; // callers must remember to lock!
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Stateless design: zero fields, all transient state on the thread stack
+@ThreadSafe
+public class StatelessFactorizer implements Servlet {
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = factor(i);
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Stateless objects eliminate synchronization overhead and contention entirely, but cannot remember state across requests (such as hit counts or cached results).</li>
+            <li><strong>When NOT to use:</strong> Do not assume a program built purely of individually thread-safe classes is automatically thread-safe—combining them with cross-object invariants requires composition-level analysis (Chapter 4).</li>
+            <li><strong>How it breaks:</strong> Adding a single instance field to a previously stateless servlet (or breaking encapsulation with public fields) quietly destroys thread safety; a broken unsynchronized program can pass tests for years before failing in production.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, write down JCIP's exact non-circular definition of a thread-safe class and the three fundamental ways to repair unsynchronized access to a shared mutable state variable.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Definition: A class is thread-safe if it behaves correctly when accessed from multiple threads, regardless of scheduling or interleaving by the runtime, and with no additional synchronization or coordination required on the part of the calling code. Three fixes: (1) don't share the state variable across threads; (2) make the state variable immutable; or (3) use synchronization whenever accessing the state variable.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: A developer writes a class that is buggy even when called from a single thread (e.g., violates its own post-condition), then adds <code>synchronized</code> to every method. Is the class thread-safe?</summary>
+            <div class="qa-answer">
+              No. Since any single-threaded program is a valid multithreaded program, a class cannot be thread-safe if it is not even correct in a single-threaded environment.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why can a class with no fields still fail to be stateless?</summary>
+            <div class="qa-answer">
+              If its methods read or mutate <code>static</code> fields or fields in other shared objects (like a global registry or <code>ServletContext</code>), it touches shared state outside its own instance and is no longer stateless.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 2.2 -->
+    <article id="sec-2-2" class="item-card">
+      <div class="item-header">
+        <h3>2.2: Atomicity</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=29" target="_blank" rel="noopener">PDF p. 29</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Compact Java syntax like <code>++count</code> or <code>if (instance == null) instance = new ...</code> hides multi-step sequences—<strong>read-modify-write</strong> and <strong>check-then-act</strong>. When threads interleave mid-sequence, a thread acts on a stale observation, producing <strong>race conditions</strong> (lost updates or duplicate initialization). Making these <em>compound actions</em> indivisible (atomic) eliminates the interleaving window.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Remember JCIP's Starbucks analogy: you arrive at Starbucks A at noon, don't see your friend, and walk up the street to Starbucks B. While you're walking, your friend arrives at A, doesn't see you, and walks to B. Your observation ("he's not at A") became stale the second you walked out the door! That is a <em>check-then-act</em> race condition. Replacing a raw <code>long</code> counter with an <code>AtomicLong</code> is like installing a turnstile that clicks and advances in one indivisible mechanical motion.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Read-modify-write (<code>UnsafeCountingFactorizer</code>):</strong> <code>++count</code> is three discrete operations (fetch, add 1, store). Two threads seeing <code>9</code> both write <code>10</code>, permanently losing an increment.</li>
+            <li><strong>Check-then-act (<code>LazyInitRace</code>):</strong> Checking <code>if (instance == null)</code> and then constructing <code>new ExpensiveObject()</code> allows two concurrent callers to create and receive two different instances.</li>
+            <li><strong>Compound action definition:</strong> Operations A and B are atomic with respect to each other if, from A's view, either all of B has executed or none of B has executed.</li>
+            <li><strong>Delegating single-variable state (<code>CountingFactorizer</code>):</strong> Replacing <code>private long count</code> with <code>private final AtomicLong count = new AtomicLong(0)</code> and calling <code>count.incrementAndGet()</code> makes every state transition atomic when the class has only one state variable.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class LazyInitRace {
+    private ExpensiveObject instance = null;
+
+    public ExpensiveObject getInstance() {
+        if (instance == null) // check-then-act race!
+            instance = new ExpensiveObject();
+        return instance;
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class CountingFactorizer implements Servlet {
+    private final AtomicLong count = new AtomicLong(0);
+
+    public long getCount() { return count.get(); }
+
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = factor(i);
+        count.incrementAndGet(); // atomic read-modify-write
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Reusing <code>java.util.concurrent.atomic</code> classes like <code>AtomicLong</code> is simple and non-blocking for a single state variable, but does not scale to invariants spanning multiple variables.</li>
+            <li><strong>When NOT to use:</strong> Do not try to manage two or more interdependent variables using separate <code>AtomicReference</code>/<code>AtomicLong</code> fields—individual atomic operations do not compose into one atomic multi-variable update.</li>
+            <li><strong>How it breaks:</strong> Confusing <em>race condition</em> (correctness depends on lucky timing) with <em>data race</em> (unsynchronized read/write of a shared non-final field); <code>UnsafeCountingFactorizer</code> suffers from both, plus stale reads.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, classify <code>LazyInitRace</code> vs. <code>UnsafeCountingFactorizer</code> by compound-action category, and explain why <code>AtomicLong</code> makes <code>CountingFactorizer</code> thread-safe.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>LazyInitRace</code> is a <strong>check-then-act</strong> race condition (testing <code>instance == null</code> then allocating). <code>UnsafeCountingFactorizer</code> is a <strong>read-modify-write</strong> race condition (<code>++count</code> depends on its previous value). <code>CountingFactorizer</code> is thread-safe because its <em>entire</em> mutable state consists of that single <code>AtomicLong</code>, and all transitions on it (<code>incrementAndGet()</code>, <code>get()</code>) are atomic.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: Suppose a class uses <code>AtomicLong</code> for a counter, and you later make every access synchronized or add a second <code>AtomicReference</code> related by an invariant. Does <code>AtomicLong</code> still guarantee thread safety of the whole class?</summary>
+            <div class="qa-answer">
+              No for the second <code>AtomicReference</code>: while each atomic variable is individually thread-safe, updating or reading two related atomic variables separately leaves a window where invariants between them can be violated.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: What is the difference between a <em>race condition</em> and a <em>data race</em> in JCIP?</summary>
+            <div class="qa-answer">
+              A <strong>race condition</strong> happens when correctness depends on the relative timing/interleaving of threads (e.g., check-then-act on a thread-safe collection). A <strong>data race</strong> happens when a shared non-final field is read/written by multiple threads without synchronization, leaving the program without useful JMM semantics. Not all race conditions are data races, and vice versa.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 2.3 -->
+    <article id="sec-2-3" class="item-card">
+      <div class="item-header">
+        <h3>2.3: Locking</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=32" target="_blank" rel="noopener">PDF p. 32</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>When an invariant spans multiple state variables—such as <code>lastNumber</code> and <code>lastFactors</code> in <code>UnsafeCachingFactorizer</code>, where the product of <code>lastFactors</code> must equal <code>lastNumber</code>—independent atomic variables fail because they cannot be updated or fetched together. Java's intrinsic locks (<code>synchronized</code>) provide mutual exclusion so multi-variable compound actions execute atomically, and <strong>reentrancy</strong> prevents a thread from deadlocking against itself in object-oriented hierarchies.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>An intrinsic lock is a single-occupant bathroom key attached to every Java object: only one thread can hold the key at a time, guaranteeing nobody walks in mid-update. <strong>Reentrancy</strong> means the key is stamped with your name and a tally counter (per-thread, not per-method-call): if you are already inside <code>LoggingWidget.doSomething()</code> holding <code>this</code>'s key and call <code>super.doSomething()</code>, the door opens immediately and increments your tally from 1 to 2 instead of locking you out forever waiting for yourself.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Multi-variable invariant failure:</strong> In <code>UnsafeCachingFactorizer</code>, using two <code>AtomicReference</code>s leaves a gap between <code>lastNumber.set(i)</code> and <code>lastFactors.set(factors)</code> (and between the two <code>get()</code> calls) where another thread observes mismatched number/factors.</li>
+            <li><strong>Intrinsic locks (monitor locks):</strong> Entering <code>synchronized (lock)</code> acquires <code>lock</code>'s mutex; exiting—normally or via exception—releases it. A <code>synchronized</code> instance method locks <code>this</code>; a <code>synchronized static</code> method locks the <code>Class</code> object.</li>
+            <li><strong>Atomicity via mutual exclusion:</strong> Blocks guarded by the same lock cannot overlap, making compound actions appear indivisible.</li>
+            <li><strong>Reentrancy tracking:</strong> The JVM tracks an owning thread and an acquisition count per lock: acquiring an already-held lock increments the count; exiting decrements it; at zero the lock is released (unlike non-reentrant POSIX pthreads default mutexes).</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@NotThreadSafe
+public class UnsafeCachingFactorizer implements Servlet {
+    private final AtomicReference&lt;BigInteger&gt; lastNumber = new AtomicReference&lt;&gt;();
+    private final AtomicReference&lt;BigInteger[]&gt; lastFactors = new AtomicReference&lt;&gt;();
+
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        if (i.equals(lastNumber.get()))
+            encodeIntoResponse(resp, lastFactors.get()); // stale/mismatched factors!
+        else {
+            BigInteger[] factors = factor(i);
+            lastNumber.set(i);   // window of vulnerability here!
+            lastFactors.set(factors);
+            encodeIntoResponse(resp, factors);
+        }
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Reentrant intrinsic lock lets subclass call synchronized super method safely
+public class Widget {
+    public synchronized void doSomething() { /* ... */ }
+}
+
+public class LoggingWidget extends Widget {
+    public synchronized void doSomething() {
+        System.out.println(toString() + ": calling doSomething");
+        super.doSomething(); // acquires same lock on 'this' (count: 1 -&gt; 2)
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Making the whole <code>service</code> method <code>synchronized</code> (<code>SynchronizedFactorizer</code>) restores thread safety effortlessly, but serializes every client request and destroys concurrency.</li>
+            <li><strong>When NOT to use:</strong> Do not wrap an entire high-throughput service method in <code>synchronized</code> when expensive computations don't touch shared state; also never assume separate atomic fields preserve multi-field invariants.</li>
+            <li><strong>How it breaks:</strong> If Thread B holds a lock and never releases it, Thread A waits forever; if locks were non-reentrant, standard OOP inheritance (<code>LoggingWidget</code> calling <code>super.doSomething()</code>) would instantly self-deadlock.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain the exact bug in <code>UnsafeCachingFactorizer</code> even though both fields are <code>AtomicReference</code>, and describe how the JVM implements intrinsic lock reentrancy.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>UnsafeCachingFactorizer</code> has an invariant tying <code>lastNumber</code> and <code>lastFactors</code> together (the product of <code>lastFactors</code> equals <code>lastNumber</code>). Even though <code>set()</code> and <code>get()</code> are atomic on each reference individually, updating or reading both is not a single atomic operation, so concurrent threads can observe mismatched pairs. Reentrancy is implemented by associating an <strong>owning thread</strong> and an <strong>acquisition count</strong> with each lock: re-entering increments the count, exiting decrements it, and the lock is released when the count reaches <code>0</code>.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: What lock object is acquired by a <code>public static synchronized void reset()</code> method vs. a <code>public synchronized void update()</code> method?</summary>
+            <div class="qa-answer">
+              A <code>static synchronized</code> method acquires the lock on the <code>Class</code> object (e.g., <code>MyClass.class</code>), whereas an instance <code>synchronized</code> method acquires the lock on <code>this</code>. They are two completely different locks and do not exclude each other!
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: Why does <code>LoggingWidget.doSomething()</code> calling <code>super.doSomething()</code> succeed in Java instead of deadlocking?</summary>
+            <div class="qa-answer">
+              Because Java intrinsic locks are <strong>reentrant</strong> (granted per-thread, not per-invocation). Both methods lock <code>this</code>, and the JVM allows the owning thread to re-acquire the lock it already holds, incrementing the acquisition count from 1 to 2.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 2.4 -->
+    <article id="sec-2-4" class="item-card">
+      <div class="item-header">
+        <h3>2.4: Guarding State with Locks</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=35" target="_blank" rel="noopener">PDF p. 35</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Acquiring an object's intrinsic lock does <em>not</em> magically prevent other threads from accessing that object's fields—it only prevents other threads from acquiring that <em>same lock</em>. To guarantee atomicity and visibility, a locking protocol must be enforced consistently: every access (reads as well as writes) to a shared mutable variable must hold the same lock, and every variable in a multi-variable invariant must share that same lock.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>A lock is not a force field around a vault; it is a talking stick in a meeting room. Having a rule that "whoever updates the budget spreadsheet must hold the talking stick" fails completely if someone else walks in and reads—or edits—the spreadsheet without picking up the talking stick first. And if two numbers on the spreadsheet must always add up to 100%, updating both requires holding the <em>same</em> talking stick from start to finish.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Guard every access (reads + writes):</strong> Synchronizing only writers is broken; readers must acquire the exact same lock to avoid stale reads and torn compound states.</li>
+            <li><strong>One lock per shared mutable variable:</strong> Every shared mutable variable should be guarded by exactly one clearly documented lock (e.g., <code>@GuardedBy("this")</code>).</li>
+            <li><strong>Same lock for multi-variable invariants:</strong> For every invariant involving multiple variables, <em>all</em> participating variables must be guarded by the <em>same</em> lock and updated/read within a single synchronized block.</li>
+            <li><strong>Synchronizing every method is neither always necessary nor always enough:</strong> Even when every method on <code>Vector</code> is <code>synchronized</code>, <code>if (!vector.contains(x)) vector.add(x);</code> is still a non-atomic compound action unless the caller holds <code>vector</code>'s lock across both calls.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>// Each Vector method is synchronized, yet this check-then-act still races!
+if (!vector.contains(element)) {
+    vector.add(element); // another thread could add element in between
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>// Hold the SAME lock across the entire compound action &amp; document it
+@GuardedBy("vector")
+public void addIfAbsent(Vector&lt;E&gt; vector, E element) {
+    synchronized (vector) {
+        if (!vector.contains(element))
+            vector.add(element);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Consistent locking makes invariants easy to verify, but neither the Java compiler nor runtime enforces which lock guards which variable—protocol discipline is up to the programmer (assisted by tools like FindBugs and <code>@GuardedBy</code>).</li>
+            <li><strong>When NOT to use:</strong> Do not lock only on writes, and do not blindly slap <code>synchronized</code> onto every method expecting compound operations across methods to magically become atomic.</li>
+            <li><strong>How it breaks:</strong> Adding a new method or <code>TimerTask</code> snapshot that reads a guarded field without acquiring its lock silently subverts the locking protocol, even if every other method is synchronized.</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, state the two core JCIP locking rules from Section 2.4 (one for single variables, one for multi-variable invariants) and explain what acquiring an object's lock actually prevents.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              Rule 1: Every shared, mutable variable should be guarded by exactly one lock (make it clear to maintainers which lock). Rule 2: For every invariant involving more than one variable, all variables involved in that invariant must be guarded by the <strong>same</strong> lock. Acquiring a lock only prevents other threads from acquiring that <em>same lock</em>—it does not block unsynchronized access to the object's fields.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: You add a <code>TimerTask</code> that periodically serializes a previously single-threaded in-memory model every 10 minutes. You put <code>synchronized</code> inside the <code>TimerTask</code>. What is still broken?</summary>
+            <div class="qa-answer">
+              All existing code paths in the main program that read or mutate that model must <em>also</em> synchronize on the same lock. Synchronizing only the <code>TimerTask</code> does not stop concurrent unsynchronized mutations or reads by the main thread.
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A class has <code>getMin()</code>, <code>getMax()</code>, and <code>setBounds(min, max)</code>, all <code>synchronized</code> on <code>this</code>. Why might a caller reading <code>getMin()</code> then <code>getMax()</code> still observe <code>min &gt; max</code>?</summary>
+            <div class="qa-answer">
+              Because calling two separate synchronized methods releases the lock between calls. Another thread can call <code>setBounds</code> in between, causing the caller to combine an old <code>min</code> with a new <code>max</code>. Reading both in one synchronized method preserves the multi-variable invariant.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <!-- SECTION 2.5 -->
+    <article id="sec-2-5" class="item-card">
+      <div class="item-header">
+        <h3>2.5: Liveness and Performance</h3>
+        <a class="page-link" href="02-java-concurrency-in-practice.pdf#page=36" target="_blank" rel="noopener">PDF p. 36</a>
+      </div>
+      <div class="deep-steps">
+        <section class="step-block step-fp">
+          <h4>1. First Principles — Why It Exists</h4>
+          <p>Synchronizing an entire method like <code>SynchronizedFactorizer.service</code> guarantees safety, but holds the lock during slow operations that touch no shared state (e.g., <code>factor(i)</code> or I/O), forcing all threads to queue sequentially and leaving extra CPU cores idle. Narrowing synchronized blocks to just the short critical sections that access shared state restores concurrency without sacrificing atomicity.</p>
+        </section>
+        <section class="step-block step-feynman">
+          <h4>2. Feynman &amp; Mental Model</h4>
+          <p>Think of a bank teller who locks the entire bank lobby while spending 10 minutes verifying a single customer's 500-digit math problem on scratch paper. Nobody else can even ask if their answer is already posted on the bulletin board! Instead, lock the bulletin board for two microseconds to check/update the cache (<code>CachedFactorizer</code>), and do the heavy math at your own desk with the lobby doors wide open.</p>
+        </section>
+        <section class="step-block step-mech">
+          <h4>3. Core Mechanism</h4>
+          <ol>
+            <li><strong>Exclude stateless/long-running work:</strong> Extract request parameters, run <code>factor(i)</code>, and encode the response outside <code>synchronized</code> blocks using stack-local variables.</li>
+            <li><strong>Block 1 (Check-then-act on cache + counters):</strong> Inside <code>synchronized (this)</code>, increment <code>hits</code>, test <code>i.equals(lastNumber)</code>, increment <code>cacheHits</code>, and clone <code>lastFactors</code> if hit.</li>
+            <li><strong>Compute on miss:</strong> If <code>factors == null</code>, release the lock and compute <code>factors = factor(i)</code> concurrently with other requests.</li>
+            <li><strong>Block 2 (Atomic cache update):</strong> Re-acquire <code>synchronized (this)</code> briefly to update both <code>lastNumber = i</code> and <code>lastFactors = factors.clone()</code> together.</li>
+          </ol>
+          <div class="code-grid">
+            <div class="code-pane avoid">
+              <span class="code-label">Avoid</span>
+              <pre><code>@ThreadSafe
+public class SynchronizedFactorizer implements Servlet {
+    @GuardedBy("this") private BigInteger lastNumber;
+    @GuardedBy("this") private BigInteger[] lastFactors;
+
+    // Coarse-grained: holds lock during expensive factor(i) &amp; I/O!
+    public synchronized void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        if (i.equals(lastNumber))
+            encodeIntoResponse(resp, lastFactors);
+        else {
+            BigInteger[] factors = factor(i);
+            lastNumber = i;
+            lastFactors = factors;
+            encodeIntoResponse(resp, factors);
+        }
+    }
+}</code></pre>
+            </div>
+            <div class="code-pane prefer">
+              <span class="code-label">Prefer</span>
+              <pre><code>@ThreadSafe
+public class CachedFactorizer implements Servlet {
+    @GuardedBy("this") private BigInteger lastNumber;
+    @GuardedBy("this") private BigInteger[] lastFactors;
+    @GuardedBy("this") private long hits;
+    @GuardedBy("this") private long cacheHits;
+
+    public void service(ServletRequest req, ServletResponse resp) {
+        BigInteger i = extractFromRequest(req);
+        BigInteger[] factors = null;
+        synchronized (this) {
+            ++hits;
+            if (i.equals(lastNumber)) {
+                ++cacheHits;
+                factors = lastFactors.clone();
+            }
+        }
+        if (factors == null) {
+            factors = factor(i); // outside lock!
+            synchronized (this) {
+                lastNumber = i;
+                lastFactors = factors.clone();
+            }
+        }
+        encodeIntoResponse(resp, factors);
+    }
+}</code></pre>
+            </div>
+          </div>
+        </section>
+        <section class="step-block step-tradeoff">
+          <h4>4. Trade-offs &amp; Failure Modes</h4>
+          <ul>
+            <li><strong>Cost / Trade-off:</strong> Narrowing lock scope balances simplicity and concurrency, but splitting blocks <em>too</em> finely (e.g., putting <code>++hits</code> in its own separate lock block) wastes lock-acquisition overhead and risks breaking atomicity.</li>
+            <li><strong>When NOT to use:</strong> Do not mix two synchronization mechanisms unnecessarily (e.g., <code>AtomicLong</code> for <code>hits</code> inside a class already synchronizing on <code>this</code>), and never prematurely sacrifice safety for micro-optimizations.</li>
+            <li><strong>How it breaks:</strong> Holding locks during lengthy computations or potentially blocking operations (network or console I/O) causes severe latency spikes, poor CPU utilization, and liveness hazards (deadlock/starvation).</li>
+          </ul>
+        </section>
+        <section class="step-block step-recall">
+          <h4>5. Active Recall &amp; Micro-PoC</h4>
+          <p>Without looking at notes, explain why <code>CachedFactorizer</code> switched <code>hits</code> back from <code>AtomicLong</code> to a <code>synchronized</code>-guarded <code>long</code>, and why it calls <code>lastFactors.clone()</code> inside the synchronized blocks.</p>
+          <details class="qa">
+            <summary>Reveal Reference Solution / Check</summary>
+            <div class="qa-answer">
+              <code>CachedFactorizer</code> already acquires <code>this</code>'s lock to check and update the cache, so using <code>AtomicLong</code> alongside <code>synchronized</code> would mix two synchronization mechanisms with no safety or performance benefit (and <code>getCacheHitRatio()</code> needs <code>cacheHits</code> and <code>hits</code> read together). Cloning <code>lastFactors</code> prevents callers or other threads from mutating the cached array reference after the lock is released.
+            </div>
+          </details>
+        </section>
+        <section class="step-block step-sr">
+          <h4>6. Spaced Repetition Cards <span class="sr-cadence">Day 1 &rarr; 3 &rarr; 7 &rarr; 21</span></h4>
+          <details class="qa">
+            <summary>Scenario: In <code>CachedFactorizer</code>, two threads simultaneously request factorization for the same uncached 200-digit number. What happens?</summary>
+            <div class="qa-answer">
+              Both miss the cache in the first synchronized block, both compute <code>factor(i)</code> concurrently outside the lock, and then each updates <code>lastNumber</code> and <code>lastFactors</code> atomically in the second block. Correctness and invariants are preserved, though the same number is factored twice (a benign duplicate computation solved by <code>Memorizer</code> in Ch 5).
+            </div>
+          </details>
+          <details class="qa">
+            <summary>Scenario: A developer logs every incoming request to a remote network syslog socket inside a <code>synchronized (this)</code> cache lookup block. What hazard does this introduce?</summary>
+            <div class="qa-answer">
+              Holding a lock during potentially blocking network I/O stalls every other thread needing that lock if the network slows or hangs, creating severe performance degradation and liveness risk.
+            </div>
+          </details>
+        </section>
+      </div>
+    </article>
+
+    <div class="footer-nav">
+      <a class="btn" href="01-introduction.html">&larr; Ch 1 (Introduction)</a>
+      <a class="btn" href="index.html">Hub</a>
+      <a class="btn btn-primary" href="03-sharing-objects.html">Next: Ch 3 (Sharing Objects) &rarr;</a>
+    </div>
+  </main>
+
+  <script src="../../assets/learn.js"></script>
+</body>
+</html>
